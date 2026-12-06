@@ -34,7 +34,7 @@ def roof(x,y,z,w,d,h,col):
 def hip(x,y,z,w,d,h,col):
     bpy.ops.mesh.primitive_cone_add(vertices=4,radius1=1,radius2=.12,depth=h,location=(x,y,z+h/2))
     o=bpy.context.object;o.rotation_euler.z=math.pi/4;o.scale=(w*.72,d*.72,1);o.data.materials.append(material(col))
-def ground(col='8fbf6a',w=.84,d=.84):box(0,0,.02,w,d,.04,col,.01)
+def ground(col='8fbf6a',w=.84,d=.84):box(0,0,.02,w,d,.04,col,.01)['ground']=1
 def fence(r=.4,col='a8794a'):
     for k in range(9):
         t=-r+k*2*r/8
@@ -45,7 +45,15 @@ def house(x,y,w,d,h,wall,rf,rh=.2):
     box(x,y,.04+h/2,w,d,h,wall);roof(x,y,.04+h,w+.08,d+.1,rh,rf)
 def door(x,y,col='5b3a24'):box(x,y,.13,.1,.015,.18,col,.005)
 def window(x,y,z,col='3d6f86'):box(x,y,z,.09,.015,.08,col,.004)
-def bake(name):render(name,240,240,3,.70)
+# Patch 82: everything standing on the plate is grown (wider and much taller) so these buildings
+# hold their own next to the original ones; the plate itself keeps its size.
+GROW=(1.15,1.15,1.5)
+def grow():
+    for o in list(bpy.context.scene.objects):
+        if o.type!='MESH' or o.get('ground'):continue
+        o.location=(o.location.x*GROW[0],o.location.y*GROW[1],.04+(o.location.z-.04)*GROW[2])
+        o.scale=(o.scale.x*GROW[0],o.scale.y*GROW[1],o.scale.z*GROW[2])
+def bake(name):grow();render(name,240,240,3,.70)
 
 
 # ---------- Homes for the islanders (patch 68) ----------
