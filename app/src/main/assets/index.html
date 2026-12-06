@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="53">
+<meta name="game-version" content="54">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -464,7 +464,7 @@ function reserveDuration(kind,manual=false){
 }
 function reserveOpen(){return !!(S.home||S.rehousing||S.lv>=RESOURCE_LEVEL);}
 function reserveCell(kind){
-  const edge=STAGES[S.stage].ring+4;
+  const edge=isleRing()+4;
   return kind==='logger'?cell(-edge,2):cell(2,-edge);
 }
 const RESOURCE_LEVEL=8;
@@ -1244,7 +1244,7 @@ function wildHash(i){let h=Math.imul(i^0x9e3779b9,0x85ebca6b);h^=h>>>13;h=Math.i
 // The belt widens with the island and thins toward the inland side.
 function wildAt(i){
   if(!S||S.grid[i]||!land(i))return false;
-  const ring=STAGES[S.stage].ring,band=Math.max(1.7,ring*.17),depth=ring-shoreDistance[i];
+  const ring=isleRing(),band=Math.max(1.7,ring*.17),depth=ring-shoreDistance[i];
   if(depth>=band)return false;
   const x=i%N-C,y=Math.floor(i/N)-C;
   if(Math.hypot(x-8,y-4)<3.5)return false;
@@ -1252,7 +1252,8 @@ function wildAt(i){
 }
 function wildKind(i){
   const h=wildHash(i*7+3);
-  if(shoreDistance[i]>STAGES[S.stage].ring-.6)return h<.55?'palm':h<.8?'bush':'rock';
+  if(S.rocky)return h<.82?'rock':'bush';
+  if(shoreDistance[i]>isleRing()-.6)return h<.55?'palm':h<.8?'bush':'rock';
   return h<.38?'tree':h<.58?'flowerTree':h<.78?'bush':h<.9?'rock':'palm';
 }
 
@@ -1398,7 +1399,9 @@ function modal(html){$('mbox').innerHTML=html;$('modal').style.display='flex';}
 function closeModal(){$('modal').style.display='none';}
 const gx=i=>i%N,gy=i=>Math.floor(i/N);
 const ring=i=>Math.max(Math.abs(gx(i)-C),Math.abs(gy(i)-C));
-const land=i=>within(i,STAGES[S.stage].ring)&&!S.harborWater?.[i];
+// Ore islands taken in battle are smaller than the home island (ringScale).
+function isleRing(){return S.ringScale?Math.max(5,Math.round(STAGES[S.stage].ring*S.ringScale)):STAGES[S.stage].ring;}
+const land=i=>within(i,isleRing())&&!S.harborWater?.[i];
 function isLink(k){return k==='road'||k==='bridge'||k==='pier';}
 function offshore(k){return k==='bridge'||k==='pier'||k==='dock';}
 const placementHelp={
@@ -1446,7 +1449,7 @@ function served(k,i,network,grid=S.grid){
 const coastMask=atob('////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w///////////////////fwD//////////////////w8A/P////////////////8HAOD////////////////fAwCA////////////////jwAAAP7//////////////wcAAAD4//////////////9DAAAAwP//////////////PwAAAAD+/////////////z8AAAAA4P////////////8fAAAAAID/////////////DwAAAAAA/v///////////w8AAAAAAPz///////////8HAAAAAAD4////////////BwAAAAAA8P///////////wMAAAAAAOD///////////8DAAAAAADA////////////AQAAAAAAwP///////////wEAAAAAAID///////////8AAAAAAACA////////////AAAAAAAAAP//////////PwAAAAAAAAD//////////x8AAAAAAAAA/v////////8PAAAAAAAAAL7/////////BwAAAAAAAAD8/v///////wEAAAAAAAAA/P7//////38AAAAAAAAAAPj8//////8fAAAAAAAAAAD4/P//////BwAAAAAAAAAA8P///////wAAAAAAAAAAAPD//////z8AAAAAAAAAAADg//////8fAAAAAAAAAAAAAP//////BwAAAAAAAAAAAAD+/////wMAAAAAAAAAAAAA/v////8BAAAAAAAAAAAAAP7/////AAAAAAAAAAAAAAD+////fwAAAAAAAAAAAAAA/v///z8AAAAAAAAAAAAAAP7///8fAAAAAAAAAAAAAAD+////HwAAAAAAAAAAAAAA/v///w8AAAAAAAAAAAAAAP7///8PAAAAAAAAAAAAAAD+////HwAAAAAAAAAAAAAA/v///x8AAAAAAAAAAAAAAP7///8/AAAAAAAAAAAAAAD+////PwAAAAAAAAAAAAAA/P///38AAAAAAAAAAAAAAPz/////AQAAAAAAAAAAAAD8/////wcAAAAAAAAAAAAA/P////8fAAAAAAAAAAAAAPz/////fwAAAAAAAAAAAAD8//////8BAAAAAAAAAAAA/P//////DwAAAAAAAAAAAPz///////8AAAAAAAAAAAD8////////BwAAAAAAAAAA/v///////x8AAAAAAAAAAP////////8/AAAAAAAAAID/////////fwAAAAAAAADA//////////8AAAAAAAAA8P//////////AQAAAAAAAPz//////////wMAAAAAAAD///////////8PAAAAAAD8////////////HwAAAAD4/////////////z8AAAAA/v////////////9/AAAAgP///////////////wAAAOD///////////////8DAAB4////////////////DwAAAP7///////////////8AgIH/////////////////D/D//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////w==');
 function seaTile(i){
   if(S.harborWater?.[i]&&S.harborWater[i]<=S.stage)return true;
-  const width=20*W/Math.SQRT2*(STAGES[S.stage].ring+.74)/5,height=width*1296/1664;
+  const width=20*W/Math.SQRT2*(isleRing()+.74)/5,height=width*1296/1664;
   const x=(isoX(i)-isoX(middle))/width+.5,y=(isoY(i)-isoY(middle))/height+.5;
   return [[0,0],[-.35,0],[.35,0],[0,-.40],[0,.40]].every(([dx,dy])=>{
     const col=Math.floor((x+dx*W/width)*128),row=Math.floor((y+dy*HALF_HEIGHT/height)*100);
@@ -1461,7 +1464,7 @@ function canPlace(k,i,network=islandNetwork()){
   if(offshore(k)?land(i):!land(i))return false;
   if(offshore(k)&&(i===reserveCell('breaker')||i===reserveCell('logger')))return false;
   if((k==='pier'||k==='dock')&&!seaTile(i))return false;
-  if(offshore(k)&&!within(i,STAGES[S.stage].ring+12))return false;
+  if(offshore(k)&&!within(i,isleRing()+12))return false;
   return served(k,i,network);
 }
 // A move or sale may use a different route but must preserve all current connections.
@@ -1726,7 +1729,7 @@ function placeReserveMarkers(){
   }
 }
 function drawBase(){
-  const radius=STAGES[S.stage].ring;
+  const radius=isleRing();
   const layingOut=!!(placing||relocation);
   const occupancy=layingOut?Object.entries(S.grid).map(([i,b])=>i+(b.site?'s':'')).join(','):'';
   const showWards=viewWards||FORTS[placing]||FORTS[relocation?.building.k];
@@ -2105,7 +2108,7 @@ function paintWild(i){
   let e=els[i];const kind=wildKind(i);
   if(e?._wild===kind)return;
   e?.remove();
-  e=document.createElement('div');e.className='o wild';e.dataset.i=i;e._wild=kind;
+  e=document.createElement('div');e.className='o wild';e.dataset.i=i;e._wild=kind;e.dataset.o=kind;
   e.style.left=isoX(i)+'px';e.style.top=isoY(i)+'px';
   const im=sprite(kind,(wildHash(i*3)-.5)*14,(wildHash(i*5)-.5)*6,.95+wildHash(i*11)*.3);
   im.style.clipPath='';e.appendChild(im);
@@ -2135,8 +2138,9 @@ function paintVisibleObjects(){
       if(b.k==='road'&&!b.site)continue;
       seen[i]=1;let e=els[i];
       if(e?._wild){e.remove();delete els[i];e=null;}
+      if(e&&e._o!==(b.k==='o'?b.o:'')){e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;}
       if(!e){
-        e=document.createElement('div');e.className='o';e.dataset.i=i;
+        e=document.createElement('div');e.className='o';e.dataset.i=i;e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;
         e.innerHTML='<div class="ground-shadow"></div><div class="visual"></div><span class="bd"></span>';
         e.style.left=isoX(i)+'px';e.style.top=isoY(i)+'px';
         objectRow((gx(i)+gy(i))*10+5).appendChild(e);els[i]=e;
@@ -2200,7 +2204,7 @@ function requestCameraPaint(){
 function applyCam(){const world=$('world');world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
 const minZoom=.10;
 function clampCam(){
-  const v=viewSize,r=STAGES[S.stage].ring;
+  const v=viewSize,r=isleRing();
   cam.s=Math.max(minZoom,Math.min(2,cam.s));
   const halfX=(r+1.5)*W*.94*cam.s,halfY=halfX*Math.sin(ELEVATION)*1.18;
   const ox=v.width/2-isoX(middle)*cam.s,oy=v.height/2-isoY(middle)*cam.s;
@@ -2208,7 +2212,7 @@ function clampCam(){
   cam.x=Math.max(ox-dx,Math.min(ox+dx,cam.x));cam.y=Math.max(oy-dy,Math.min(oy+dy,cam.y));
 }
 function centerCam(overview=false){
-  const v=viewSize,r=STAGES[S.stage].ring;
+  const v=viewSize,r=isleRing();
   const scale=(r+.74)/5*W/Math.SQRT2;
   cam.s=overview?Math.min(v.width/(19.2*scale),v.height/(15.4*scale)):Math.min(1.16,Math.max(.86,v.width/440));
   cam.s=Math.max(minZoom,Math.min(2,cam.s));
@@ -2474,7 +2478,7 @@ function tapAt(cx,cy,target){
     return;
   }
   const b=S.grid[i];
-  if(!b){if(wildAt(i))return toast('ป่าชายฝั่ง ตัดไม่ได้ · อัปเกรดบ้านเพื่อขยายเกาะ');if(land(i))openSheet('build');else if(S.stage+1<STAGES.length&&within(i,STAGES[S.stage].ring+1))openSheet('king');return;}
+  if(!b){if(wildAt(i))return toast('ป่าชายฝั่ง ตัดไม่ได้ · อัปเกรดบ้านเพื่อขยายเกาะ');if(land(i))openSheet('build');else if(S.stage+1<STAGES.length&&within(i,isleRing()+1))openSheet('king');return;}
   tapThing(i,b);bump(i);
 }
 function stopPlace(){placing=null;relocation=null;updateLandTools();}
@@ -3848,7 +3852,7 @@ function finishWork(){
     case 'home':
       delete b.site;buildingsChanged();S.homeCell=w.i;S.home=true;if(!S.rehousing)give({xp:8});delete S.rehousing;break;
     case 'upgrade': {
-      const prior=STAGES[S.stage].ring;
+      const prior=isleRing();
       S.stage++;
       fillObstacles(i=>!within(i,prior));
       baseKey='';give({xp:20*S.stage});break;
@@ -4380,7 +4384,7 @@ function settleTreasure(){
       const atk=t.def*(.75+Math.random()*.5),hold=Math.random()*100<trChance(trDefense(st),atk);
       const at=st.nextAttack;
       if(hold){st.nextAttack=at+(25+Math.random()*35)*60000;(S.trLog??=[]).unshift({id:t.id,t:at,win:true});}
-      else{delete S.treasure[t.id];(S.trLog??=[]).unshift({id:t.id,t:at,win:false});if(t0-at<120000||!S.trLostSeen)toast('🏴‍☠️ โจรสลัดชิง'+t.n+'คืนไปแล้ว',3500);break;}
+      else{delete S.treasure[t.id];if(activeIsle()===t.id){try{switchIsle('main');}catch(e){}}if(S.isles)delete S.isles[t.id];(S.trLog??=[]).unshift({id:t.id,t:at,win:false});if(t0-at<120000||!S.trLostSeen)toast('🏴‍☠️ โจรสลัดชิง'+t.n+'คืนไปแล้ว',3500);break;}
     }
   }
   if(S.trLog)S.trLog.length=Math.min(S.trLog.length,8);
@@ -4405,7 +4409,7 @@ function treasureSheet(){
   for(const t of TREASURES){
     const st=trState(t.id),locked=S.lv<t.lv||!colonyOpen();
     h+='<div class="row"><div class="ic">'+t.i+'</div><div class="tx"><b>'+t.n+'</b> · 🪙 '+t.rate+' ต่อนาที<br>';
-    if(st){const mining=(st.minerUntil||0)>now();h+='<span class="cost">ของคุณ · '+(mining?'⛏️ คนงานขุดอยู่ '+fmt((st.minerUntil-now())/1000):'ไม่มีคนงาน เหรียญไม่ขึ้น')+' · ป้องกัน 🛡️ '+trDefense(st)+'</span></div><button class="btn" data-trview="'+t.id+'">ดูเกาะ</button></div>';}
+    if(st){const mining=(st.minerUntil||0)>now();h+='<span class="cost">ของคุณ · '+(mining?'⛏️ คนงานขุดอยู่ '+fmt((st.minerUntil-now())/1000):'ไม่มีคนงาน เหรียญไม่ขึ้น')+' · ป้องกัน 🛡️ '+trDefense(st)+'</span></div><div class="colony-btns"><button class="btn" data-trgo="'+t.id+'">🏝️ ไปเกาะ</button><button class="btn gray" data-trview="'+t.id+'">⛏️ เหมือง</button></div></div>';}
     else if(v?.id===t.id)h+='<span class="cost">กองเรือกำลังไป</span></div><button class="btn" disabled>⛵ '+fmt((v.end-now())/1000)+'</button></div>';
     else h+='<span class="cost">'+(locked?'ปลดล็อกที่เลเวล '+t.lv:'โจรสลัดถือ · ป้องกัน 🛡️ '+t.def+' · โอกาสชนะ '+siegeChance({kind:'treasure',id:t.id,name:t.n,def:t.def,forts:TREASURE_FORTS[TREASURES.indexOf(t)],lv:t.lv},atk)+'%')+'</span></div><button class="btn" data-trtake="'+t.id+'" '+(locked||v||S.raid?'disabled':'')+'>⚔️ บุก</button></div>';
   }
@@ -4413,6 +4417,7 @@ function treasureSheet(){
   sheet('🏆 เกาะมหาสมบัติ',h);
   $('trArmory').onclick=armorySheet;
   $('sheet').querySelectorAll('[data-trview]').forEach(b=>b.onclick=()=>treasureIsland(b.dataset.trview));
+  $('sheet').querySelectorAll('[data-trgo]').forEach(b=>b.onclick=()=>switchIsle(b.dataset.trgo));
   $('sheet').querySelectorAll('[data-trtake]').forEach(b=>b.onclick=()=>takeTreasure(b.dataset.trtake));
 }
 function takeTreasure(id){
@@ -4551,16 +4556,24 @@ function siegeTip(r){
 // Each captured colony is a full island with its own land, roads, buildings and defenses.
 // Only the island on screen is drawn: switching stores this island's land in S.isles and loads the other.
 // Storage, coins, level and crew are shared across the kingdom.
-const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront'];
+const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky'];
+const ORE_ROCK={
+  lime:'grayscale(.7) brightness(1.45)',copper:'sepia(.9) saturate(2.4) hue-rotate(-28deg) brightness(.95)',
+  blackiron:'grayscale(.6) brightness(.5) contrast(1.2)',silver:'grayscale(1) brightness(1.35) contrast(1.15)',
+  gold:'sepia(1) saturate(3.2) hue-rotate(2deg) brightness(1.15)',sapphire:'sepia(1) saturate(3) hue-rotate(175deg) brightness(.9)',
+  obsidian:'grayscale(1) brightness(.32) contrast(1.4)'
+};
 const ISLE_LOOK={
   pine:{filter:'hue-rotate(-14deg) saturate(1.18) brightness(.92)',obs:{tree:6,palm:1,bush:2},start:[['carp',2,1],['lookout',-1,2]]},
   ore:{filter:'sepia(.32) saturate(.82) brightness(.9) hue-rotate(-16deg)',obs:{rock:5,ore:4,bush:1},start:[['mine',2,1],['wall',-1,2]]},
   coral:{filter:'saturate(1.22) brightness(1.06) hue-rotate(10deg)',obs:{palm:6,bush:3,tree:1},start:[['kitchen',2,1],['battery',-1,2]]}
 };
+for(const t of TREASURES)ISLE_LOOK[t.id]={filter:'saturate(.82) brightness(.96) sepia(.12)',rocky:true,ore:true,obs:{rock:9,ore:2},start:[['mine',2,1]]};
 function activeIsle(){return S.activeIsle||'main';}
-function isleName(id){return id==='main'?'เกาะหลัก':COLONIES.find(c=>c.id===id)?.n||id;}
-function isleIcon(id){return id==='main'?'🏰':COLONIES.find(c=>c.id===id)?.i||'🏝️';}
-function ownedIsles(){return ['main',...COLONIES.filter(c=>colonyState(c.id)).map(c=>c.id)];}
+function isleName(id){return id==='main'?'เกาะหลัก':(COLONIES.find(c=>c.id===id)||TREASURES.find(t=>t.id===id))?.n||id;}
+function isleIcon(id){return id==='main'?'🏰':(COLONIES.find(c=>c.id===id)||TREASURES.find(t=>t.id===id))?.i||'🏝️';}
+function ownsIsle(id){return id==='main'||!!colonyState(id)||!!trState(id);}
+function ownedIsles(){return ['main',...COLONIES.filter(c=>colonyState(c.id)).map(c=>c.id),...TREASURES.filter(t=>trState(t.id)).map(t=>t.id)];}
 function stashIsle(){const d={};for(const k of ISLE_KEYS)d[k]=S[k];(S.isles??={})[activeIsle()]=d;}
 function loadIsle(id){
   const d=S.isles[id];for(const k of ISLE_KEYS)S[k]=d[k];
@@ -4569,7 +4582,8 @@ function loadIsle(id){
 // The pirates' base becomes the colony's main house, already linked by gravel roads to the buildings taken with it.
 function foundColony(id){
   const look=ISLE_LOOK[id];
-  Object.assign(S,{grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:true,stage:0,lastSpawn:now()});
+  Object.assign(S,{grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:true,stage:0,lastSpawn:now(),ringScale:undefined,rocky:undefined});
+  if(look.ore){S.stage=Math.max(1,S.isles?.main?.stage??S.stage);S.ringScale=.6;S.rocky=true;}
   S.activeIsle=id;
   const hq=cell(0,0);S.homeCell=hq;S.grid[hq]={k:'hut'};
   for(const [x,y] of [[1,0],[2,0],[3,0],[0,1],[0,2],[-1,0]])S.grid[cell(x,y)]={k:'road',tier:1};
@@ -4589,11 +4603,12 @@ function resetIslandView(){
   for(const m of [tradeActors,cropActors]){for(const a of m.values())a.remove();m.clear();}
   const look=ISLE_LOOK[activeIsle()];
   $('terrain').style.filter=look?look.filter:'';
+  paintOreRocks();
   $('world').dataset.isle=activeIsle();
   render();centerCam();updateIsleButton();
 }
 function switchIsle(id){
-  if(id===activeIsle()||(id!=='main'&&!colonyState(id)))return;
+  if(id===activeIsle()||!ownsIsle(id))return;
   if(placing||relocation)return toast('วางหรือย้ายให้เสร็จก่อนข้ามเกาะ');
   closeSheet();editing=false;closeIslePanel();
   try{settleIslandWork();}catch(e){}
@@ -4607,12 +4622,18 @@ function updateIsleButton(){
   b.hidden=ownedIsles().length<2;
   b.innerHTML='<span>◀</span>'+isleIcon(activeIsle());
 }
+// Every rock on an ore island is that island's ore, so it takes the ore's colour.
+function paintOreRocks(){
+  let st=$('oreRockStyle');if(!st){st=document.createElement('style');st.id='oreRockStyle';document.head.appendChild(st);}
+  const f=ORE_ROCK[activeIsle()];
+  st.textContent=f?'#world .o[data-o=rock] img,#world .o[data-o=ore] img{filter:'+f+'}':'';
+}
 function closeIslePanel(){$('islePanel')?.classList.remove('open');}
 function openIslePanel(){
   const p=$('islePanel');
   p.innerHTML='<b>เกาะของฉัน</b>'+ownedIsles().map(id=>{
     const look=ISLE_LOOK[id],active=id===activeIsle();
-    return '<button class="isle-card'+(active?' on':'')+'" data-isle="'+id+'"><img src="'+ART.terrain+'" alt="" style="filter:'+(look?look.filter:'none')+'"><span>'+isleIcon(id)+' '+isleName(id)+(active?'<small>อยู่ที่นี่</small>':'')+'</span></button>';
+    return '<button class="isle-card'+(active?' on':'')+'" data-isle="'+id+'"><img src="'+ART.terrain+'" alt="" style="filter:'+(look?look.filter:'none')+(look?.ore?';transform:scale(.6)':'')+'"><span>'+isleIcon(id)+' '+isleName(id)+(active?'<small>อยู่ที่นี่</small>':'')+'</span></button>';
   }).join('')+'<button class="btn gray" id="isleMap">🧭 แผนที่อาณานิคม</button>';
   p.querySelectorAll('[data-isle]').forEach(b=>b.onclick=()=>switchIsle(b.dataset.isle));
   $('isleMap').onclick=()=>{closeIslePanel();colonySheet();};
@@ -4623,7 +4644,7 @@ function openIslePanel(){
   tab.onclick=()=>$('islePanel').classList.contains('open')?closeIslePanel():openIslePanel();
   const panel=document.createElement('div');panel.id='islePanel';panel.className='isle-panel';
   $('view').append(tab,panel);
-  if(S.activeIsle&&ISLE_LOOK[S.activeIsle]){$('terrain').style.filter=ISLE_LOOK[S.activeIsle].filter;}
+  if(S.activeIsle&&ISLE_LOOK[S.activeIsle]){$('terrain').style.filter=ISLE_LOOK[S.activeIsle].filter;paintOreRocks();}
   // Patch 52 split storage per island by mistake. Pour every island's goods back into the one kingdom storage.
   if(S.isles){let merged=false;
     for(const d of Object.values(S.isles))if(d.inv){for(const [k,v] of Object.entries(d.inv))S.inv[k]=(S.inv[k]||0)+v;delete d.inv;merged=true;}
