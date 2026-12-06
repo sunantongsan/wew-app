@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="74">
+<meta name="game-version" content="75">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -4010,7 +4010,7 @@ function animateWorker(){
     const period=LITE?50:1000/30,elapsed=clock-lastFrame;
     if(elapsed+.1<period)return;
     lastFrame+=period*Math.max(1,Math.floor((elapsed+.1)/period));
-    const w=S.work;if(!activeBranch&&$('battleView').hidden)animateFarmhand(t);if(activeBranch)paintBranch(t);
+    const w=S.work;if(!activeBranch&&$('battleView').hidden){animateFarmhand(t);try{animateVillagers(t);}catch(e){}}if(activeBranch)paintBranch(t);
     let from=S.workerCell,to=from,f=0,action='idle',direction=1;
     if(!w&&!stroll&&t>restUntil){
       const anchor=S.homeCell??landing;
@@ -5422,6 +5422,58 @@ setInterval(pointTutorial,350);
   if(S.workerRobots>0){back=S.workerRobots*WORKER_ROBOT_PRICE;S.gem+=back;S.workerRobots=0;save();
     setTimeout(()=>toast('🤖 เลิกใช้หุ่นคนงานแล้ว · คืน 💎 '+back.toLocaleString('th-TH')+' · จ้างคนงานในร้านค้าแทน',4000),2500);}
 }
+
+
+// ================= ชาวบ้านเดินบนถนน (แพตช์ 75) =================
+// Residents of finished homes stroll the island's roads. One walker shows for every 4 residents
+// (capped so the island stays smooth), each in their own clothes, wandering between houses and workshops.
+const villagers=[];let villageKey='';
+function roadCells(){const r=[];for(const [i,b] of Object.entries(S.grid))if(b.k==='road'||b.k==='bridge')r.push(+i);return r;}
+function roadPath(from,to,roads){
+  const prev=new Map([[from,-1]]),q=[from];
+  for(let h=0;h<q.length&&q.length<1500;h++){const c=q[h];if(c===to)break;
+    for(const n of neighbours(c))if(roads.has(n)&&!prev.has(n)){prev.set(n,c);q.push(n);}}
+  if(!prev.has(to))return null;const path=[];for(let c=to;c!==-1;c=prev.get(c))path.push(c);return path.reverse();
+}
+function syncVillagers(){
+  const folk=residents(S.grid),want=Math.min(LITE?8:16,Math.ceil(folk/4)),roads=roadCells();
+  const key=activeIsle()+':'+want+':'+roads.length;
+  if(key===villageKey)return;villageKey=key;
+  while(villagers.length>want||(villagers.length&&!roads.length)){villagers.pop().actor.remove();}
+  if(!roads.length)return;
+  const homes=Object.entries(S.grid).filter(([,b])=>!b.site&&B[b.k]?.type==='house').map(([i])=>+i);
+  const set=new Set(roads);
+  for(const v of villagers)if(!set.has(v.path[v.idx]))v.path=[roads[Math.floor(Math.random()*roads.length)]],v.idx=0;
+  while(villagers.length<want){
+    const actor=$('farmhandActor').cloneNode(true);actor.removeAttribute('id');actor.classList.add('trade-actor','villager');
+    actor.setAttribute('aria-label','ชาวบ้าน');
+    const k=villagers.length;actor.style.filter='hue-rotate('+((k*67)%360)+'deg) saturate('+(0.8+(k%3)*.25)+')';
+    $('world').appendChild(actor);
+    const home=homes[k%Math.max(1,homes.length)];
+    const start=home!=null?roads.reduce((b,c)=>Math.abs(gx(c)-gx(home))+Math.abs(gy(c)-gy(home))<Math.abs(gx(b)-gx(home))+Math.abs(gy(b)-gy(home))?c:b,roads[0]):roads[Math.floor(Math.random()*roads.length)];
+    villagers.push({actor,path:[start],idx:0,at:0,rest:performance.now()+Math.random()*3000,dx:(Math.random()-.5)*12,dy:(Math.random()-.5)*5});
+  }
+}
+function animateVillagers(t){
+  syncVillagers();if(!villagers.length)return;
+  const clock=performance.now(),roads=new Set(roadCells()),list=[...roads];
+  for(const v of villagers){
+    if(v.idx>=v.path.length-1){
+      if(clock<v.rest){const c=v.path[v.path.length-1];paintHand(v.actor,isoX(c)-7+v.dx,isoY(c)+3+v.dy,(gx(c)+gy(c))*10+6,'idle',v.face||1);continue;}
+      const from=v.path[v.path.length-1];let path=null;
+      for(let tries=0;tries<4&&!path;tries++){const to=list[Math.floor(Math.random()*list.length)];if(to!==from)path=roadPath(from,to,roads);}
+      if(!path||path.length>18)path=path?path.slice(0,18):[from];
+      v.path=path;v.idx=0;v.at=clock;v.rest=0;
+      if(path.length<2){v.rest=clock+2000;continue;}
+    }
+    const step=760,f=Math.min(1,(clock-v.at)/step),a=v.path[v.idx],b=v.path[v.idx+1];
+    const x=isoX(a)+(isoX(b)-isoX(a))*f-7+v.dx,y=isoY(a)+(isoY(b)-isoY(a))*f+3+v.dy;
+    v.face=isoX(b)<isoX(a)?-1:isoX(b)>isoX(a)?1:v.face||1;
+    paintHand(v.actor,x,y,Math.round(((gx(a)+gy(a))*(1-f)+(gx(b)+gy(b))*f)*10)+6,isoY(b)<isoY(a)?'away':'walk',v.face);
+    if(f>=1){v.idx++;v.at=clock;if(v.idx>=v.path.length-1)v.rest=clock+1500+Math.random()*4000;}
+  }
+}
+{const _r=resetIslandView;resetIslandView=function(){for(const v of villagers.splice(0))v.actor.remove();villageKey='';return _r.apply(this,arguments);};}
 
 // ================= ภาษาอังกฤษ (แพตช์ 44) =================
 // The game is written in Thai. In English mode every Thai fragment that reaches the screen
