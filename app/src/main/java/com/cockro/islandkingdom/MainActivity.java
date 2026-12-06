@@ -49,6 +49,11 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
+                // Tell the game when this app was first installed, so players of the earlier game on this listing get the pioneer gift.
+                try {
+                    long first = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime;
+                    view.evaluateJavascript("typeof onInstallInfo==='function'&&onInstallInfo(" + first + ")", null);
+                } catch (Exception ignored) { }
                 if (pendingToast != null) {
                     view.evaluateJavascript("typeof toast==='function'&&toast('" + pendingToast + "',2500)", null);
                     pendingToast = null;
