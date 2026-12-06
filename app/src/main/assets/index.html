@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="89">
+<meta name="game-version" content="90">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -6665,6 +6665,26 @@ setInterval(()=>{try{
   if(done.length){save();renderTop();planeTick();if(curSheet==='orders'&&$('sheet').classList.contains('on'))ordersSheet();if(curSheet==='airport'&&$('sheet').classList.contains('on'))airportSheet();}
 }catch(e){}},1000);
 {const _l=levelUp;levelUp=function(){const out=_l.apply(this,arguments);if(S.lv===AIRPORT.lv)setTimeout(()=>toast('✈️ ปลดล็อกสนามบินขนส่งและส่งออกต่างประเทศ · ดูที่ 📜 ออร์เดอร์',3500),2600);return out;};}
+
+// ================= สนามบินในเมนูสร้าง (แพตช์ 90) =================
+// The airport is listed at the top of the build menu from the industrial era on.
+{const _b=buildSheet;buildSheet=function(index=S.era){
+  const out=_b.apply(this,arguments);
+  // Listed on the industrial tab and every later one, so players in later eras find it where they look.
+  if(typeof index!=='number'||index<1||!$('sheet').classList.contains('on'))return out;
+  const built=airportBuilt(),locked=S.lv<AIRPORT.lv;
+  const row='<div class="row" id="airportCard"><img class="object-preview" src="'+ART.airport.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินขนส่ง</b>'+(built?' · เลเวล '+airportLv()+' · เครื่องบิน '+planesOwned()+'/'+airportLv():' · 0/1')+'<br>'+
+    (built?'ต่อเครื่องบิน อัปเกรด และส่งสินค้าทางอากาศ ได้เงินทันที':'รันเวย์ยาว 15 ช่อง สร้างบนเกาะหรือถมทะเลก็ได้ (ถมทะเลแพงกว่า)<br>'+costTxt(AIRPORT.cost))+
+    (locked?'<br><span class="cost">ปลดล็อกที่เลเวล '+AIRPORT.lv+'</span>':'')+'</div><button class="btn '+(locked||S.activeIsle&&!built?'gray':'')+'" id="airportCardBtn">'+(built?'จัดการ':'สร้าง')+'</button></div>';
+  const first=$('sheet').querySelector('[data-card]');
+  if(first)first.insertAdjacentHTML('beforebegin',row);else $('sheet').insertAdjacentHTML('beforeend',row);
+  $('airportCardBtn').onclick=()=>{
+    if(locked)return toast('ปลดล็อกสนามบินที่เลเวล '+AIRPORT.lv);
+    if(built)return airportSheet();
+    buildAirport();
+  };
+  return out;
+};}
 
 bootGame();
 
