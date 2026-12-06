@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="82">
+<meta name="game-version" content="84">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans 
  background-size:180px 120px,150px 110px,210px 140px;animation:waves 12s ease-in-out infinite alternate;pointer-events:none}
 @keyframes waves{from{transform:translate3d(-25px,12px,0)}to{transform:translate3d(25px,-12px,0)}}
 
-#world{position:absolute;left:0;top:0;transform-origin:0 0}#world.moving{will-change:transform}
+#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
 .object-row{position:absolute;left:0;top:0;pointer-events:none}
 #roadSurface{position:absolute;pointer-events:none}
 #base{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -2253,10 +2253,7 @@ let cameraFrame=0;
 function requestCameraPaint(){
   if(!cameraFrame)cameraFrame=requestAnimationFrame(()=>{cameraFrame=0;applyCam();});
 }
-// The island is kept as one GPU layer only while the camera moves. When it stops, the layer is let go
-// so the phone redraws the island fresh at the new zoom instead of leaving blank patches over a big town.
-let camSettle=0;
-function applyCam(){const world=$('world');world.classList.add('moving');clearTimeout(camSettle);camSettle=setTimeout(()=>world.classList.remove('moving'),300);world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
+function applyCam(){const world=$('world');world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
 const minZoom=.10;
 function clampCam(){
   const v=viewSize,r=isleRing();
@@ -5439,7 +5436,7 @@ function pointTutorial(){
   hand.style.display='block';hand.style.left=(r.left+r.width/2)+'px';hand.style.top=(r.top+r.height*.55)+'px';
   if(el.classList&&el.tagName!=='IMG'&&!el.classList.contains('o')){el.classList.add('tut-glow');tutLit=el;}
 }
-setInterval(pointTutorial,350);
+setInterval(()=>{if(!document.hidden)pointTutorial();},600);
 
 
 // ================= เลิกหุ่นคนงาน (แพตช์ 74) =================
@@ -5466,7 +5463,7 @@ function roadPath(from,to,roads){
   if(!prev.has(to))return null;const path=[];for(let c=to;c!==-1;c=prev.get(c))path.push(c);return path.reverse();
 }
 function syncVillagers(){
-  const folk=residents(S.grid),want=Math.min(LITE?8:16,Math.ceil(folk/4)),roads=roadCells();
+  const folk=residents(S.grid),want=Math.min(LITE?4:10,Math.ceil(folk/6)),roads=roadCells();
   const key=activeIsle()+':'+want+':'+roads.length;
   if(key===villageKey)return;villageKey=key;
   while(villagers.length>want||(villagers.length&&!roads.length)){villagers.pop().actor.remove();}
@@ -5477,16 +5474,24 @@ function syncVillagers(){
   while(villagers.length<want){
     const actor=$('farmhandActor').cloneNode(true);actor.removeAttribute('id');actor.classList.add('trade-actor','villager');
     actor.setAttribute('aria-label','ชาวบ้าน');
-    const k=villagers.length;actor.style.filter='hue-rotate('+((k*67)%360)+'deg) saturate('+(0.8+(k%3)*.25)+')';
+    const k=villagers.length;
     $('world').appendChild(actor);
     const home=homes[k%Math.max(1,homes.length)];
     const start=home!=null?roads.reduce((b,c)=>Math.abs(gx(c)-gx(home))+Math.abs(gy(c)-gy(home))<Math.abs(gx(b)-gx(home))+Math.abs(gy(b)-gy(home))?c:b,roads[0]):roads[Math.floor(Math.random()*roads.length)];
     villagers.push({actor,path:[start],idx:0,at:0,rest:performance.now()+Math.random()*3000,dx:(Math.random()-.5)*12,dy:(Math.random()-.5)*5});
   }
 }
+// Walkers are cheap on purpose: the town is re-counted once a second, positions move about 12 times a second,
+// and each walker's draw order changes only when it steps onto the next road tile.
+let villageSync=0,villageDraw=0,villageRoads=null;
 function animateVillagers(t){
-  syncVillagers();if(!villagers.length)return;
-  const clock=performance.now(),roads=new Set(roadCells()),list=[...roads];
+  const clock=performance.now();
+  if(clock-villageSync>1000){villageSync=clock;syncVillagers();villageRoads=null;}
+  if(!villagers.length||clock-villageDraw<80)return;villageDraw=clock;
+  // Seen from far away the walkers are specks: they rest out of sight until the camera comes closer.
+  if(cam.s<.45){for(const v of villagers)if(!v.actor.hidden)v.actor.hidden=true;return;}
+  if(!villageRoads){const r=roadCells();villageRoads={set:new Set(r),list:r};}
+  const roads=villageRoads.set,list=villageRoads.list;
   for(const v of villagers){
     if(v.idx>=v.path.length-1){
       if(clock<v.rest){const c=v.path[v.path.length-1];paintHand(v.actor,isoX(c)-7+v.dx,isoY(c)+3+v.dy,(gx(c)+gy(c))*10+6,'idle',v.face||1);continue;}
@@ -5499,7 +5504,7 @@ function animateVillagers(t){
     const step=760,f=Math.min(1,(clock-v.at)/step),a=v.path[v.idx],b=v.path[v.idx+1];
     const x=isoX(a)+(isoX(b)-isoX(a))*f-7+v.dx,y=isoY(a)+(isoY(b)-isoY(a))*f+3+v.dy;
     v.face=isoX(b)<isoX(a)?-1:isoX(b)>isoX(a)?1:v.face||1;
-    paintHand(v.actor,x,y,Math.round(((gx(a)+gy(a))*(1-f)+(gx(b)+gy(b))*f)*10)+6,isoY(b)<isoY(a)?'away':'walk',v.face);
+    paintHand(v.actor,x,y,(f<.5?gx(a)+gy(a):gx(b)+gy(b))*10+6,isoY(b)<isoY(a)?'away':'walk',v.face);
     if(f>=1){v.idx++;v.at=clock;if(v.idx>=v.path.length-1)v.rest=clock+1500+Math.random()*4000;}
   }
 }
