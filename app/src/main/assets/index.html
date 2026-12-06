@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="59">
+<meta name="game-version" content="60">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -4385,8 +4385,12 @@ function trState(id){return S.treasure?.[id];}
 function trDefense(st){return 60+Object.entries(TREASURE_DEFENSES).reduce((n,[k,d])=>n+(st.def?.[k]||0)*d.per,0);}
 function trAttackPower(){return colonyPower()+Object.entries(TREASURE_WEAPONS).reduce((n,[k,w])=>n+((S.inv['tw_'+k]||0)>0?w.power:0),0);}
 function trChance(atk,def){return Math.round(Math.max(5,Math.min(95,50+(atk-def)/def*120)));}
-function minerCost(t){return {coin:Math.round(t.rate*6*infl())};}
-const MINER_GEMS=10;
+// Ore sells above every other good: base rate × era prices × ore premium.
+// A miner on a far island costs double the usual 25% cut, so half of 30 minutes' ore.
+const ORE_PREMIUM=2;
+function oreRate(t){return Math.round(t.rate*infl()*ORE_PREMIUM);}
+function minerCost(t){return {coin:Math.round(oreRate(t)*30*.5)};}
+const MINER_GEMS=20;
 // Pay out coins for minutes the miner worked, then resolve any pirate counterattack that came due.
 function settleTreasure(){
   const t0=now();
@@ -4394,7 +4398,7 @@ function settleTreasure(){
     const st=trState(t.id);if(!st)continue;
     for(let guard=0;guard<50;guard++){
       const stop=Math.min(t0,st.nextAttack||Infinity),end=Math.min(stop,st.minerUntil||0);
-      if(end>st.bank){st.frac=(st.frac||0)+(end-st.bank)/60000*t.rate;const c=Math.floor(st.frac);st.frac-=c;S.coin+=c;st.earned=(st.earned||0)+c;}
+      if(end>st.bank){st.frac=(st.frac||0)+(end-st.bank)/60000*oreRate(t);const c=Math.floor(st.frac);st.frac-=c;S.coin+=c;st.earned=(st.earned||0)+c;}
       st.bank=Math.max(st.bank,stop);
       if(!st.nextAttack||st.nextAttack>t0)break;
       // Pirate counterattack.
@@ -4412,7 +4416,7 @@ function settleTreasureVoyage(){
   if(v.win){
     const st=(S.treasure??={})[t.id]={bank:now(),minerUntil:0,def:{},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};
     give({xp:80});save();
-    modal('<div class="big">'+t.i+'</div><h2 style="margin:4px">'+t.n+'</h2><p><b>ยึดเกาะสำเร็จ!</b> จ้างคนงานขุดแร่เพื่อรับเหรียญ '+t.rate+' ต่อนาที · มีโล่ 30 นาทีก่อนชาวพื้นเมืองกลับมาชิง</p><button class="btn" onclick="closeModal();treasureIsland(\''+t.id+'\')">ดูเกาะ</button>');
+    modal('<div class="big">'+t.i+'</div><h2 style="margin:4px">'+t.n+'</h2><p><b>ยึดเกาะสำเร็จ!</b> จ้างคนงานขุดแร่เพื่อรับเหรียญ '+oreRate(t).toLocaleString('th-TH')+' ต่อนาที · มีโล่ 30 นาทีก่อนชาวพื้นเมืองกลับมาชิง</p><button class="btn" onclick="closeModal();treasureIsland(\''+t.id+'\')">ดูเกาะ</button>');
   }else{
     save();modal('<div class="big">🏴‍☠️</div><h2 style="margin:4px">'+t.n+'</h2><p><b>ยึดเกาะไม่สำเร็จ</b> อาวุธที่ใช้เสียไปแล้ว · เพิ่มกำลังแล้วลองใหม่</p><button class="btn" onclick="closeModal();treasureSheet()">ตกลง</button>');
   }
@@ -4425,7 +4429,7 @@ function treasureSheet(){
   h+='<p class="cost">กำลังบุก ⚔️ '+atk+' (รวมอาวุธที่มี)</p><button class="btn gray" id="trArmory">🛠️ คลังอาวุธบุก</button>';
   for(const t of TREASURES){
     const st=trState(t.id),locked=S.lv<t.lv||!colonyOpen();
-    h+='<div class="row"><div class="ic">'+t.i+'</div><div class="tx"><b>'+t.n+'</b> · 🪙 '+t.rate+' ต่อนาที<br>';
+    h+='<div class="row"><div class="ic">'+t.i+'</div><div class="tx"><b>'+t.n+'</b> · 🪙 '+oreRate(t).toLocaleString('th-TH')+' ต่อนาที<br>';
     if(st){const mining=(st.minerUntil||0)>now();h+='<span class="cost">ของคุณ · '+(mining?'⛏️ คนงานขุดอยู่ '+fmt((st.minerUntil-now())/1000):'ไม่มีคนงาน เหรียญไม่ขึ้น')+' · ป้องกัน 🛡️ '+trDefense(st)+'</span></div><div class="colony-btns"><button class="btn" data-trgo="'+t.id+'">🏝️ ไปเกาะ</button><button class="btn gray" data-trview="'+t.id+'">⛏️ เหมือง</button></div></div>';}
     else if(v?.id===t.id)h+='<span class="cost">กองเรือกำลังไป</span></div><button class="btn" disabled>⛵ '+fmt((v.end-now())/1000)+'</button></div>';
     else h+='<span class="cost">'+(locked?'ปลดล็อกที่เลเวล '+t.lv:'ชาวพื้นเมืองครอบครอง · ป้องกัน 🛡️ '+t.def+' · โอกาสชนะ '+siegeChance({kind:'treasure',id:t.id,name:t.n,def:t.def,forts:TREASURE_FORTS[TREASURES.indexOf(t)],lv:t.lv},atk)+'%')+'</span></div><button class="btn" data-trtake="'+t.id+'" '+(locked||v||S.raid?'disabled':'')+'>⚔️ บุก</button></div>';
@@ -4448,7 +4452,7 @@ function treasureIsland(id){
   if(!t)return;if(!st)return treasureSheet();
   curSheet='treasureIsland';
   const mining=(st.minerUntil||0)>now(),shield=st.nextAttack&&now()<st.nextAttack;
-  let h='<p><b>🪙 '+t.rate+' ต่อนาที</b> เข้ากระเป๋าโดยตรง · ได้ไปแล้ว '+(st.earned||0).toLocaleString('th-TH')+'</p>';
+  let h='<p><b>🪙 '+oreRate(t).toLocaleString('th-TH')+' ต่อนาที</b> เข้ากระเป๋าโดยตรง · ได้ไปแล้ว '+(st.earned||0).toLocaleString('th-TH')+'</p>';
   h+='<h4>⛏️ คนงานขุดแร่ (1 คน)</h4><p class="cost">'+(mining?'กำลังขุด · เหลือ '+fmt((st.minerUntil-now())/1000):'ไม่มีคนงาน เหรียญไม่ขึ้น')+' · จ้างครั้งละ 30 นาที ต่อเวลาได้</p>';
   const mc=minerCost(t);
   h+='<div class="arrangeBtns"><button class="btn" id="minerCoin">🪙 '+mc.coin.toLocaleString('th-TH')+'</button><button class="btn" id="minerGem">💎 '+MINER_GEMS+'</button><button class="btn ad" id="minerAd">▶ วิดีโอ</button></div>';
@@ -4558,7 +4562,7 @@ function applySiege(siege,win,r=null){
     const t=TREASURES.find(x=>x.id===id);
     if(win&&!trState(id)){(S.treasure??={})[id]={bank:now(),minerUntil:0,def:{},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};give({xp:80});}
     save();render();
-    modal('<div class="big">'+(win?t.i:'🏴‍☠️')+'</div><h2 style="margin:4px">'+t.n+'</h2><p><b>'+(win?'ยึดเกาะสำเร็จ!':'ยึดเกาะไม่สำเร็จ')+'</b> '+(win?'จ้างคนงานขุดแร่เพื่อรับเหรียญ '+t.rate+' ต่อนาที · มีโล่ 30 นาทีก่อนชาวพื้นเมืองกลับมาชิง':r?siegeTip(r):'')+'</p><button class="btn" onclick="closeModal();'+(win?'treasureIsland(\''+id+'\')':'treasureSheet()')+'">'+(win?'ดูเกาะ':'ตกลง')+'</button>');
+    modal('<div class="big">'+(win?t.i:'🏴‍☠️')+'</div><h2 style="margin:4px">'+t.n+'</h2><p><b>'+(win?'ยึดเกาะสำเร็จ!':'ยึดเกาะไม่สำเร็จ')+'</b> '+(win?'จ้างคนงานขุดแร่เพื่อรับเหรียญ '+oreRate(t).toLocaleString('th-TH')+' ต่อนาที · มีโล่ 30 นาทีก่อนชาวพื้นเมืองกลับมาชิง':r?siegeTip(r):'')+'</p><button class="btn" onclick="closeModal();'+(win?'treasureIsland(\''+id+'\')':'treasureSheet()')+'">'+(win?'ดูเกาะ':'ตกลง')+'</button>');
   }
 }
 if(S.pendingSiege&&!S.raid)setTimeout(()=>applySiege(S.pendingSiege,S.pendingSiege.win),800);
@@ -4892,6 +4896,13 @@ document.addEventListener('pointerdown',e=>{
   const p=$('islePanel');if(!p?.classList.contains('open'))return;
   if(!p.contains(e.target)&&!$('isleTab').contains(e.target))closeIslePanel();
 },true);
+
+
+// ================= ค่าแรงเกาะใหม่ (แพตช์ 60) =================
+// Workers on a captured island are paid double: they have to be shipped out and housed there.
+const ISLE_WAGE=2;
+{const _f=farmWage;farmWage=function(){const c=_f.apply(this,arguments);return S.activeIsle?c*ISLE_WAGE:c;};}
+{const _s=staffWage;staffWage=function(){const c=_s.apply(this,arguments);return S.activeIsle?c*ISLE_WAGE:c;};}
 
 // ================= ภาษาอังกฤษ (แพตช์ 44) =================
 // The game is written in Thai. In English mode every Thai fragment that reaches the screen
