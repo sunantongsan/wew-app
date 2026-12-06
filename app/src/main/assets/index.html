@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="52">
+<meta name="game-version" content="53">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -4092,10 +4092,15 @@ function flushFly(){
   }
   if(flights.length)sfx('tick');
 }
+// Workers, trucks and robots produce all the time; flying every crate would stutter the game.
+// Goods fly only when Lin finishes a job or the player just tapped. Coins, gems and XP always fly.
+FLY.lin=0;
 function queueFly(c){
   if(!FLY.booted||document.hidden||calm())return;
+  const mine=FLY.lin>0||now()-FLY.t<1200;
   for(const [k,v] of Object.entries(c||{})){
     if(!(v>0))continue;
+    if(!mine&&k!=='coin'&&k!=='gem'&&k!=='xp')continue;
     const target=flyTarget(k);
     if(target&&!FLY.pend.has(target))FLY.pend.set(target,k);
   }
@@ -4105,7 +4110,7 @@ function queueFly(c){
 {const _lv=levelUp;levelUp=function(){_lv.apply(this,arguments);sfx('level');};}
 {const _toast=toast;toast=function(t,ms){if(/ไม่พอ|ไม่ได้|ไม่มี|ยังไม่/.test(t))sfx('err');return _toast(t,ms);};}
 {const _os=openSheet;openSheet=function(p){if(curSheet!==p)sfx('open');return _os.apply(this,arguments);};}
-{const _fw=finishWork;finishWork=function(){const k=S.work&&S.work.kind;const r=_fw.apply(this,arguments);if(r&&(k==='build'||k==='home'||k==='stage'||k==='upgrade'))sfx('build');return r;};}
+{const _fw=finishWork;finishWork=function(){const k=S.work&&S.work.kind;FLY.lin++;let r;try{r=_fw.apply(this,arguments);}finally{FLY.lin--;}if(r&&(k==='build'||k==='home'||k==='stage'||k==='upgrade'))sfx('build');return r;};}
 {const _ad=watchAd;watchAd=function(cb){const a=[...arguments];if(typeof cb==='function')a[0]=function(){sfx('win');return cb.apply(this,arguments);};return _ad.apply(this,a);};}
 // เสียงตอนลินทำงาน: ขวาน ค้อน จอบ
 setInterval(()=>{const w=$('worker');if(!w||document.hidden)return;const a=w.dataset.action;
@@ -4287,7 +4292,7 @@ function colonySheet(){
     if(st){
       const stock=colonyStock(c,st),rate=colonyRate(c,st),full=(now()-st.since)/3600000>=COLONY_HOLD;
       h+=' · ระดับ '+st.lv+'/'+COLONY_MAX+'<br><span class="cost">ผลิต '+outTxt(rate)+' ต่อชั่วโมง · เก็บได้ '+COLONY_HOLD+' ชม.</span><br>ในโกดัง '+(outTxt(stock)||'ยังว่าง')+(full?' · <b>เต็มแล้ว</b>':'')+'</div>';
-      h+='<div class="colony-btns"><button class="btn" data-ship="'+c.id+'" '+(outTxt(stock)?'':'disabled')+'>📦 เก็บเข้าคลัง</button>';
+      h+='<div class="colony-btns"><button class="btn" data-ship="'+c.id+'" '+(outTxt(stock)?'':'disabled')+'>⛵ ขนกลับ</button>';
       if(st.lv<COLONY_MAX){const cost=colonyUpgradeCost(c,st);h+='<button class="btn gray" data-cup="'+c.id+'">อัปเกรด<br>'+costTxt(cost)+'</button>';}
       h+='</div></div>';
     }else{
@@ -4313,9 +4318,7 @@ function takeColony(id){
 function shipColony(id){
   const c=COLONIES.find(x=>x.id===id),st=colonyState(id);if(!c||!st)return;
   const stock=colonyStock(c,st);if(!outTxt(stock))return;
-  // Goods stay on the island that made them; coins go to the kingdom treasury.
-  if(activeIsle()!==id&&Object.keys(stock).some(k=>k!=='coin'))return toast('ไป'+c.n+'ก่อน แล้วเก็บของเข้าคลังของเกาะนั้น');
-  give(stock);st.since=now();save();renderTop();colonySheet();toast('📦 เก็บของเข้าคลัง'+c.n+' · '+outTxt(stock));
+  give(stock);st.since=now();save();renderTop();colonySheet();toast('⛵ ขนของจาก'+c.n+'แล้ว · '+outTxt(stock));
 }
 function upgradeColony(id){
   const c=COLONIES.find(x=>x.id===id),st=colonyState(id);if(!c||!st||st.lv>=COLONY_MAX)return;
@@ -4548,7 +4551,7 @@ function siegeTip(r){
 // Each captured colony is a full island with its own land, roads, buildings and defenses.
 // Only the island on screen is drawn: switching stores this island's land in S.isles and loads the other.
 // Storage, coins, level and crew are shared across the kingdom.
-const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','inv'];
+const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront'];
 const ISLE_LOOK={
   pine:{filter:'hue-rotate(-14deg) saturate(1.18) brightness(.92)',obs:{tree:6,palm:1,bush:2},start:[['carp',2,1],['lookout',-1,2]]},
   ore:{filter:'sepia(.32) saturate(.82) brightness(.9) hue-rotate(-16deg)',obs:{rock:5,ore:4,bush:1},start:[['mine',2,1],['wall',-1,2]]},
@@ -4561,13 +4564,12 @@ function ownedIsles(){return ['main',...COLONIES.filter(c=>colonyState(c.id)).ma
 function stashIsle(){const d={};for(const k of ISLE_KEYS)d[k]=S[k];(S.isles??={})[activeIsle()]=d;}
 function loadIsle(id){
   const d=S.isles[id];for(const k of ISLE_KEYS)S[k]=d[k];
-  S.inv??={};
   delete S.isles[id];S.activeIsle=id==='main'?undefined:id;
 }
 // The pirates' base becomes the colony's main house, already linked by gravel roads to the buildings taken with it.
 function foundColony(id){
   const look=ISLE_LOOK[id];
-  Object.assign(S,{grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:true,stage:0,lastSpawn:now(),inv:{wood:10,stone:6}});
+  Object.assign(S,{grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:true,stage:0,lastSpawn:now()});
   S.activeIsle=id;
   const hq=cell(0,0);S.homeCell=hq;S.grid[hq]={k:'hut'};
   for(const [x,y] of [[1,0],[2,0],[3,0],[0,1],[0,2],[-1,0]])S.grid[cell(x,y)]={k:'road',tier:1};
@@ -4622,11 +4624,10 @@ function openIslePanel(){
   const panel=document.createElement('div');panel.id='islePanel';panel.className='isle-panel';
   $('view').append(tab,panel);
   if(S.activeIsle&&ISLE_LOOK[S.activeIsle]){$('terrain').style.filter=ISLE_LOOK[S.activeIsle].filter;}
-  // Patch 51 shared one storage. The kingdom's goods belong to the main island; colonies start with their own.
-  if(S.isles){let moved=false;
-    if(S.activeIsle&&S.isles.main&&!('inv' in S.isles.main)){S.isles.main.inv=S.inv;S.inv={wood:10,stone:6};moved=true;}
-    for(const [id,d] of Object.entries(S.isles))if(id!=='main'&&!('inv' in d)){d.inv={wood:10,stone:6};moved=true;}
-    if(moved){save();renderTop();}}
+  // Patch 52 split storage per island by mistake. Pour every island's goods back into the one kingdom storage.
+  if(S.isles){let merged=false;
+    for(const d of Object.values(S.isles))if(d.inv){for(const [k,v] of Object.entries(d.inv))S.inv[k]=(S.inv[k]||0)+v;delete d.inv;merged=true;}
+    if(merged){save();renderTop();}}
   updateIsleButton();
 }
 // A newly captured colony appears in the island list right away.
