@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="79">
+<meta name="game-version" content="80">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -271,6 +271,9 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans 
 </dialog>
 <div id="modal"><div class="box" id="mbox"></div></div>
 <script>
+// Collect startup errors so a broken island can be diagnosed remotely.
+window.__errs=[];addEventListener('error',e=>{if(__errs.length<12)__errs.push(String(e.message).slice(0,200)+' @'+e.lineno);});
+
 'use strict';
 // ================= ข้อมูลเกม =================
 const ITEMS={
@@ -1370,6 +1373,20 @@ function migrate(s){
   if(s.workerCell===null)s.workerCell=[cell(-1,1),...shoreDistance.keys()].find(i=>land(i)&&!s.grid[i])??middle;
   return restoreBuildPrices(s);
 }
+// Start on the home island every time, before anything is drawn.
+function homeFirst(){
+  try{
+    const keys=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky'];
+    const main=S.isles?.main;
+    // The game always opens on the home island; the island that was open is put back in storage first.
+    if(main){
+      if(S.activeIsle&&S.activeIsle!=='main'&&!S.isles[S.activeIsle]){const d={};for(const k of keys)d[k]=S[k];S.isles[S.activeIsle]=d;}
+      for(const k of keys)S[k]=main[k];
+      delete S.isles.main;delete S.activeIsle;
+    }
+    if(!STAGES[S.stage])S.stage=Math.max(0,Math.min(STAGES.length-1,S.stage|0));
+  }catch(e){}
+}
 function load(){try{const s=JSON.parse(localStorage.getItem('island1'));if(s&&s.v>=1)return creditTestDiamonds(migrate(s));}catch(e){}return fresh();}
 function save(){S.last=Date.now();try{localStorage.setItem('island1',JSON.stringify(S));}catch(e){}}
 
@@ -1435,7 +1452,7 @@ function closeModal(){$('modal').style.display='none';}
 const gx=i=>i%N,gy=i=>Math.floor(i/N);
 const ring=i=>Math.max(Math.abs(gx(i)-C),Math.abs(gy(i)-C));
 // Ore islands taken in battle are smaller than the home island (ringScale).
-function isleRing(){return S.ringScale?Math.max(5,Math.round(STAGES[S.stage].ring*S.ringScale)):STAGES[S.stage].ring;}
+function isleRing(){const st=STAGES[Math.max(0,Math.min(STAGES.length-1,S.stage|0))];return S.ringScale?Math.max(5,Math.round(st.ring*S.ringScale)):st.ring;}
 const land=i=>within(i,isleRing())&&!S.harborWater?.[i];
 function isLink(k){return k==='road'||k==='bridge'||k==='pier';}
 function offshore(k){return k==='bridge'||k==='pier'||k==='dock';}
@@ -4067,7 +4084,7 @@ for(const el of document.querySelectorAll('.berth-boat'))el.onclick=()=>openShee
 for(const kind of Object.keys(RESERVES))$('reserve-'+kind).onclick=()=>openBranch(kind);
 $('cityDesk').onclick=()=>{editing=false;stopPlace();citySheet();};
 // ================= เริ่มเกม =================
-S=load();S.workerRobots??=robotsWorking();migrateGems();migrateTrucks();restoreEra();legacyHarbor();advanceEra();
+S=load();homeFirst();S.workerRobots??=robotsWorking();migrateGems();migrateTrucks();restoreEra();legacyHarbor();advanceEra();
 migrateShifts();
 
 offlineRaid();settleIslandWork();spawnTick();
@@ -5907,6 +5924,7 @@ function repairHome(){
 }
 setTimeout(repairHome,800);setInterval(repairHome,5000);
 
+
 // ================= ภาษาอังกฤษ (แพตช์ 44) =================
 // The game is written in Thai. In English mode every Thai fragment that reaches the screen
 // (DOM text, labels, toasts, canvas text) is swapped for its English entry, longest match first.
@@ -6243,6 +6261,28 @@ function sampleIslandFrame(t){
   if(islandSample.windows>=2){setLite(true);toast('⚡ เปิดโหมดลื่นให้แล้ว · ปรับได้ในเมนูอาณาจักร',2400);}
 }
 if(opt().lite!==undefined)setLite(!!opt().lite);
+
+</script>
+<script>
+// ================= รายงานปัญหาเกาะ (แพตช์ 80) =================
+// When the island looks broken on start, send a short state summary (no personal data) so it can be fixed.
+function isleSummary(d){if(!d)return null;const g=d.grid||{};return {home:!!d.home,stage:d.stage,ring:d.ringScale||null,rocky:!!d.rocky,cells:Object.keys(g).length,
+  bld:Object.values(g).filter(b=>b.k&&b.k!=='o').length,hut:Object.values(g).filter(b=>b.k==='hut').length,homeCell:d.homeCell??null};}
+function sendIsleReport(note){
+  try{
+    const data={ver:(document.querySelector('meta[name=game-version]')||{}).content,lv:S.lv,era:S.era,active:S.activeIsle||null,cur:isleSummary(S),isles:Object.fromEntries(Object.entries(S.isles||{}).map(([k,d])=>[k,isleSummary(d)])),
+      treasure:Object.keys(S.treasure||{}),colonies:Object.keys(S.colonies||{}),errs:window.__errs||[],listings:(S.listings||[]).length,bb:!!S.bbActive};
+    fetch('https://uzinxxeadejmzxqmqqtx.supabase.co/rest/v1/rpc/isle_debug_report',{method:'POST',headers:{apikey:'sb_publishable_4R8VSfnmuFq6hAgWRtDX6Q_IcSVh82m','Content-Type':'application/json'},
+      body:JSON.stringify({p_player:S.net?.id||null,p_note:note,p_data:data})}).catch(()=>{});
+  }catch(e){}
+}
+setTimeout(()=>{try{
+  const ver=(document.querySelector('meta[name=game-version]')||{}).content;
+  // A stalled start leaves the home island parked in storage: bring it back here too.
+  if(typeof S==='object'&&!S.activeIsle&&S.isles?.main&&typeof loadIsle==='function'){try{loadIsle('main');save();resetIslandView();}catch(e){window.__errs.push('repair: '+e.message);}}
+  const broken=(window.__errs||[]).length||(!S.home&&S.lv>5&&!S.activeIsle);
+  if(broken&&S.reportedVer!==ver){S.reportedVer=ver;try{save();}catch(e){}sendIsleReport('startup');}
+}catch(e){}},7000);
 
 </script>
 </body>
