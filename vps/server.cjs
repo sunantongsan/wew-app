@@ -1,12 +1,31 @@
 'use strict';
 const http=require('node:http');
 const path=require('node:path');
-const {createHash}=require('node:crypto');
+const {createHash,verify}=require('node:crypto');
 const {Worker}=require('node:worker_threads');
 const {RaidStore,zero}=require('./store.cjs');
 
-const ops=new Set(['uploadBase','findOpponent','startAttack','finishAttack','claimDefenseReports','getLeaderboard']);
+const ops=new Set(['uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard']);
 const prefix='/duck-war/v1/';
+let adKeys, refreshKeysAt=0;
+async function verifyRaidVideo(raw) {
+  const match=/^(.+)&signature=([A-Za-z0-9_%=-]+)&key_id=(\d+)$/.exec(raw);
+  if(!match) return null;
+  const params=new URLSearchParams(match[1]), data=Object.fromEntries(params);
+  if([...params].length!==Object.keys(data).length || data.user_id!=='cf65bf96-642f-4bf1-b5c5-92e2bf80370f' ||
+     !['9387691342','ca-app-pub-4585492700643566/9387691342'].includes(data.ad_unit) || data.reward_amount!=='1' ||
+     !/^[0-9a-f-]{36}$/.test(data.custom_data||'') || !/^\d{13}$/.test(data.timestamp||'') ||
+     !data.transaction_id || data.transaction_id.length>256) return null;
+  if(!adKeys || Date.now()>=refreshKeysAt) {
+    const r=await fetch('https://www.gstatic.com/admob/reward/verifier-keys.json',{signal:AbortSignal.timeout(4000)});
+    if(!r.ok) throw Error('AdMob keys unavailable');
+    adKeys=(await r.json()).keys; refreshKeysAt=Date.now()+3600000;
+  }
+  const key=adKeys.find(k=>String(k.keyId)===match[3]);
+  if(!key) return null;
+  const signed=decodeURIComponent(match[1].replace(/\+/g,' '));
+  return verify('sha256',Buffer.from(signed),key.pem,Buffer.from(decodeURIComponent(match[2]),'base64url')) ? data : null;
+}
 function serve({file, origins, port, host='127.0.0.1'}) {
   const revisionFile=path.join(__dirname,'../revision');
   const fs=require('node:fs');
@@ -41,6 +60,13 @@ function serve({file, origins, port, host='127.0.0.1'}) {
       }
       if(req.url===prefix+'health' && req.method==='GET') return reply(200,{service:'duck-war',version:1,revision});
       const op=req.url.startsWith(prefix)?req.url.slice(prefix.length):'';
+      if(op==='raidVideoReceipt' && req.method==='POST'){
+        let raw='';
+        for await(const chunk of req){raw+=chunk.toString('ascii');if(raw.length>8192) return reply(413,{});}
+        const data=await verifyRaidVideo(raw);
+        if(!data) return reply(403,{});
+        return reply(200,{received:store.recordRaidVideo(data,Date.now())});
+      }
       if(!ops.has(op)) return reply(404,{error:'ไม่พบรายการนี้'});
       if(req.method==='OPTIONS'){res.writeHead(204);return res.end();}
       if(req.method!=='POST') return reply(405,{error:'คำขอไม่ถูกต้อง'});

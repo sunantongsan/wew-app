@@ -1,6 +1,6 @@
 'use strict';
 const {DatabaseSync} = require('node:sqlite');
-const {createHash, randomInt} = require('node:crypto');
+const {createHash, randomInt, randomUUID} = require('node:crypto');
 const {game, amounts, validLayout, stock, loot, LOCK, settlement, roster} = require('../functions/game');
 const {bot,botName,BOT_COUNT} = require('../functions/bots');
 const zero = () => ({stars:0, pct:0, taken:amounts(() => 0)});
@@ -36,6 +36,7 @@ class RaidStore {
         battle TEXT, input TEXT, submitted INTEGER, result TEXT);
       CREATE INDEX IF NOT EXISTS unsubmitted ON attacks(expires) WHERE submitted IS NULL;
       CREATE INDEX IF NOT EXISTS verify_queue ON attacks(submitted) WHERE input IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS raid_videos(ticket TEXT PRIMARY KEY, attack TEXT NOT NULL UNIQUE, issued INTEGER NOT NULL, ad_transaction TEXT UNIQUE);
       CREATE TABLE IF NOT EXISTS reports (owner TEXT, seq INTEGER, body TEXT NOT NULL, PRIMARY KEY(owner,seq));`);
     this.statements = new Map();
   }
@@ -127,7 +128,7 @@ class RaidStore {
       if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
       const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+LOCK;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,fitness,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
       return {id,battle,remaining:LOCK};
@@ -158,7 +159,8 @@ class RaidStore {
       const a=this.sql('SELECT * FROM attacks WHERE id=?').get(id);
       if(!a||a.result||a.submitted===null) return;
       const p=this.player(a.target), me=this.player(a.owner), timely=a.submitted<a.expires;
-      const award=settlement(timely?sim:zero(),JSON.parse(a.battle),p,t);
+      const battle=JSON.parse(a.battle);
+      const award=settlement(timely?sim:zero(),battle,p,t);
       me.medals+=award.medalsEarned;
       const caps=game.limits(me.layout).caps;
       me.res=amounts(k=>Math.min(caps[k],me.res[k]+award.got[k]));
@@ -177,7 +179,42 @@ class RaidStore {
       }
       this.put(a.target,p);
       const result={...award,medals:me.medals,expired:!timely};
+      if(battle.rewardChoice && timely && (award.stars || Object.values(award.got).some(n=>n>0))) {
+        result.videoTicket=randomUUID(); result.offerUntil=t+86400000;
+        this.sql('INSERT INTO raid_videos(ticket,attack,issued) VALUES(?,?,?)').run(result.videoTicket,id,t);
+      }
       this.sql('UPDATE attacks SET result=?,input=NULL,battle=NULL WHERE id=?').run(JSON.stringify(result),id);
+    });
+  }
+  raidReward(uid,id) {
+    if(typeof id!=='string') reject('รหัสการบุกไม่ถูกต้อง',400);
+    const row=this.sql('SELECT result FROM attacks WHERE id=? AND owner=?').get(id,uid);
+    const award=row?.result && JSON.parse(row.result);
+    if(!award?.videoTicket) reject('ไม่พบรางวัลการบุก',404);
+    return award;
+  }
+  recordRaidVideo(data,now) {
+    const earned=Number(data.timestamp), ticket=data.custom_data;
+    const offer=this.sql('SELECT issued,ad_transaction FROM raid_videos WHERE ticket=?').get(ticket);
+    if(!offer || earned<offer.issued-60000 || earned>offer.issued+86400000 || earned>now+300000) return false;
+    if(offer.ad_transaction) return offer.ad_transaction===data.transaction_id;
+    return this.sql('UPDATE OR IGNORE raid_videos SET ad_transaction=? WHERE ticket=? AND ad_transaction IS NULL')
+      .run(data.transaction_id,ticket).changes===1;
+  }
+  claimRaidBonus(uid,d) {
+    const award=this.raidReward(uid,d.id);
+    if(!award.bonusGranted && !this.sql('SELECT 1 FROM raid_videos WHERE ticket=? AND ad_transaction IS NOT NULL').get(award.videoTicket)) return {pending:true};
+    return this.atomic(()=>{
+      const result=this.raidReward(uid,d.id), me=this.player(uid);
+      if(!result.bonusGranted){
+        me.medals+=2*result.medalsEarned;
+        const caps=game.limits(me.layout).caps;
+        me.res=amounts(k=>Math.min(caps[k],me.res[k]+2*result.got[k]));
+        this.put(uid,me);
+        result.bonusGranted=true;
+        this.sql('UPDATE attacks SET result=? WHERE id=?').run(JSON.stringify(result),d.id);
+      }
+      return {granted:true,medals:me.medals,got:result.got,coins:result.coins};
     });
   }
   claimDefenseReports(uid,d) {

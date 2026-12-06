@@ -147,3 +147,27 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
   assert.throws(()=>replay({...base,commandVersion:0},[...drops,focus],60,3000));
   assert.throws(()=>sim([...drops,{...focus,order:999}],60));
 }
+
+// A verified five-star raid pays a total of fifteen coins and medals. Reward retries never debit the defender.
+{
+  const db=new RaidStore(':memory:'), now=Date.now();
+  try {
+    const sample=bot(0,now), base={layout:sample.layout,res:sample.res};
+    db.uploadBase('raider',base,now); db.uploadBase('target',base,now);
+    const t=now+96000;
+    const {id,battle}=db.startAttack('raider',{target:'target',nonce:'video',army:{fork:1},commandVersion:1,rewardChoice:1},t);
+    db.finishAttack('raider',{id,ticks:1,events:[]},t+1000);
+    db.apply(id,{stars:5,pct:1,taken:battle.loot},t+1000);
+    const award=db.finishAttack('raider',{id},t+2000), defender=db.player('target');
+    assert.equal(award.coins,5); assert.equal(award.medalsEarned,5);
+    assert.deepEqual(db.claimRaidBonus('raider',{id}),{pending:true});
+    const receipt={custom_data:award.videoTicket,transaction_id:'test-receipt',timestamp:t+1000};
+    assert.equal(db.recordRaidVideo(receipt,t+2000),true);
+    assert.throws(()=>db.claimRaidBonus('target',{id}));
+    const bonus=db.claimRaidBonus('raider',{id});
+    assert.equal(bonus.medals,15); assert.equal(award.coins+2*bonus.coins,15); assert.deepEqual(bonus.got,award.got);
+    assert.deepEqual(db.claimRaidBonus('raider',{id}),bonus); assert.deepEqual(db.player('target'),defender);
+    assert.equal(db.getLeaderboard('raider').medals,15);
+    console.log('Verified raid bonus: normal, pending, triple, retry, ownership, defender and leaderboard passed');
+  } finally {db.db.close();}
+}
