@@ -24,10 +24,13 @@ def build(name, material):
     import bpy
     worker, captain = name=='dockhand', name=='tern'
     diver = name=='bell'
-    skin = 'b4764e' if worker else 'c48a60' if captain else '8f593e'
-    blush = 'b16b4c' if worker else 'bf7554' if captain else '96593d'
-    hair = '443338' if worker else '5a3e37' if captain else '403638'
-    coat = '387f79' if worker else '493e6c' if captain else '287388'
+    # Islanders who held the ore isles before the colonists: woven vests, grass skirts, spears.
+    chief = name=='chief'
+    native = name=='native' or chief
+    skin = 'b4764e' if worker else 'c48a60' if captain else '8a5233' if native else '8f593e'
+    blush = 'b16b4c' if worker else 'bf7554' if captain else '7c4630' if native else '96593d'
+    hair = '443338' if worker else '5a3e37' if captain else '1d1615' if native else '403638'
+    coat = '387f79' if worker else '493e6c' if captain else ('a23e2c' if chief else '7c9440') if native else '287388'
     trim = 'e8be70' if not diver else 'ecc16c'
     copper = 'b37b47'
     root=joint(name,None,(0,0,0))
@@ -70,11 +73,11 @@ def build(name, material):
     profile(body,'Smock', [(-.11,.32,.24,.025),(0,width*.88,.35,0),(.19,width,.43,-.035),
           (.40,width*1.02,.44,-.035),(.61,width*.94,.36,-.01),(.77,width*.9,.28,.015),(.87,.27,.21,.015)],coat)
     profile(body,'Wide sash',[(.06,width*.91,.373,-.018),(.10,width*.96,.395,-.025),(.18,width*1.01,.426,-.034)],
-            '794a37' if worker else 'c66143' if captain else 'a57b4a')
+            '794a37' if worker else 'c66143' if captain else 'd8b35e' if native else 'a57b4a')
     oval(body,'Buckle',(.13,-.432,.13),(.089,.025,.063),trim)
     for side in [-1,1]:
         stroke(body,'Collar fold',[(side*.31,-.15,.81),(side*.22,-.31,.73),(side*.035,-.395,.51)],.045,
-               'ddd2aa' if worker else 'c09b55' if captain else '9ab7ab')
+               'ddd2aa' if worker else 'c09b55' if captain else skin if native else '9ab7ab')
     if worker:
         profile(body,'Apron hem',[(-.14,.40,.29,.004),(.02,.46,.347,-.01),(.10,.47,.37,-.02)],'91603d')
         cloth=[]
@@ -108,6 +111,15 @@ def build(name, material):
             for j in range(4):
                 stroke(body,'Epaulet fringe',[(side*(.46+j*.025),-.101,.748),(side*(.47+j*.025),-.11,.668+j*.007)],.012,'e2b868')
         stroke(body,'Coat embroidery',[(-.35,-.286,.07),(-.29,-.362,.27),(-.258,-.386,.44),(-.24,-.338,.61)],.014,'d0ab67')
+    elif native:
+        # Shell necklace and a bone pendant over the woven vest.
+        for j in range(9):
+            a=math.pi*(.18+.64*j/8)
+            oval(body,'Shell bead',(math.cos(a)*.27,-.24-math.sin(a)*.12,.80-math.sin(a)*.13),(.04,.028,.04),'f2e6c8' if j%2 else 'e1a35a')
+        oval(body,'Bone pendant',(0,-.39,.58),(.05,.022,.085),'efe3c3')
+        if chief:
+            for side in [-1,1]:
+                oval(body,'Feather cape',(side*.30,.20,.40),(.24,.15,.42),'c24c33',(side*.12,side*-.16,0))
     else:
         oval(body,'Silk neckerchief',(0,-.23,.79),(.28,.15,.106),'c56547')
         for side in [-1,1]:
@@ -149,6 +161,18 @@ def build(name, material):
         for side in [-1,1]:
             oval(head,'Storm moustache',(side*.091,-.332,.029),(.122,.07,.075),'a09a83',(0,side*-.32,0))
         oval(head,'Rounded beard',(0,-.19,-.093),(.256,.154,.110),hair)
+    if native:
+        for side in [-1,1]:
+            stroke(head,'Face paint',[(side*.13,-.335,.13),(side*.24,-.29,.12)],.013,'f4ead2')
+            stroke(head,'Face paint',[(side*.12,-.338,.09),(side*.22,-.30,.08)],.011,'d2523a')
+        profile(head,'Hair crown',[(.30,.355,.31,.01),(.40,.37,.32,.02),(.52,.30,.27,.04),(.58,.16,.15,.05)],hair)
+        profile(head,'Woven headband',[(.33,.375,.326,.012),(.38,.38,.332,.012)],'d8b35e' if not chief else 'e8be70')
+        plumes=7 if chief else 3
+        for j in range(plumes):
+            a=math.pi*(.25+.5*j/max(1,plumes-1))
+            base=(math.cos(a)*.30,-math.sin(a)*.24+.05,.40)
+            tip=(math.cos(a)*(.45 if chief else .36),-math.sin(a)*.30+.12,.78 if chief else .66)
+            stroke(head,'Feather',[base,tip],.022,('c94a35','e8be70','3f8e6a')[j%3])
     if worker:
         profile(head,'Knitted cap',[(.30,.352,.306,.014),(.37,.37,.32,.025),(.48,.32,.29,.054),(.57,.215,.21,.078),(.60,.06,.08,.095)],'32655e')
         profile(head,'Rolled ribbed brim',[(.295,.355,.309,.01),(.32,.37,.323,.012),(.388,.36,.316,.012)],'549286')
@@ -184,25 +208,38 @@ def build(name, material):
     arms=[];legs=[]
     for side in [-1,1]:
         leg=joint('Thigh',root,(side*.205,.015,.69));knee=joint('Knee',leg,(0,0,-.285))
-        oval(leg,'Breeches',(0,0,-.10),(.188,.177,.222),'424c5d' if not diver else '425b64')
-        oval(knee,'Boot shaft',(0,0,-.09),(.134,.14,.16),'77513c')
-        oval(knee,'Cuff',(0,0,.025),(.146,.146,.053),'ab8452')
-        oval(knee,'Boot toe',(0,-.071,-.264),(.141,.211,.092),'664334');legs.append((leg,knee))
+        if native:
+            oval(leg,'Grass skirt',(0,0,-.10),(.20,.19,.23),'b99a52')
+            for j in range(4):
+                stroke(leg,'Grass strand',[(side*.02+(j-1.5)*.07,-.13,-.02),(side*.03+(j-1.5)*.08,-.15,-.27)],.018,'9c8443' if j%2 else 'c9ad62')
+            oval(knee,'Shin',(0,0,-.09),(.11,.115,.16),skin)
+            oval(knee,'Ankle band',(0,0,-.17),(.12,.12,.03),'d8b35e')
+            oval(knee,'Bare foot',(0,-.06,-.264),(.12,.19,.075),skin);legs.append((leg,knee))
+        else:
+            oval(leg,'Breeches',(0,0,-.10),(.188,.177,.222),'424c5d' if not diver else '425b64')
+            oval(knee,'Boot shaft',(0,0,-.09),(.134,.14,.16),'77513c')
+            oval(knee,'Cuff',(0,0,.025),(.146,.146,.053),'ab8452')
+            oval(knee,'Boot toe',(0,-.071,-.264),(.141,.211,.092),'664334');legs.append((leg,knee))
         arm=joint('Shoulder',body,(side*(width-.025),0,.71));arm.rotation_euler.y=-side*.15
         elbow=joint('Elbow',arm,(side*.07,-.02,-.245));hand=joint('Grip',elbow,(0,-.035,-.24))
-        oval(arm,'Puffed sleeve',(side*.035,0,-.10),(.171,.173,.21),coat)
-        oval(elbow,'Forearm',(0,-.01,-.083),(.117,.117,.19),skin if worker else coat)
-        oval(elbow,'Rolled cuff',(0,-.024,-.172),(.131,.121,.071),'dfc599' if worker else trim)
+        oval(arm,'Puffed sleeve',(side*.035,0,-.10),(.171,.173,.21),skin if native else coat)
+        oval(elbow,'Forearm',(0,-.01,-.083),(.117,.117,.19),skin if worker or native else coat)
+        oval(elbow,'Rolled cuff',(0,-.024,-.172),(.131,.121,.071),'dfc599' if worker else 'd8b35e' if native else trim)
         oval(hand,'Fist',(0,0,0),(.117,.114,.123),skin if not diver else '8c573b')
         for j in range(3):
             oval(hand,'Knuckle',(side*(.074-j*.045),-.077,-.019),(.035,.034,.069),skin if not diver else '9f6a45')
         oval(hand,'Thumb',(-side*.079,-.071,.01),(.056,.048,.076),skin if not diver else 'a16d48')
         arms.append((arm,elbow,hand))
     grip=arms[1][2];tools={}
-    for tool in (('axe','pick','mallet','bag') if worker else ('blade',) if captain else ('maul',)):
+    for tool in (('axe','pick','mallet','bag') if worker else ('blade',) if captain else ('spear',) if native else ('maul',)):
         anchor=joint(tool,grip,(0,0,0));tools[tool]=anchor
         if tool=='bag':
             oval(anchor,'Seed pouch',(0,-.02,-.075),(.117,.123,.115),'b08b51');continue
+        if tool=='spear':
+            stroke(anchor,'Spear shaft',[(0,.32,-.42),(0,-.10,.20),(0,-.46,.74)],.026,'8a5f38')
+            stroke(anchor,'Lashing',[(0,-.40,.66),(0,-.44,.71)],.034,'d8b35e')
+            skinmesh(anchor,'Stone point',[(0,-.46,.74),(-.06,-.50,.80),(0,-.60,.98),(.06,-.50,.80)],[(0,1,2),(0,2,3)],'5f6a6c')
+            continue
         handle=[(0,.09,-.105),(0,-.08,.12)] if tool=='blade' else [(0,.09,-.105),(0,-.20,.25),(0,-.31,.41)]
         stroke(anchor,'Grip',handle,.034,'895c3d')
         if tool=='blade':
@@ -357,3 +394,26 @@ def save_studio(path,material):
                 area.spaces.active.overlay.show_overlays=False
                 area.spaces.active.shading.color_type='MATERIAL'
     bpy.ops.wm.save_as_mainfile(filepath=str(Path(path).resolve()),compress=True)
+
+
+NATIVES = ('native','chief')
+
+
+def bake_natives(output,material):
+    """Fight poses and a portrait for the islanders of the ore isles."""
+    import bpy
+    from mathutils import Vector
+    scene=bpy.context.scene;cam=scene.camera
+    for name in NATIVES:
+        rig=build(name,material)
+        for move in FIGHT:
+            for i in range(8):
+                pose(rig,name,move,i)
+                target=Vector((0,0,FOCUS));cam.location=target+Vector((9,-9,math.hypot(9,9)*math.tan(math.radians(49))))
+                cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+                cam.data.ortho_scale=SCALE
+                scene.render.resolution_x=scene.render.resolution_y=TILE
+                scene.cycles.samples=12
+                scene.render.filepath=str(Path(output)/f'cast-{name}-{move}-{i}.png')
+                bpy.ops.render.render(write_still=True)
+        for ob in [*rig[0].children_recursive,rig[0]]:bpy.data.objects.remove(ob,do_unlink=True)
