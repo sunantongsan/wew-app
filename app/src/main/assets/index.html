@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="80">
+<meta name="game-version" content="81">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -25,7 +25,7 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans 
  background-size:180px 120px,150px 110px,210px 140px;animation:waves 12s ease-in-out infinite alternate;pointer-events:none}
 @keyframes waves{from{transform:translate3d(-25px,12px,0)}to{transform:translate3d(25px,-12px,0)}}
 
-#world{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}#world.moving{will-change:transform}
 .object-row{position:absolute;left:0;top:0;pointer-events:none}
 #roadSurface{position:absolute;pointer-events:none}
 #base{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
@@ -2253,7 +2253,10 @@ let cameraFrame=0;
 function requestCameraPaint(){
   if(!cameraFrame)cameraFrame=requestAnimationFrame(()=>{cameraFrame=0;applyCam();});
 }
-function applyCam(){const world=$('world');world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
+// The island is kept as one GPU layer only while the camera moves. When it stops, the layer is let go
+// so the phone redraws the island fresh at the new zoom instead of leaving blank patches over a big town.
+let camSettle=0;
+function applyCam(){const world=$('world');world.classList.add('moving');clearTimeout(camSettle);camSettle=setTimeout(()=>world.classList.remove('moving'),300);world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
 const minZoom=.10;
 function clampCam(){
   const v=viewSize,r=isleRing();
@@ -4084,12 +4087,20 @@ for(const el of document.querySelectorAll('.berth-boat'))el.onclick=()=>openShee
 for(const kind of Object.keys(RESERVES))$('reserve-'+kind).onclick=()=>openBranch(kind);
 $('cityDesk').onclick=()=>{editing=false;stopPlace();citySheet();};
 // ================= เริ่มเกม =================
-S=load();homeFirst();S.workerRobots??=robotsWorking();migrateGems();migrateTrucks();restoreEra();legacyHarbor();advanceEra();
-migrateShifts();
-
-offlineRaid();settleIslandWork();spawnTick();
-render();centerCam();save();animateWorker();storyIntro();
-if(S.raid?.fight&&!S.raid.minimized&&!jobDone(S.raid))openBattle(S.raid);
+S=load();homeFirst();
+// The rest of startup runs once the whole game script has loaded (bootGame at the end of this script),
+// so a level-up or payout at startup never reaches a setting that is not defined yet.
+function bootGame(){
+  if(window.__booted)return;window.__booted=true;
+  const steps=[
+    ()=>{S.workerRobots??=robotsWorking();},migrateGems,migrateTrucks,restoreEra,legacyHarbor,advanceEra,migrateShifts,
+    offlineRaid,settleIslandWork,spawnTick,
+    ()=>{if(typeof resetIslandView==='function')resetIslandView();else{render();centerCam();}},
+    save,animateWorker,storyIntro,
+    ()=>{if(S.raid?.fight&&!S.raid.minimized&&!jobDone(S.raid))openBattle(S.raid);}
+  ];
+  for(const f of steps){try{f();}catch(e){window.__errs?.push('boot: '+String(e.message).slice(0,160));}}
+}
 setInterval(()=>{
   settleIslandWork();if(S.salvageRun&&!S.work)gatherForHome();spawnTick();renderTop();if(!$('spendDialog').open){if(placing||relocation)drawBase();renderObjs();}
   if(S.raid&&jobDone(S.raid)&&(battleSession||$('modal').style.display!=='flex')){closeSheet();raidResult();return;}
@@ -6262,9 +6273,13 @@ function sampleIslandFrame(t){
 }
 if(opt().lite!==undefined)setLite(!!opt().lite);
 
+
+bootGame();
 </script>
 <script>
 // ================= รายงานปัญหาเกาะ (แพตช์ 80) =================
+// If the game script stopped part-way, still finish starting the game.
+if(!window.__booted&&typeof bootGame==='function'){try{bootGame();}catch(e){window.__errs?.push('late boot: '+String(e.message).slice(0,160));}}
 // When the island looks broken on start, send a short state summary (no personal data) so it can be fixed.
 function isleSummary(d){if(!d)return null;const g=d.grid||{};return {home:!!d.home,stage:d.stage,ring:d.ringScale||null,rocky:!!d.rocky,cells:Object.keys(g).length,
   bld:Object.values(g).filter(b=>b.k&&b.k!=='o').length,hut:Object.values(g).filter(b=>b.k==='hut').length,homeCell:d.homeCell??null};}
