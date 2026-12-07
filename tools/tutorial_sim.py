@@ -22,6 +22,8 @@ async def main():
       line=f"{step} tut={st['tut']} lv={st['lv']} sheet={st['sheet']} work={st['work']} tgt={st['tgt']} | {st['say']}"
       print(line)
       if st['hires']>0 and st['tut']>=7: print('DONE: hired, tutorial finished'); break
+      if await pg.evaluate("()=>typeof showcaseOpen==='function'&&showcaseOpen()"):
+        await pg.click('#scNext'); await pg.wait_for_timeout(400); continue
       if st['modal']:
         await pg.evaluate("()=>{const b=[...document.querySelectorAll('#modal .btn')];(b.find(x=>/ไปสร้าง|ตกลง|เยี่ยม|รับ/.test(x.textContent))||b[b.length-1])?.click()}")
         await pg.wait_for_timeout(500);continue

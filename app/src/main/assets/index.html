@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="104">
+<meta name="game-version" content="105">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -379,7 +379,7 @@ function eraMissing(index){
 }
 function advanceEra(){
   while(S.era<ERAS.length-1&&S.lv>=ERAS[S.era+1].lv&&!eraMissing(S.era+1).length){
-    S.era++;const e=ERAS[S.era];setTimeout(()=>{modal('<div class="big">'+e.i+'</div><h2 style="margin:4px">เปิดยุค'+e.n+'!</h2><p>'+e.desc+'</p><div class="unlock-grid">'+BUILD_GROUPS[S.era].filter(k=>B[k]&&ART[k]).map(k=>'<div class="unlock-card"><img src="'+ART[k].src+'" alt=""><span>'+B[k].n+'</span></div>').join('')+'</div><button class="btn" id="eraGo">🔨 ไปสร้าง</button> <button class="btn gray" onclick="closeModal()">เยี่ยม!</button>');$('eraGo').onclick=()=>{closeModal();buildSheet(S.era);};},600);
+    S.era++;const e=ERAS[S.era];if(typeof showcase==='function'){const era=S.era;setTimeout(()=>showcase([{kind:'era',big:e.i,title:'ยุค'+e.n,desc:e.desc},...BUILD_GROUPS[era].filter(k=>B[k]&&ART[k]&&(B[k].lv||0)<=S.lv).map(k=>({kind:'build',k,art:ART[k].src,title:B[k].n,tag:keyInfo(k)?'💡 แนะนำ':'',desc:keyInfo(k)?.[0]||BUILD_DESC(k),cost:costTxt(scaleCost(B[k].cost||{}))}))]),400);continue;}setTimeout(()=>{modal('<div class="big">'+e.i+'</div><h2 style="margin:4px">เปิดยุค'+e.n+'!</h2><p>'+e.desc+'</p><div class="unlock-grid">'+BUILD_GROUPS[S.era].filter(k=>B[k]&&ART[k]).map(k=>'<div class="unlock-card"><img src="'+ART[k].src+'" alt=""><span>'+B[k].n+'</span></div>').join('')+'</div><button class="btn" id="eraGo">🔨 ไปสร้าง</button> <button class="btn gray" onclick="closeModal()">เยี่ยม!</button>');$('eraGo').onclick=()=>{closeModal();buildSheet(S.era);};},600);
   }
 }
 function restoreEra(){
@@ -2333,10 +2333,67 @@ function levelUp(){
   queueUnlocks();
   const must=fresh.filter(([k])=>KEY_BUILDS[k]).map(([k,d])=>d.i+' '+d.n);
   if(must.length)extra+='<p>💡 <b>น่าสนใจ:</b> '+must.join(', ')+'</p>';
-  setTimeout(()=>{modal(`<div class="big">🎉</div><h2 style="margin:4px">เลเวล ${S.lv}!</h2>${cards?'<p><b>🔓 ปลดล็อกอาคารใหม่</b></p><div class="unlock-grid">'+cards+'</div>':''}${un.length?'<p>'+un.join('<br>')+'</p>':''}${extra}<p>💎 +${LEVEL_GEMS}</p>${cards&&buildEra<=S.era?'<button class="btn" id="unlockGo">🔨 ไปสร้าง</button> ':''}<button class="btn gray" onclick="closeModal()">เยี่ยม!</button>`);
-    if($('unlockGo'))$('unlockGo').onclick=()=>{closeModal();buildSheet(buildEra);};},300);
+  // Clash-style reveal: the level card first, then every new thing gets its own moment on stage.
+  const show=[{kind:'level',big:'⭐',title:'เลเวล '+S.lv+'!',lines:[...un,...[extra].filter(Boolean)],gain:'💎 +'+LEVEL_GEMS}];
+  for(const [k,d] of fresh)show.push({kind:'build',k,art:ART[k]?.src||ART.site?.src,title:d.n,tag:keyInfo(k)?'💡 แนะนำ':'',
+    desc:keyInfo(k)?.[0]||BUILD_DESC(k),cost:costTxt(scaleCost(d.cost||{})),flow:d.out?(d.in&&Object.keys(d.in).length?outTxt(d.in)+' → ':'')+outTxt(d.out):''});
+  for(const g of goods)show.push({kind:'good',big:g.i,title:g.n,desc:'มีขายแล้วที่ 🏪 ร้านค้า · '+(g.desc||''),tag:''});
+  setTimeout(()=>showcase(show),300);
 }
 
+function keyInfo(k){try{return KEY_BUILDS[k]||null;}catch(e){return null;}}
+function BUILD_DESC(k){const d=B[k];return d.type==='deco'?'ของตกแต่ง ทำให้เกาะสวยขึ้น':d.type==='wall'?'ป้องกันเกาะจากการถูกปล้น':isLink(k)?'ทางเชื่อมให้คนและรถผ่านได้':d.type==='prod'?'อาคารผลิตสินค้าใหม่':d.type==='house'?'ที่พักชาวเกาะ ลดค่าจ้างคนงาน':'อาคารใหม่';}
+// ===== Unlock showcase (patch 105): everything stops, the screen goes dark, the new thing takes the stage =====
+{const st=document.createElement('style');st.textContent=`
+#showcase{position:fixed;inset:0;z-index:9600;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(40,26,0,.78),rgba(0,0,0,.95) 70%);color:#fff;text-align:center;padding:24px;touch-action:none}
+#showcase .rays{position:absolute;left:50%;top:40%;width:760px;height:760px;margin:-380px 0 0 -380px;background:repeating-conic-gradient(from 0deg,rgba(255,214,90,.20) 0 10deg,transparent 10deg 24deg);border-radius:50%;animation:scSpin 14s linear infinite;-webkit-mask:radial-gradient(circle,#000 25%,transparent 68%);mask:radial-gradient(circle,#000 25%,transparent 68%);pointer-events:none}
+@keyframes scSpin{to{transform:rotate(360deg)}}
+#showcase .ribbon{position:relative;font:900 15px system-ui;letter-spacing:1px;background:linear-gradient(#ffcf4a,#e89a12);color:#5a2c00;padding:6px 26px;border-radius:6px;box-shadow:0 4px 0 #9c5a00,0 8px 20px #0008;transform:rotate(-2deg);animation:scDrop .5s cubic-bezier(.2,1.6,.4,1) both}
+#showcase .hero{position:relative;margin:18px 0 6px;width:230px;height:200px;display:flex;align-items:center;justify-content:center;animation:scPop .7s .15s cubic-bezier(.2,1.7,.4,1) both}
+#showcase .hero img{max-width:100%;max-height:100%;filter:drop-shadow(0 0 22px rgba(255,220,120,.85)) drop-shadow(0 10px 12px #000a)}
+#showcase .hero .emo{font-size:120px;line-height:1;filter:drop-shadow(0 0 24px rgba(255,220,120,.9))}
+#showcase .hero.bob img,#showcase .hero.bob .emo{animation:scBob 2.4s .9s ease-in-out infinite}
+@keyframes scBob{50%{transform:translateY(-8px)}}
+@keyframes scPop{0%{transform:scale(0) rotate(-12deg);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes scDrop{0%{transform:translateY(-60px) rotate(-2deg);opacity:0}100%{transform:translateY(0) rotate(-2deg);opacity:1}}
+@keyframes scUp{0%{transform:translateY(16px);opacity:0}100%{transform:none;opacity:1}}
+#showcase h2{position:relative;margin:4px 0 2px;font:900 30px system-ui;color:#ffe27a;text-shadow:0 3px 0 #8a4b00,0 0 18px rgba(255,190,60,.6);animation:scUp .4s .45s both}
+#showcase .tag{display:inline-block;margin:4px 0;background:#2fae5a;border-radius:999px;padding:3px 12px;font:800 12px system-ui;box-shadow:0 2px 0 #1c6d38;animation:scUp .4s .55s both}
+#showcase .desc{position:relative;max-width:340px;font:600 15px/1.45 system-ui;color:#f3ead2;margin:6px 0;animation:scUp .4s .6s both}
+#showcase .chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0 4px;animation:scUp .4s .7s both}
+#showcase .chip{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:6px 10px;font:700 13px system-ui}
+#showcase .chip small{display:block;font:600 10px system-ui;color:#cbbf9f;margin-bottom:2px}
+#showcase .chip .bad{color:#ff9b8a}
+#showcase .gain{position:relative;font:900 22px system-ui;color:#9ee7ff;margin:6px 0;animation:scUp .4s .7s both}
+#showcase .next{position:relative;margin-top:18px;min-width:170px;font:900 18px system-ui;padding:12px 26px;border:0;border-radius:16px;color:#fff;background:linear-gradient(#5fd46d,#2c9a3d);box-shadow:0 5px 0 #1c6b28,0 10px 20px #0008;animation:scUp .4s .85s both}
+#showcase .next:active{transform:translateY(3px);box-shadow:0 2px 0 #1c6b28}
+#showcase .dots{position:relative;margin-top:12px;display:flex;gap:6px}
+#showcase .dots i{width:8px;height:8px;border-radius:50%;background:#fff4}#showcase .dots i.on{background:#ffd34a}
+#showcase .spark{position:absolute;width:6px;height:6px;border-radius:50%;background:#ffe9a0;box-shadow:0 0 8px #ffd34a;pointer-events:none;animation:scSpark 1.4s ease-out forwards}
+@keyframes scSpark{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}`;document.head.appendChild(st);
+  const d=document.createElement('div');d.id='showcase';document.body.appendChild(d);}
+let scQueue=[],scIdx=0;
+function showcase(cards){
+  if(!cards?.length)return;
+  const open=$('showcase').style.display==='flex';
+  scQueue=open?scQueue.concat(cards):cards;if(!open){scIdx=0;scRender();}
+}
+function showcaseOpen(){return $('showcase')?.style.display==='flex';}
+function scRender(){
+  const el=$('showcase'),c=scQueue[scIdx];
+  if(!c){el.style.display='none';scQueue=[];return;}
+  const last=scIdx===scQueue.length-1;
+  const ribbon=c.kind==='level'?'🎉 เลเวลอัป!':c.kind==='era'?'🌅 ยุคใหม่!':c.kind==='good'?'🏪 ของใหม่ในร้าน!':'🔓 ปลดล็อกใหม่!';
+  const hero=c.art?'<img src="'+c.art+'" alt="">':'<div class="emo">'+(c.big||'✨')+'</div>';
+  const chips=[c.cost?'<div class="chip"><small>ค่าสร้าง</small>'+c.cost+'</div>':'',c.flow?'<div class="chip"><small>ผลิต</small>'+c.flow+'</div>':''].join('');
+  el.innerHTML='<div class="rays"></div><div class="ribbon">'+ribbon+'</div><div class="hero bob">'+hero+'</div><h2>'+c.title+'</h2>'+(c.tag?'<div class="tag">'+c.tag+'</div>':'')+
+    (c.desc?'<div class="desc">'+c.desc+'</div>':'')+(c.lines?.length?'<div class="desc">'+c.lines.join('<br>')+'</div>':'')+(chips?'<div class="chips">'+chips+'</div>':'')+(c.gain?'<div class="gain">'+c.gain+'</div>':'')+
+    '<button class="next" id="scNext">'+(last?'เยี่ยม!':'ต่อไป ›')+'</button>'+(scQueue.length>1?'<div class="dots">'+scQueue.map((_,i)=>'<i class="'+(i===scIdx?'on':'')+'"></i>').join('')+'</div>':'');
+  el.style.display='flex';
+  for(let i=0;i<18;i++){const p=document.createElement('i');p.className='spark';const a=Math.random()*Math.PI*2,r=90+Math.random()*120;p.style.left='50%';p.style.top='40%';p.style.setProperty('--dx',Math.cos(a)*r+'px');p.style.setProperty('--dy',Math.sin(a)*r+'px');p.style.animationDelay=(.2+Math.random()*.4)+'s';el.appendChild(p);}
+  try{sfx(c.kind==='level'?'level':'win');}catch(e){}
+  $('scNext').onclick=()=>{try{sfx('tap');}catch(e){}scIdx++;scRender();};
+}
 // ================= แถบบน / ภารกิจ =================
 function renderBerth(){
 
@@ -5523,6 +5580,7 @@ function queueUnlocks(){
 // After the tutorial Lin only *informs*: a short note when something worth knowing unlocks.
 // No finger, no "go build it" — building is the player's choice. Each note shows once, for a few seconds.
 function unlockStep(){
+  return null; // patch 105: the unlock showcase does this job now
   S.unlockTips??=[];
   const k=S.unlockTips[0];if(!k)return null;
   if(!S.unlockShownAt||S.unlockShownKey!==k){S.unlockShownAt=Date.now();S.unlockShownKey=k;}
@@ -5689,7 +5747,7 @@ function pointTutorial(){
   let step=null;
   try{
     const modalOpen=$('modal').style.display==='flex';
-    const busy=modalOpen||relocation||$('battleView')?.offsetParent||S.opt?.noHand;
+    const busy=modalOpen||showcaseOpen()||relocation||$('battleView')?.offsetParent||S.opt?.noHand;
     if(!busy){
       if(!S.home)step=campStep();
       else step=goalStep();
