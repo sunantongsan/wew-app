@@ -31,6 +31,9 @@ class RaidStore {
         shield INTEGER NOT NULL, locked INTEGER NOT NULL, state TEXT NOT NULL, layout TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS by_score ON players(bot,medals,id);
       CREATE INDEX IF NOT EXISTS bot_hq ON players(json_extract(state,'$.hq')) WHERE bot=1;
+      CREATE TABLE IF NOT EXISTS scout_history (
+        owner TEXT NOT NULL, bots_only INTEGER NOT NULL, target TEXT NOT NULL,
+        PRIMARY KEY(owner,bots_only,target));
       CREATE TABLE IF NOT EXISTS attacks (
         id TEXT PRIMARY KEY, owner TEXT NOT NULL, target TEXT NOT NULL, expires INTEGER NOT NULL,
         battle TEXT, input TEXT, submitted INTEGER, result TEXT);
@@ -90,37 +93,34 @@ class RaidStore {
         const n=d.res?.[k]; if(!Number.isSafeInteger(n)||n<0) reject('จำนวนทรัพยากรไม่ถูกต้อง',400);
         return Math.min(n,caps[k]);
       });
-      this.put(uid,{...(this.player(uid)||p),layout,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      const saved=this.player(uid)||p;
+      const ground=Number.isInteger(d.ground) && d.ground>=0 && d.ground<5 ? d.ground : saved.ground || 0;
+      this.put(uid,{...saved,ground,layout,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals};
   }
   findOpponent(uid,d,t) {
-    const me=this.sql("SELECT medals,json_extract(state,'$.hq') hq FROM players WHERE id=?").get(uid);
-    if(!me) reject('กรุณาซิงก์ฐานก่อน');
-    const skip=[uid,...(Array.isArray(d.skip)?d.skip.slice(-12).filter(x=>typeof x==='string'):[])];
-    while(skip.length<13) skip.push('');
-    const eligible='online<=? AND shield<=? AND locked<=? AND id NOT IN ('+Array(13).fill('?').join(',')+')';
-    const pickPlayer=()=>{
-      const players='SELECT id FROM players WHERE bot=0 AND '+eligible;
-      const level="json_extract(state,'$.hq')";
-      const args=[t,t,t,...skip];
-      return this.sql(players+' AND medals BETWEEN ? AND ? ORDER BY abs(medals-?),random() LIMIT 1')
-        .get(...args,me.medals-300,me.medals+300,me.medals)
-        || this.sql(players+' AND '+level+' BETWEEN ? AND ? ORDER BY abs('+level+'-?),abs(medals-?),random() LIMIT 1')
-          .get(...args,me.hq-2,me.hq+2,me.hq,me.medals);
-    };
-    const pickBot=()=>{
-      const bots='SELECT id FROM players WHERE bot=1 AND '+eligible;
-      const level="json_extract(state,'$.hq')";
-      return this.sql(bots+' AND '+level+'=? ORDER BY random() LIMIT 1').get(t,t,t,...skip,me.hq)
-        || this.sql(bots+' ORDER BY abs('+level+'-?),random() LIMIT 1').get(t,t,t,...skip,me.hq);
-    };
-    const target=d.botsOnly===true ? pickBot() : pickPlayer() || pickBot();
-    if(target){
+    if(!this.sql('SELECT 1 FROM players WHERE id=?').get(uid)) reject('กรุณาซิงก์ฐานก่อน');
+    const botsOnly=d.botsOnly===true?1:0;
+    const recent=Array.isArray(d.skip)?d.skip.slice(-12).filter(id=>typeof id==='string'):[];
+    return this.atomic(()=>{
+      const draw=this.sql(`SELECT p.id FROM players p WHERE p.id<>? AND p.online<=? AND p.shield<=? AND p.locked<=?
+        AND (?=0 OR p.bot=1) AND NOT EXISTS (
+          SELECT 1 FROM scout_history h WHERE h.owner=? AND h.bots_only=? AND h.target=p.id)
+        ORDER BY p.id IN (SELECT value FROM json_each(?)),random() LIMIT 1`);
+      const pick=(avoid)=>draw.get(uid,t,t,t,botsOnly,uid,botsOnly,JSON.stringify(avoid));
+      let target=pick(recent);
+      if(!target){
+        // Start a fresh shuffle after every available village has been shown.
+        const last=this.sql('SELECT target FROM scout_history WHERE owner=? AND bots_only=? ORDER BY rowid DESC LIMIT 1').get(uid,botsOnly);
+        this.sql('DELETE FROM scout_history WHERE owner=? AND bots_only=?').run(uid,botsOnly);
+        target=pick(last?[last.target]:recent);
+      }
+      if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
+      this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,medals:p.medals,loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion)};
-    }
-    reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals,loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion)};
+    });
   }
   startAttack(uid,d,t) {
     if(typeof d.nonce!=='string'||!/^[-\w]{1,128}$/.test(d.nonce)||typeof d.target!=='string') reject('รหัสการบุกไม่ถูกต้อง',400);

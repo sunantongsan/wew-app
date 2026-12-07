@@ -29,26 +29,27 @@ async function main(){
     assert.ok(finds.every(x=>x.status===200&&x.data.id.startsWith('bot-')));
     const advanced=bot(304,Date.now());
     await call(1,'uploadBase',{...payload,layout:advanced.layout});
-    const high=(await call(1,'findOpponent',{})).data;
-    assert.equal(high.hq,15);
-    const next=(await call(1,'findOpponent',{skip:[high.id]})).data;
-    assert.equal(next.hq,15);
-    assert.notEqual(next.id,high.id);
-    app.store.sql("UPDATE players SET shield=? WHERE bot=1 AND json_extract(state,'$.hq')=15").run(Date.now()+10000);
-    assert.equal((await call(1,'findOpponent',{})).data.hq,14);
+    // The first request above already drew one of the 400 offline bot bases.
+    const seen=new Set([finds[1].data.id]), levels=new Set([finds[1].data.hq]);
+    for(let n=1;n<400;n++){
+      const picked=app.store.findOpponent(uid(1),{},Date.now());
+      assert.ok(!seen.has(picked.id));
+      seen.add(picked.id);levels.add(picked.hq);
+    }
+    assert.equal(levels.size,15);
     app.store.sql('UPDATE players SET online=0 WHERE id=?').run(uid(99));
-    const found=(await call(0,'findOpponent',{})).data, target=found.id;
-    assert.ok(Array.isArray(found.layout) && found.layout.length > 0, 'opponent layout for scouting');
-    assert.equal(target,uid(99));
-    assert.equal(found.isBot,false);
+    const fresh=(await call(1,'findOpponent',{})).data;
+    assert.equal(fresh.id,uid(99)); // a newly eligible player joins the same pool
+    assert.ok(seen.has((await call(1,'findOpponent',{})).data.id)); // next shuffle
     const training=(await call(0,'findOpponent',{botsOnly:true})).data;
-    assert.equal(training.isBot,true);
-    assert.equal(training.name,app.store.player(training.id).name);
+    assert.equal(training.isBot,true);assert.ok(training.layout.length);
+    app.store.sql('UPDATE players SET shield=? WHERE bot=1').run(Date.now()+600000);
+    const found=(await call(0,'findOpponent',{})).data, target=found.id;
+    assert.ok(found.layout.length);
+    assert.equal(target,uid(99));assert.equal(found.isBot,false);
     app.store.sql('UPDATE players SET online=0 WHERE id=?').run(uid(98));
-    const mixed=(await call(0,'findOpponent',{skip:[target]})).data;
-    assert.equal(mixed.id,uid(98));
-    assert.equal((await call(0,'findOpponent',{skip:[target,mixed.id]})).data.isBot,true);
-    assert.ok(training.layout.length);
+    assert.equal((await call(0,'findOpponent',{skip:[target]})).data.id,uid(98));
+    app.store.sql('UPDATE players SET shield=0 WHERE bot=1').run();
     const starts=await Promise.all([0,1].map(i=>call(i,'startAttack',{target,nonce:'first',army:{fork:4}})));
     assert.deepEqual(starts.map(x=>x.status).sort(),[200,409]);
     const winner=starts.findIndex(x=>x.status===200), fight=starts[winner].data;
