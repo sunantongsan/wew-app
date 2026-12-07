@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="92">
+<meta name="game-version" content="93">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -2277,14 +2277,28 @@ function centerCam(overview=false){
 $('mapfit').onclick=()=>centerCam($('mapfit').textContent==='ดูทั้งเกาะ');
 const ptrs=new Map();let drag=null;
 $('view').addEventListener('pointerdown',e=>{if(e.target.closest('#placebar,#mapfit,#activity,#manageLand,#cityDesk,.berth-boat,.reserve-marker'))return;$('view').setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(ptrs.size===1)drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,moved:false,t:e.target};
+  if(ptrs.size===1){drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,moved:false,t:e.target};
+    // Laying roads: a drag that starts on the road network or a free tile beside it paints road instead of panning.
+    if(placing==='road'&&!relocation&&!Object.keys(buildCost('road')).length){const t=tileAt(e.clientX,e.clientY);if(t>=0&&(islandNetwork().has(t)||canPlace('road',t)))drag.paint=t;}}
   else if(ptrs.size===2){const[a,b]=[...ptrs.values()];drag={pinch:true,d:Math.hypot(a.x-b.x,a.y-b.y),s:cam.s,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,cx:cam.x,cy:cam.y,moved:true};}});
 $('view').addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!drag)return;ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(drag.pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);const r=$('view').getBoundingClientRect();
     const ns=Math.max(minZoom,Math.min(2,drag.s*d/drag.d));const mx=drag.mx-r.left,my=drag.my-r.top;
     cam.x=mx-(mx-drag.cx)*ns/drag.s;cam.y=my-(my-drag.cy)*ns/drag.s;cam.s=ns;clampCam();requestCameraPaint();return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)>8)drag.moved=true;
+  if(drag.paint!=null&&drag.moved){paintRoadTo(tileAt(e.clientX,e.clientY));return;}
   if(drag.moved&&!drag.pinch){cam.x=drag.cx+dx;cam.y=drag.cy+dy;clampCam();requestCameraPaint();}});
+function paintRoadTo(t){
+  if(t<0||t===drag.paint||placing!=='road')return;
+  if(canPlace('road',drag.paint))placeLink('road',drag.paint,buildCost('road'));
+  let x=gx(drag.paint),y=gy(drag.paint);const tx=gx(t),ty=gy(t);
+  // Walk one grid step at a time so a fast swipe leaves no gaps.
+  for(let n=0;n<60&&(x!==tx||y!==ty);n++){
+    if(Math.abs(tx-x)>=Math.abs(ty-y))x+=Math.sign(tx-x);else y+=Math.sign(ty-y);
+    const i=y*N+x;if(canPlace('road',i))placeLink('road',i,buildCost('road'));
+  }
+  drag.paint=t;
+}
 function endPtr(e){if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
   if(ptrs.size===0&&drag){if(!drag.moved)tapAt(e.clientX,e.clientY,drag.t);drag=null;}}
 $('view').addEventListener('pointerup',endPtr);$('view').addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);drag=null;});
@@ -5475,11 +5489,11 @@ function campStep(){
 }
 // Screen box of an empty grid cell, for pointing while placing.
 function cellRect(i){
-  const v=$('view').getBoundingClientRect(),x=v.left+cam.x+isoX(i)*cam.s,y=v.top+cam.y+(isoY(i)+HALF_HEIGHT)*cam.s,w=W*.7*cam.s;
+  const v=$('view').getBoundingClientRect(),x=v.left+cam.x+isoX(i)*cam.s,y=v.top+cam.y+(isoY(i)+HALF_HEIGHT*.15)*cam.s,w=W*.7*cam.s;
   return {left:x-w/2,top:y-w/3,width:w,height:w*2/3,bottom:y+w/3,right:x+w/2};
 }
 function placeCell(k){
-  const home=S.homeCell??S.workerCell;if(home==null)return null;
+  const v=$('view').getBoundingClientRect(),home=tileAt(v.left+v.width/2,v.top+v.height/2)>=0?tileAt(v.left+v.width/2,v.top+v.height/2):(S.homeCell??S.workerCell);if(home==null)return null;
   let best=null,dist=1e9;const net=islandNetwork(),hx=gx(home),hy=gy(home);
   for(let y=hy-7;y<=hy+7;y++)for(let x=hx-7;x<=hx+7;x++){
     if(x<0||y<0||x>=N||y>=N)continue;const i=y*N+x,d=Math.abs(x-hx)+Math.abs(y-hy)+(y<hy?.5:0);
@@ -5489,19 +5503,19 @@ function placeCell(k){
 }
 function cellStep(k,key){
   const i=placeCell(k);if(i==null)return null;
-  const r=cellRect(i);if(r.bottom<90||r.top>innerHeight-90||r.right<0||r.left>innerWidth)panToCell(i,key+'@'+i);
+  const r=cellRect(i);if(r.bottom<90||r.top>innerHeight-90||r.right<0||r.left>innerWidth)panToCell(i,key);
   return cellRect(i);
 }
 function roadsDone(){
   if(S.tutRoad)return true;
-  if(count('road')>=2&&placing!=='road'){S.tutRoad=1;save();return true;}
+  if(count('road')>=1&&placing!=='road'){S.tutRoad=1;save();return true;}
   return false;
 }
 function roadStep(){
   const n=count('road');
   if(placing==='road'){
-    if(n>=2)return {key:'r-done',say:TL('เยี่ยม! ได้<b>ถนนดิน</b> '+n+' ช่องแล้ว กด <b>✓ วางเสร็จ</b> ได้เลย','Nice! '+n+' <b>dirt road</b> tiles laid. Press <b>✓ Done</b>'),el:$('cancelPlace')};
-    return {key:'r-lay'+n,say:TL('แตะช่องที่ชี้ เพื่อต่อ<b>ถนนดิน</b>ออกจากบ้าน · '+n+'/2 ช่อง<br><small>อาคารทุกหลังต้องอยู่ติดถนนที่ต่อถึงบ้าน</small>','Tap the marked tile to lay a <b>dirt road</b> from your home · '+n+'/2<br><small>Every building must touch a road linked to home</small>'),rect:cellStep('road','r')};
+    if(n>=1)return {key:'r-more',free:true,say:TL('ได้<b>ถนนดิน</b> '+n+' ช่อง · <b>ลากนิ้ว</b>จากปลายถนนไปทางไหนก็ได้ ยาวแค่ไหนก็ได้ (ฟรี)<br><small>พอใจแล้วกด ✓ วางเสร็จ</small>','<b>Dirt road</b>: '+n+' tiles · <b>drag</b> from the road end any way, as long as you like (free)<br><small>Press ✓ Done when happy</small>'),glow:$('cancelPlace')};
+    return {key:'r-lay',free:true,say:TL('แตะหรือ<b>ลากนิ้ว</b>จากบ้าน เพื่อวาง<b>ถนนดิน</b>ไปทางไหนก็ได้<br><small>อาคารทุกหลังต้องอยู่ติดถนนที่ต่อถึงบ้าน</small>','Tap or <b>drag</b> from your home to lay a <b>dirt road</b> any way you like<br><small>Every building must touch a road linked to home</small>'),rect:cellStep('road','r')};
   }
   return {key:'r-menu',say:TL('ได้บ้านแล้ว! ก่อนอื่นต้องทำ<b>ถนนดิน</b>ออกจากบ้าน กด 🔨 <b>สร้าง</b> แล้วเลือก 🛤️ <b>ทางเกวียน</b> (ฟรี)','Home is up! First lay a <b>dirt road</b> from it: press 🔨 <b>Build</b> and pick 🛤️ <b>Cart track</b> (free)'),el:buildTarget('road')};
 }
@@ -5509,8 +5523,8 @@ const GOAL_TIPS={1:['ทุกอย่างบนเกาะต้องใ�
 function goalStep(){
   if(!count('field')&&!S.activeIsle&&!roadsDone())return roadStep();
   if((placing==='field'||placing==='road')&&!S.activeIsle&&count('field')<3){
-    if(placing==='road')return {key:'p-road',say:TL('แตะช่องที่ชี้เพื่อต่อถนน แล้วกด <b>✓ วางเสร็จ</b>','Tap the marked tile to extend the road, then press <b>✓ Done</b>'),rect:cellStep('road','p')};
-    return {key:'p-field',say:TL('แตะช่องที่ชี้ <b>ติดถนน</b> เพื่อวางนาข้าว','Tap the marked tile <b>next to the road</b> to place the rice field'),rect:cellStep('field','p')};
+    if(placing==='road')return {key:'p-road',free:true,say:TL('ลากนิ้วจากปลายถนนเพื่อต่อถนน แล้วกด <b>✓ วางเสร็จ</b>','Drag from a road end to extend it, then press <b>✓ Done</b>'),glow:$('cancelPlace')};
+    return {key:'p-field',free:true,say:TL('แตะช่องสว่างที่<b>ติดถนน</b>ตรงไหนก็ได้ เพื่อวางนาข้าว','Tap any lit tile <b>next to the road</b> to place the rice field'),rect:cellStep('field','p')};
   }
   if(placing||relocation)return null;
   if(!count('field')&&!S.activeIsle)return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field'),el:buildTarget('field')};
@@ -5551,13 +5565,14 @@ function pointTutorial(){
   if(step&&!muted){
     const say=coach.querySelector('.say');if(say._h!==step.say){say.innerHTML=step.say;say._h=step.say;}
     coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
-    const low=r?(r.top+r.height/2)<innerHeight*.5:false;
+    const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
     coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 96px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
     if(sheetOn()&&r)coach.style.top='calc(env(safe-area-inset-top,0px) + 96px)',coach.style.bottom='';
     coach.style.display='flex';
   }else coach.style.display='none';
-  if(!r||muted){hand.style.display='none';spot.style.display='none';return;}
-  const pad=8;spot.style.display='block';
+  if(!r||muted){hand.style.display='none';spot.style.display='none';if(step?.glow&&!muted&&tutLit!==step.glow){tutLit?.classList.remove('tut-glow');step.glow.classList.add('tut-glow');tutLit=step.glow;}return;}
+  if(step?.glow&&!muted){const g=step.glow;if(tutLit!==g){tutLit?.classList.remove('tut-glow');g.classList.add('tut-glow');tutLit=g;}}
+  const pad=8;spot.style.display=step?.free?'none':'block';
   spot.style.left=(r.left-pad)+'px';spot.style.top=(r.top-pad)+'px';spot.style.width=(r.width+pad*2)+'px';spot.style.height=(r.height+pad*2)+'px';
   hand.style.display='block';hand.style.left=(r.left+r.width/2)+'px';hand.style.top=(r.top+r.height*.55)+'px';
   if(el?.classList&&el.tagName!=='IMG'&&!el.classList.contains('o')){el.classList.add('tut-glow');tutLit=el;}
