@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="101">
+<meta name="game-version" content="102">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5591,7 +5591,7 @@ function worldTarget(kind,key){
 function campStep(){
   const wood=S.inv.wood||0;
   if(S.work?.kind==='home')return {key:'c-build',say:TL('เยี่ยมเลย! รอลินสร้าง<b>เพิงหลังแรก</b>สักครู่นะ','Great! Wait a moment while Lin builds the <b>first shelter</b>'),el:null};
-  if(placing==='hut')return {key:'c-place',say:TL('แตะ<b>ช่องว่าง</b>บนพื้นแห้ง ๆ เพื่อตั้งเพิงตรงนั้น','Tap an <b>empty spot</b> on dry ground to put the shelter there'),el:null};
+  if(placing==='hut')return {key:'c-place',say:TL('แตะ<b>ช่องว่าง</b>บนพื้นแห้ง ๆ เพื่อตั้งเพิงตรงนั้น','Tap an <b>empty spot</b> on dry ground to put the shelter there'),free:true,rect:cellStep('hut','c-place')};
   if(wood>=6){
     if(sheetOn()&&curSheet==='home')return {key:'c-pick',say:TL('ไม้ครบแล้ว! กด <b>เลือกที่ตั้ง</b> เพื่อสร้างเพิง','You have enough wood! Press <b>Choose site</b> to build the shelter'),el:$('firstHut')};
     return {key:'c-menu',say:TL('ไม้ครบ 6 ท่อนแล้ว 🎉 กด 🔨 <b>สร้าง</b> เพื่อตั้งที่พักแห่งแรก','All 6 logs collected 🎉 Press 🔨 <b>Build</b> to set up your first shelter'),el:nav('build')};
@@ -5601,6 +5601,13 @@ function campStep(){
   return {key:'c-wood'+wood,say:TL('แตะ 🪵 <b>ไม้ลอยน้ำ</b> ริมหาด ให้ลินไปเก็บ · ไม้ ','Tap the 🪵 <b>driftwood</b> on the beach so Lin picks it up · Wood ')+wood+'/6',el:worldTarget('driftwood','c-wood')};
 }
 // Screen box of an empty grid cell, for pointing while placing.
+function sheetAction(){
+  const sh=$('sheet');
+  if(curSheet==='obstacle')return $('clearObj');
+  if(curSheet==='sow')return sh.querySelector('[data-crop="rice"]')||sh.querySelector('[data-crop]');
+  if(curSheet==='prod')return [...sh.querySelectorAll('.btn')].find(b=>!b.classList.contains('gray')&&!b.classList.contains('red')&&!b.closest('h3')&&!b.disabled)||null;
+  return null;
+}
 function cellRect(i){
   const v=$('view').getBoundingClientRect(),x=v.left+cam.x+isoX(i)*cam.s,y=v.top+cam.y+(isoY(i)+HALF_HEIGHT*.15)*cam.s,w=W*.7*cam.s;
   return {left:x-w/2,top:y-w/3,width:w,height:w*2/3,bottom:y+w/3,right:x+w/2};
@@ -5628,23 +5635,40 @@ function roadsDone(){
 function roadStep(){
   const n=count('road');
   if(placing==='road'){
-    if(n>=1)return {key:'r-more',free:true,say:TL('ได้<b>ถนนดิน</b> '+n+' ช่อง · <b>ลากนิ้ว</b>จากปลายถนนไปทางไหนก็ได้ ยาวแค่ไหนก็ได้ (ฟรี)<br><small>พอใจแล้วกด ✓ วางเสร็จ</small>','<b>Dirt road</b>: '+n+' tiles · <b>drag</b> from the road end any way, as long as you like (free)<br><small>Press ✓ Done when happy</small>'),glow:$('cancelPlace')};
+    if(n>=1)return {key:'r-more',free:true,say:TL('ได้<b>ถนนดิน</b> '+n+' ช่อง · <b>ลากนิ้ว</b>จากปลายถนนไปทางไหนก็ได้ ยาวแค่ไหนก็ได้ (ฟรี)<br><small>พอใจแล้วกด ✓ วางเสร็จ</small>','<b>Dirt road</b>: '+n+' tiles · <b>drag</b> from the road end any way, as long as you like (free)<br><small>Press ✓ Done when happy</small>'),el:$('cancelPlace')};
     return {key:'r-lay',free:true,say:TL('แตะหรือ<b>ลากนิ้ว</b>จากบ้าน เพื่อวาง<b>ถนนดิน</b>ไปทางไหนก็ได้<br><small>อาคารทุกหลังต้องอยู่ติดถนนที่ต่อถึงบ้าน</small>','Tap or <b>drag</b> from your home to lay a <b>dirt road</b> any way you like<br><small>Every building must touch a road linked to home</small>'),rect:cellStep('road','r')};
   }
   return {key:'r-menu',say:TL('ได้บ้านแล้ว! ก่อนอื่นต้องทำ<b>ถนนดิน</b>ออกจากบ้าน กด 🔨 <b>สร้าง</b> แล้วเลือก 🛤️ <b>ทางเกวียน</b> (ฟรี)','Home is up! First lay a <b>dirt road</b> from it: press 🔨 <b>Build</b> and pick 🛤️ <b>Cart track</b> (free)'),el:buildTarget('road')};
 }
 const GOAL_TIPS={1:['ทุกอย่างบนเกาะต้องใช้ไม้','Everything on the island needs wood'],2:['หินใช้ทำเครื่องมือและบ้าน','Stone makes tools and houses'],3:['ข้าวโตแล้ว เก็บไปขายได้','Ripe rice can be sold'],4:['ส่งของได้ทั้งเหรียญและดาว ⭐','Orders pay coins and stars ⭐']};
+function anyOf(k){let n=0;for(const b of Object.values(S.grid))if(b.k===k)n++;return n;}
 function goalStep(){
+  // Placing something the player can no longer pay for: say so and point at cancel, never at a tile.
+  if(placing&&!relocation&&B[placing]&&!has(buildCost(placing))&&S.home){
+    tutNote=null;needFor(buildCost(placing),B[placing].i+' '+B[placing].n);
+    return {key:'p-broke-'+placing,free:true,say:TL('ของไม่พอวางเพิ่มแล้ว กด <b>ยกเลิกการวาง</b>','Not enough to place another one. Press <b>cancel</b>')+(tutNote?'<br><small>'+tutNote.replace(/<br>.*$/,'')+'</small>':''),el:$('cancelPlace')};
+  }
   if(S.tut>=TUT_END)return S.activeIsle||relocation?null:unlockStep();
-  if(!count('field')&&!S.activeIsle&&!roadsDone())return roadStep();
-  if((placing==='field'||placing==='road')&&!S.activeIsle&&count('field')<3){
+  if(!anyOf('field')&&!S.activeIsle&&!roadsDone())return roadStep();
+  if((placing==='field'||placing==='road')&&!S.activeIsle&&anyOf('field')<3){
     if(placing==='road')return {key:'p-road',free:true,say:TL('ลากนิ้วจากปลายถนนเพื่อต่อถนน แล้วกด <b>✓ วางเสร็จ</b>','Drag from a road end to extend it, then press <b>✓ Done</b>'),glow:$('cancelPlace')};
     return {key:'p-field',free:true,say:TL('แตะช่องสว่างที่<b>ติดถนน</b>ตรงไหนก็ได้ เพื่อวางนาข้าว','Tap any lit tile <b>next to the road</b> to place the rice field'),rect:cellStep('field','p')};
   }
   if(placing||relocation)return null;
-  if(!count('field')&&!S.activeIsle){tutNote=null;const el=buildTarget('field');return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};}
+  if(!anyOf('field')&&!S.activeIsle){tutNote=null;const el=buildTarget('field');return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};}
   if(S.tut>=GOALS.length)return null;
   const k='g'+S.tut;let el=null;
+  {const gid=GOALS[S.tut]?.[2];
+   if((gid===0&&anyOf('field')&&!count('field'))||(gid===5&&anyOf('field')>=3&&count('field')<3))
+     return {key:'w-field',free:true,say:TL('รอลินสร้าง<b>นาข้าว</b>ให้เสร็จก่อนนะ','Wait for Lin to finish the <b>rice field</b>'),el:null};}
+  // First order: always make sure one customer wants what the player already has.
+  if(GOALS[S.tut]?.[2]===4){
+    S.orders??=[];
+    if(!S.orders.some(o=>has(o.want))){
+      if((S.inv.rice||0)>=1){S.orders.unshift({who:'👵',want:{rice:Math.min(2,S.inv.rice)},coin:15,xp:3});S.orders.length=Math.min(S.orders.length,3);save();if(sheetOn()&&curSheet==='orders')ordersSheet();}
+      else{tutNote=null;const el=needFor({rice:1},TL('ออร์เดอร์แรก','the first order'));return {key:'g4-rice',say:GOALS[S.tut][0]+(tutNote?'<br><small>'+tutNote+'</small>':''),el};}
+    }
+  }
   if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ · '+fmt(Math.max(0,(S.work.end-now())/1000)),'Lin is <b>extending the house</b> · '+fmt(Math.max(0,(S.work.end-now())/1000))),el:null};
   if((S.tut===1||S.tut===2)&&S.salvageStart&&!S.gear.crate&&!(S.tut===1?S.gear.axe:(S.gear.pick||S.gear.hammer))&&toolCrateCell()!=null){
     if(S.work?.kind==='gather'&&S.grid[S.work.i]?.o==='toolcrate')return {key:'k-walk',free:true,say:TL('ลินกำลังไปหยิบ<b>กล่องเครื่องมือ</b>…','Lin is fetching the <b>tool crate</b>…'),el:null};
@@ -5674,6 +5698,16 @@ function pointTutorial(){
       else step=goalStep();
     }
   }catch(e){step=null;}
+  // Lin can do one job at a time: while she works, never point at anything only she can do.
+  if(step&&S.work&&S.home&&!step.key.startsWith('c-')&&step.key!=='w-up'){
+    const linOnly=step.el?.closest?.('#world')||(sheetOn()&&['obstacle','sow','speed'].includes(curSheet))||(!step.el&&!step.rect&&!step.free)||(step.rect&&placing&&placing!=='road');
+    if(linOnly){
+      const left=fmt(Math.max(0,(S.work.end-now())/1000));
+      step=sheetOn()&&['obstacle','sow','speed'].includes(curSheet)
+        ?{key:'busy-x',say:TL('ลินยังไม่ว่าง กำลัง'+workLabel(S.work)+' · '+left+'<br><small>ปิดหน้านี้แล้วรอสักครู่</small>','Lin is busy · '+left+'<br><small>Close this and wait a moment</small>'),el:$('sheet').querySelector('h3 .x')}
+        :{key:'busy',free:true,say:TL('ลินกำลัง<b>'+workLabel(S.work)+'</b> · '+left+'<br><small>รอสักครู่ เสร็จแล้วจะบอกขั้นต่อไป</small>','Lin is busy · '+left+'<br><small>Wait a moment for the next step</small>'),el:null};
+    }
+  }
   {const ok=$('spendAccept');if(step&&ok&&ok.offsetParent)step={key:'spend',say:TL('กด <b>ยืนยันจ่าย</b> เพื่อทำต่อ','Press <b>Confirm</b> to go on'),el:ok};}
   let el=step?.el||null;
   // A card inside the build sheet may sit below the fold: scroll it up into view first.
@@ -5684,7 +5718,9 @@ function pointTutorial(){
     let hidden=!!el.closest?.('#world');
     if(!hidden){const q=el.getBoundingClientRect(),hit=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);hidden=!!hit&&!el.contains(hit)&&!hit.contains(el)&&!!hit.closest('#sheet');}
     // The player already opened a tree or rock: finish that action instead of closing it.
-    if(hidden&&curSheet==='obstacle'&&$('clearObj')&&el.closest?.('#world')){el=$('clearObj');chopIt=true;}
+    // The player opened the very thing we pointed at: point at its action button, never at ✕.
+    const act=hidden&&el.closest?.('#world')?sheetAction():null;
+    if(act){el=act;chopIt=true;}
     else if(hidden){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;}
   }
   if(!el&&step?.rect&&sheetOn()&&!step.free){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;if(el)step={...step,rect:null};}
@@ -5697,7 +5733,7 @@ function pointTutorial(){
   else if(step?.rect)r=step.rect;
   // Lin speaks; the dark veil only appears when there is one thing to tap.
   if(step&&!muted){
-    const text=chopIt?TL('กด <b>'+$('clearObj').textContent+'</b> ให้ลินลงมือ','Press <b>'+$('clearObj').textContent+'</b> and Lin gets to work')+'<br><small>'+step.say.replace(/^.*?<br>/,'')+'</small>':closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
+    const text=chopIt?TL('กด <b>'+el.textContent.trim()+'</b> ให้ลินลงมือ','Press <b>'+el.textContent.trim()+'</b> and Lin gets to work')+'<br><small>'+step.say.replace(/^.*?<br>/,'')+'</small>':closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
     const say=coach.querySelector('.say');if(say._h!==text){say.innerHTML=text;say._h=text;}
     coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
     const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
