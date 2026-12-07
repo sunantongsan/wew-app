@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="100">
+<meta name="game-version" content="101">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5428,7 +5428,8 @@ function needFor(cost,what){
   const [k]=miss.find(([k])=>k!=='coin')||miss[0];
   const name=ITEMS[k]?.[1]||(k==='coin'?TL('เหรียญ','coins'):k);
   let how,el=null;
-  if(k==='wood'||k==='stone'){
+  if((k==='wood'||k==='stone')&&S.work&&['clear','gather'].includes(S.work.kind)){how=TL('ลินกำลังทำงานอยู่ รอสักครู่ · ','Lin is working · ')+fmt(Math.max(0,(S.work.end-now())/1000));el=null;}
+  else if(k==='wood'||k==='stone'){
     if(S.salvageStart&&!S.gear.crate&&!(k==='wood'?S.gear.axe:(S.gear.pick||S.gear.hammer))&&toolCrateCell()!=null){how=TL('ไปหยิบ 🧰 กล่องเครื่องมือก่อน','Fetch the 🧰 tool crate first');el=worldTarget('toolcrate','need-crate');}
     else{how=k==='wood'?TL('แตะ 🌳 ต้นไม้เพื่อตัดไม้','Tap a 🌳 tree to chop wood'):TL('แตะ 🪨 ก้อนหินเพื่อทุบหิน','Tap a 🪨 rock to break stone');el=worldTarget(k,'need-'+k);}
   }else if(k==='coin'){
@@ -5606,9 +5607,10 @@ function cellRect(i){
 }
 function placeCell(k){
   const v=$('view').getBoundingClientRect(),home=tileAt(v.left+v.width/2,v.top+v.height/2)>=0?tileAt(v.left+v.width/2,v.top+v.height/2):(S.homeCell??S.workerCell);if(home==null)return null;
+  // Nearest valid tile to what the player is looking at; if none is near, search the whole island.
   let best=null,dist=1e9;const net=islandNetwork(),hx=gx(home),hy=gy(home);
-  for(let y=hy-7;y<=hy+7;y++)for(let x=hx-7;x<=hx+7;x++){
-    if(x<0||y<0||x>=N||y>=N)continue;const i=y*N+x,d=Math.abs(x-hx)+Math.abs(y-hy)+(y<hy?.5:0);
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const i=y*N+x,d=Math.abs(x-hx)+Math.abs(y-hy)+(y<hy?.5:0);
     if(d<dist&&canPlace(k,i,net)){dist=d;best=i;}
   }
   return best;
@@ -5640,7 +5642,7 @@ function goalStep(){
     return {key:'p-field',free:true,say:TL('แตะช่องสว่างที่<b>ติดถนน</b>ตรงไหนก็ได้ เพื่อวางนาข้าว','Tap any lit tile <b>next to the road</b> to place the rice field'),rect:cellStep('field','p')};
   }
   if(placing||relocation)return null;
-  if(!count('field')&&!S.activeIsle)return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field'),el:buildTarget('field')};
+  if(!count('field')&&!S.activeIsle){tutNote=null;const el=buildTarget('field');return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};}
   if(S.tut>=GOALS.length)return null;
   const k='g'+S.tut;let el=null;
   if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ · '+fmt(Math.max(0,(S.work.end-now())/1000)),'Lin is <b>extending the house</b> · '+fmt(Math.max(0,(S.work.end-now())/1000))),el:null};
@@ -5677,11 +5679,13 @@ function pointTutorial(){
   // A card inside the build sheet may sit below the fold: scroll it up into view first.
   if(el&&el.closest?.('#sheet')){const box=$('sheet').getBoundingClientRect(),q=el.getBoundingClientRect();if(q.height&&(q.top<box.top+40||q.bottom>Math.min(box.bottom,innerHeight)-10)){const c=el.closest('[data-card]')||el;c.scrollIntoView({block:'center'});}}
   if(el&&el.offsetParent===null&&getComputedStyle(el).position!=='fixed'&&!el.closest('#world'))el=null;
-  let closeFirst=false;
+  let closeFirst=false,chopIt=false;
   if(el&&sheetOn()&&!el.closest?.('#sheet')){
     let hidden=!!el.closest?.('#world');
     if(!hidden){const q=el.getBoundingClientRect(),hit=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);hidden=!!hit&&!el.contains(hit)&&!hit.contains(el)&&!!hit.closest('#sheet');}
-    if(hidden){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;}
+    // The player already opened a tree or rock: finish that action instead of closing it.
+    if(hidden&&curSheet==='obstacle'&&$('clearObj')&&el.closest?.('#world')){el=$('clearObj');chopIt=true;}
+    else if(hidden){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;}
   }
   if(!el&&step?.rect&&sheetOn()&&!step.free){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;if(el)step={...step,rect:null};}
   if(tutLit&&tutLit!==el){tutLit.classList.remove('tut-glow');tutLit=null;}
@@ -5693,7 +5697,7 @@ function pointTutorial(){
   else if(step?.rect)r=step.rect;
   // Lin speaks; the dark veil only appears when there is one thing to tap.
   if(step&&!muted){
-    const text=closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
+    const text=chopIt?TL('กด <b>'+$('clearObj').textContent+'</b> ให้ลินลงมือ','Press <b>'+$('clearObj').textContent+'</b> and Lin gets to work')+'<br><small>'+step.say.replace(/^.*?<br>/,'')+'</small>':closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
     const say=coach.querySelector('.say');if(say._h!==text){say.innerHTML=text;say._h=text;}
     coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
     const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
