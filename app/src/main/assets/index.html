@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="103">
+<meta name="game-version" content="104">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -2332,7 +2332,7 @@ function levelUp(){
   const buildEra=BUILD_GROUPS.findIndex(g=>fresh.some(([k])=>g.includes(k)));
   queueUnlocks();
   const must=fresh.filter(([k])=>KEY_BUILDS[k]).map(([k,d])=>d.i+' '+d.n);
-  if(must.length)extra+='<p>⭐ <b>ควรสร้างก่อน:</b> '+must.join(', ')+'<br><span class="cost">อาคารอื่นสร้างเมื่อพร้อมหรือไม่สร้างก็ได้</span></p>';
+  if(must.length)extra+='<p>💡 <b>น่าสนใจ:</b> '+must.join(', ')+'</p>';
   setTimeout(()=>{modal(`<div class="big">🎉</div><h2 style="margin:4px">เลเวล ${S.lv}!</h2>${cards?'<p><b>🔓 ปลดล็อกอาคารใหม่</b></p><div class="unlock-grid">'+cards+'</div>':''}${un.length?'<p>'+un.join('<br>')+'</p>':''}${extra}<p>💎 +${LEVEL_GEMS}</p>${cards&&buildEra<=S.era?'<button class="btn" id="unlockGo">🔨 ไปสร้าง</button> ':''}<button class="btn gray" onclick="closeModal()">เยี่ยม!</button>`);
     if($('unlockGo'))$('unlockGo').onclick=()=>{closeModal();buildSheet(buildEra);};},300);
 }
@@ -5517,41 +5517,32 @@ const KEY_BUILDS={
 };
 function queueUnlocks(){
   S.unlockTips??=[];S.unlockSkip??=[];
-  for(const k of Object.keys(KEY_BUILDS))if(B[k]&&(B[k].lv||0)<=S.lv&&!Object.values(S.grid).some(b=>b.k===k)&&!S.unlockTips.includes(k)&&!S.unlockSkip.includes(k))S.unlockTips.push(k);
-  const nx=STAGES[S.stage+1];if(nx&&S.lv>=nx.lv&&!S.unlockTips.includes('home:'+(S.stage+1))&&!S.unlockSkip.includes('home:'+(S.stage+1)))S.unlockTips.push('home:'+(S.stage+1));
+  for(const k of Object.keys(KEY_BUILDS))if(B[k]&&(B[k].lv||0)===S.lv&&!Object.values(S.grid).some(b=>b.k===k)&&!S.unlockTips.includes(k)&&!S.unlockSkip.includes(k))S.unlockTips.push(k);
+  const nx=STAGES[S.stage+1];if(nx&&S.lv===nx.lv&&!S.unlockTips.includes('home:'+(S.stage+1))&&!S.unlockSkip.includes('home:'+(S.stage+1)))S.unlockTips.push('home:'+(S.stage+1));
 }
+// After the tutorial Lin only *informs*: a short note when something worth knowing unlocks.
+// No finger, no "go build it" — building is the player's choice. Each note shows once, for a few seconds.
 function unlockStep(){
-  queueUnlocks();
-  S.unlockTips=S.unlockTips.filter(k=>k.startsWith('home:')?S.stage<+k.slice(5):!count(k)&&!Object.values(S.grid).some(b=>b.k===k));
-  // Only the first tip the player can afford right now; the rest wait quietly.
-  const affordable=t=>t.startsWith('home:')?(S.work?.kind==='upgrade'||has(freight(STAGES[+t.slice(5)].cost))):(placing===t||has(buildCost(t)));
-  const k=S.unlockTips.find(affordable);if(!k)return null;
-  tutNote=null;
-  if(k.startsWith('home:')){
-    if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ','Lin is <b>extending the house</b>'),el:null};
-    const nx=STAGES[+k.slice(5)];
-    if(!has(freight(nx.cost)))return null; // stay quiet until the player can actually pay
-    const el=viaSheet('king','#up');
-    return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 อัปเกรดบ้านเป็น <b>'+nx.i+' '+nx.n+'</b> ได้แล้ว!<br><small>ขยายเกาะ ได้พื้นที่สร้างเพิ่ม</small>','🔓 You can now upgrade to <b>'+nx.n+'</b>!<br><small>The island grows for more buildings</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
-  }
+  S.unlockTips??=[];
+  const k=S.unlockTips[0];if(!k)return null;
+  if(!S.unlockShownAt||S.unlockShownKey!==k){S.unlockShownAt=Date.now();S.unlockShownKey=k;}
+  if(Date.now()-S.unlockShownAt>9000){S.unlockTips.shift();(S.unlockSkip??=[]).push(k);S.unlockShownAt=0;save();return null;}
+  if(k.startsWith('home:')){const nx=STAGES[+k.slice(5)];
+    return {key:'u-'+k,unlock:k,free:true,info:true,say:TL('🔓 ตอนนี้อัปเกรดบ้านเป็น <b>'+nx.i+' '+nx.n+'</b> ได้แล้ว<br><small>ขยายเกาะ ได้พื้นที่สร้างเพิ่ม · อัปเกรดได้ที่ 👑</small>','🔓 You can now upgrade to <b>'+nx.n+'</b><br><small>The island grows · upgrade in 👑</small>'),el:null};}
   const d=B[k];
-  if(placing===k)return {key:'u-place-'+k,unlock:k,free:true,say:TL('แตะช่องสว่าง<b>ติดถนน</b>เพื่อวาง '+d.i+' '+d.n,'Tap a lit tile <b>by the road</b> to place the '+d.n),rect:cellStep(k,'u-'+k)};
-  if(placing)return null;
-  if(!has(buildCost(k)))return null; // stay quiet until the player can actually pay
-  const el=buildTarget(k);
-  return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 ปลดล็อก <b>'+d.i+' '+d.n+'</b> แล้ว · ควรสร้างก่อน<br><small>'+KEY_BUILDS[k][0]+'</small>','🔓 <b>'+d.n+'</b> unlocked · build this one first<br><small>'+KEY_BUILDS[k][1]+'</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
+  return {key:'u-'+k,unlock:k,free:true,info:true,say:TL('🔓 ตอนนี้สร้าง <b>'+d.i+' '+d.n+'</b> ได้แล้ว<br><small>'+KEY_BUILDS[k][0]+'</small>','🔓 You can now build the <b>'+d.n+'</b><br><small>'+KEY_BUILDS[k][1]+'</small>'),el:null};
 }
 // Patch 98: teach the island economy (hiring, mills, decoration, roads) before ships and raids.
 {const ORDER=[0,1,2,3,4,5,13,6,7,8,14,15,16,9,10,11,12,17,18,19,20,21,22,23,24,25,26,27];
   GOALS.forEach((g,i)=>g[2]=i);
   const g=ORDER.map(i=>GOALS[i]),p=ORDER.map(i=>GOAL_POINT[i]);
   GOALS.splice(0,GOALS.length,...g);GOAL_POINT.splice(0,GOAL_POINT.length,...p);
-  if(S&&S.goalOrder===2&&S.tutEnd!==1){S.tutEnd=1;queueUnlocks();save();}
+  if(S&&S.unlockV!==2){S.unlockV=2;S.unlockTips=[];save();}
   if(S&&S.goalOrder!==2){
     const old=S.tut||0;
     S.goalPaid=[...Array(Math.min(old,ORDER.length)).keys()].filter(i=>i>1);
     const pos=ORDER.findIndex(i=>i>=old);
-    S.tut=pos<0?GOALS.length:pos;S.goalOrder=2;S.tutEnd=1;queueUnlocks();save();
+    S.tut=pos<0?GOALS.length:pos;S.goalOrder=2;S.tutEnd=1;S.unlockV=2;save();
   }
 }
 const TUT_END=GOALS.findIndex(g=>g[2]===13)+1;
