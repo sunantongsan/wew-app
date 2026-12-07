@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="98">
+<meta name="game-version" content="99">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5414,9 +5414,37 @@ function roadTarget(){
   for(const [i,b] of Object.entries(S.grid))if(b.k==='road'&&!b.site&&roadTier(b)===0&&net.has(+i)){const r=cellRect(+i);if(r.bottom<90||r.top>innerHeight-90||r.right<0||r.left>innerWidth){panToCell(+i,'road'+i);return null;}return r;}
   return null;
 }
+// Patch 99: never teach a build or upgrade the player can't pay for — first show where the missing materials come from.
+function haveOf(k){return k==='coin'?S.coin:k==='gem'?S.gem:(S.inv[k]||0);}
+function needFor(cost,what){
+  const miss=Object.entries(cost||{}).filter(([k,v])=>v>0&&haveOf(k)<v);
+  if(!miss.length)return undefined;
+  const lack=miss.map(([k,v])=>icon(k)+' '+(v-haveOf(k))).join(' · ');
+  const [k]=miss.find(([k])=>k!=='coin')||miss[0];
+  const name=ITEMS[k]?.[1]||(k==='coin'?TL('เหรียญ','coins'):k);
+  let how,el=null;
+  if(k==='wood'||k==='stone'){
+    if(S.salvageStart&&!S.gear.crate&&!(k==='wood'?S.gear.axe:(S.gear.pick||S.gear.hammer))&&toolCrateCell()!=null){how=TL('ไปหยิบ 🧰 กล่องเครื่องมือก่อน','Fetch the 🧰 tool crate first');el=worldTarget('toolcrate','need-crate');}
+    else{how=k==='wood'?TL('แตะ 🌳 ต้นไม้เพื่อตัดไม้','Tap a 🌳 tree to chop wood'):TL('แตะ 🪨 ก้อนหินเพื่อทุบหิน','Tap a 🪨 rock to break stone');el=worldTarget(k,'need-'+k);}
+  }else if(k==='coin'){
+    const t=orderTarget();
+    how=TL('ส่ง 📜 ออร์เดอร์ หรือขายของในคลังเพื่อหาเหรียญ','Fill 📜 orders or sell stored goods for coins');el=t;
+  }else if(CROPS[k]){
+    el=objectTarget('harvest')||fieldToPlant();
+    how=el?TL('ปลูกและเก็บเกี่ยว'+CROPS[k].n+'ที่แปลงนา','Grow and harvest '+k+' in your fields'):TL('รอ'+CROPS[k].n+'โต แล้วเก็บเกี่ยว','Wait for the '+k+' to ripen, then harvest');
+  }else{
+    const maker=Object.keys(B).find(b=>B[b].out?.[k]);
+    if(maker&&count(maker)){const i=Object.keys(S.grid).find(c=>S.grid[c].k===maker);el=i!=null?els[i]:null;how=TL('ผลิต'+name+'ที่ '+B[maker].i+' '+B[maker].n,'Make '+name+' at the '+B[maker].n);}
+    else if(maker){how=TL('ต้องมี '+B[maker].i+' '+B[maker].n+' เพื่อผลิต'+name,'You need a '+B[maker].n+' to make '+name);}
+    else how=TL('หา'+name+'เพิ่ม','Get more '+name);
+  }
+  tutNote='<b>'+TL('ยังขาด ','Still need ')+lack+'</b>'+(what?TL(' สำหรับ',' for ')+what:'')+'<br>👉 '+how;
+  return el;
+}
 function buildTarget(k){
   if(!B[k])return null;
   if((B[k].lv||0)>S.lv)return lockedFor(B[k].lv);
+  {const n=needFor(buildCost(k),B[k].i+' '+B[k].n);if(n!==undefined)return n;}
   if(!sheetOn()||curSheet!=='build')return nav('build');
   const card=$('sheet').querySelector('[data-card="'+k+'"]');
   if(card)return card.querySelector('[data-k]')||card;
@@ -5442,7 +5470,7 @@ const GOAL_POINT=[
   ()=>orderTarget(),
   ()=>buildTarget('field'),
   ()=>buildTarget('coop'),
-  ()=>{const nx=STAGES[S.stage+1];return nx&&S.lv<nx.lv?lockedFor(nx.lv):viaSheet('king','#up');},
+  ()=>{const nx=STAGES[S.stage+1];if(nx&&S.lv<nx.lv)return lockedFor(nx.lv);if(nx){const n=needFor(freight(nx.cost),'🏠 '+nx.n);if(n!==undefined)return n;}return viaSheet('king','#up');},
   ()=>buildTarget(count('mill')?'carp':'mill'),
   ()=>count('dock')?null:buildTarget('dock'),
   ()=>buildTarget(count('dock')?'camp':'dock'),
@@ -5462,7 +5490,7 @@ const GOAL_POINT=[
   ()=>raidTarget(),
   ()=>null,
   ()=>raidTarget(),
-  ()=>viaSheet('king','#up')
+  ()=>{const nx=STAGES[S.stage+1];if(nx&&S.lv<nx.lv)return lockedFor(nx.lv);if(nx){const n=needFor(freight(nx.cost),nx.i+' '+nx.n);if(n!==undefined)return n;}return viaSheet('king','#up');}
 ];
 // Patch 98: teach the island economy (hiring, mills, decoration, roads) before ships and raids.
 {const ORDER=[0,1,2,3,4,5,13,6,7,8,14,15,16,9,10,11,12,17,18,19,20,21,22,23,24,25,26,27];
@@ -5582,7 +5610,7 @@ function goalStep(){
   const tip=GOAL_TIPS[S.tut]?'<br><small>'+TL(...GOAL_TIPS[S.tut])+'</small>':'';
   let say=GOALS[S.tut][0]+tip;
   if(S.tut===0&&count('field')&&!Object.values(S.grid).some(b=>b.k==='field'&&b.job))say=TL('แตะ<b>นาข้าว</b>ของคุณ แล้วเลือกหว่านข้าว 🌱','Tap your <b>rice field</b> and sow rice 🌱');
-  if(S.tut>=4&&tutNote)say+='<br><small>'+tutNote+'</small>';
+  if(tutNote&&!(S.tut>=1&&S.tut<=3))say+='<br><small>'+tutNote+'</small>';
   if(S.tut===3&&!el)say=TL('รอข้าวโตสักครู่ แล้วแตะ ✋ ที่นาเพื่อ<b>เก็บเกี่ยว</b>','Wait for the rice to grow, then tap ✋ on the field to <b>harvest</b>');
   return {key:k,say,el,rect};
 }
