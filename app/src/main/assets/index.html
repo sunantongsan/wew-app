@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="107">
+<meta name="game-version" content="108">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -175,6 +175,8 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans 
 .tile.on{outline:3px solid #ffd54a;outline-offset:1px}
 .tile.lock{background:linear-gradient(#9a9a9a,#6e6e6e);box-shadow:0 3px 0 #444,inset 0 2px 0 #c8c8c8}.tile.lock .ti{filter:grayscale(1) opacity(.55)}
 .tile.own .tb{background:#2e8b4a}
+.tile.art img{width:86%;height:86%;object-fit:contain;filter:drop-shadow(0 2px 1px #0006)}.tile.lock img{filter:grayscale(1) opacity(.55)}
+.chipbar{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}.chipbar:empty{display:none}.chipbar .btn{padding:6px 10px;font-size:13px}
 .pick-detail{background:#fffaf0;border:2px solid #e2c98a;border-radius:12px;padding:2px 8px;margin:6px 0 4px}
 .wallet{font-weight:bold;color:#195954;padding:6px 0}.market-tabs{display:flex;gap:6px;margin:4px 0 10px}.market-tabs button{flex:1}.exchange-qty{display:flex;align-items:center;gap:12px;font-weight:bold}.exchange-qty input{width:6em;padding:7px;font:inherit}.row button:disabled{opacity:.65}
 .seed-qty{display:flex;align-items:center;gap:6px;margin:6px 0}.seed-qty input{box-sizing:border-box;width:5em;max-width:55%;padding:6px 8px;font:inherit;font-size:16px;border:1px solid #ab9875;border-radius:6px}
@@ -2859,25 +2861,37 @@ function freight(cost){return S.activeIsle?Object.fromEntries(Object.entries(cos
 function buildLimit(k){if(S.activeIsle)return 1;if(k==='command')return S.lv>=20?4:S.lv>=16?3:S.lv>=12?2:1;return 4;}
 function isleLevel(){return S.lv;}
 function seaFreight(k){return false;}
+const buildPick={};
 function buildSheet(index=S.era){
   if(!S.home)return campHome();
   curSheet='build';
   const fortsOnly=index==='forts',era=ERAS[index];
   const tabs=ERAS.map((e,j)=>'<button class="btn '+(j===index?'':'gray')+'" data-era="'+j+'" aria-pressed="'+(j===index)+'">'+e.n+'</button>').join('');
-  let h='<div class="market-tabs">'+tabs+'</div>';
-  h+='<p>อาคารบนเกาะต้องติดถนนที่ต่อถึงบ้านหลัก สร้างทางเกวียนได้ฟรี แตะถนนเพื่ออัปเกรดเป็นถนนลูกรังให้รถเข็นวิ่ง แล้วเป็นถนนลาดยางให้รถบรรทุกวิ่ง แตะอาคารเพื่อซื้อรถส่งของ งานประเภทเดียวกันใช้รถร่วมกัน 1 คัน</p>';
-  if(fortsOnly)h+='<h4>🛡️ ป้องกันเกาะ</h4><p>วางป้อมใกล้บ้าน นา หรือโรงผลิต เพื่อรักษาของในคลังเมื่อโจรบุก</p>';
-  else h+='<button class="btn gray" id="fortCatalog">🛡️ ป้องกันเกาะ</button><p><b>'+era.i+' ยุค'+era.n+'</b> · '+(index>S.era?'ยังไม่เปิด':'เปิดแล้ว')+'<br>'+era.desc+'</p>';
-  if(index>S.era)h+='<p class="cost">ต้องมี '+[...(index>S.era+1?['ยุค'+ERAS[index-1].n]:[]),...eraMissing(index)].join(' · ')+'</p>';
-  if(index===3&&!fortsOnly)h+='<button class="btn" id="colonyMapBtn">🧭 เปิดแผนที่อาณานิคม</button>';
-  if(index===0)h+='<button class="btn" id="buildCraft">ทำเครื่องมือ</button> <button class="btn" id="farmCrew">คนงานเกษตร</button>';
-  for(const k of fortsOnly?Object.keys(FORTS):BUILD_GROUPS[index]){
-    const d=B[k],block=buildBlock(k),cost=buildCost(k),f=FORTS[k];
-    const freight=seaFreight(k)?' <span class="gem-bonus">🚢 ข้ามทะเล ×4</span>':'';
-    h+='<div class="row" data-card="'+k+'">'+'<img class="object-preview" data-art="'+(k==='field'?'field3':k)+'" alt="">'+'<div class="tx"><b>'+d.n+freight+(f?' · Lv '+d.lv:'')+(limitedBuilding(k)?' · '+(town().totals[k]||0)+'/'+buildLimit(k):'')+'</b><br>'+costTxt(cost)+(f?'<br><span class="cost">'+f.desc+' · คุ้มกัน '+f.radius+' ช่อง</span>':'')+(d.in?'<br><span class="cost">'+namedItems(d.in)+' → '+namedItems(d.out)+'</span>':'')+(block?'<br>🔒 '+block:'')+'</div>'+(block?'':'<button class="btn '+(has(cost)?'':'gray')+'" data-k="'+k+'">สร้าง</button>')+'</div>';
+  let h='<div class="market-tabs coc">'+tabs+'</div>';
+  // Short notes only: what's locked and the shortcuts. Rules about roads are taught in play.
+  if(fortsOnly)h+='<p class="cost">วางป้อมใกล้บ้าน นา หรือโรงผลิต เพื่อกันของในคลังเมื่อโจรบุก</p>';
+  else if(index>S.era)h+='<p class="cost">🔒 ยุค'+era.n+' ยังไม่เปิด · ต้องมี '+[...(index>S.era+1?['ยุค'+ERAS[index-1].n]:[]),...eraMissing(index)].join(' · ')+'</p>';
+  h+='<div class="chipbar">'+(fortsOnly?'':'<button class="btn gray" id="fortCatalog">🛡️ ป้องกันเกาะ</button>')+(index===3&&!fortsOnly?'<button class="btn" id="colonyMapBtn">🧭 แผนที่อาณานิคม</button>':'')+(index===0?'<button class="btn gray" id="buildCraft">🔧 ทำเครื่องมือ</button><button class="btn gray" id="farmCrew">🧑‍🌾 คนงานเกษตร</button>':'')+'</div>';
+  const list=fortsOnly?Object.keys(FORTS):BUILD_GROUPS[index];
+  const pickKey='b'+index;
+  if(!list.includes(buildPick[pickKey]))buildPick[pickKey]=list.find(k=>!buildBlock(k))||list[0];
+  const pick=buildPick[pickKey];
+  h+='<!--pick-->';
+  const shelfOf=k=>{const t=B[k]?.type;return FORTS[k]||t==='wall'?'🛡️ ป้องกัน':t==='deco'?'🌺 ตกแต่ง':t==='house'||t==='camp'||t==='command'||t==='hut'?'🏠 ที่พักและค่าย':isLink(k)||t==='dock'?'🛤️ ทางและท่าเรือ':'🏭 ผลิต';};
+  const shelves={};for(const k of list)(shelves[shelfOf(k)]??=[]).push(k);
+  for(const title of ['🏭 ผลิต','🛤️ ทางและท่าเรือ','🏠 ที่พักและค่าย','🛡️ ป้องกัน','🌺 ตกแต่ง'])if(shelves[title]){
+    h+='<div class="shelf"><div class="shelf-h">'+title+'</div><div class="tiles">'+shelves[title].map(k=>{
+      const d=B[k],block=buildBlock(k),lim=limitedBuilding(k)?(town().totals[k]||0)+'/'+buildLimit(k):'';
+      const badge=block&&S.lv<(d.lv||0)?'🔒'+d.lv:block?'🔒':lim||(Object.keys(buildCost(k)).length?'':'ฟรี');
+      return '<button class="tile art'+(k===pick?' on':'')+(block?' lock':'')+'" data-card="'+k+'" data-bpick="'+k+'" aria-label="'+d.n+'"><img data-art="'+(k==='field'?'field3':k)+'" alt="">'+(badge?'<span class="tb">'+badge+'</span>':'')+'</button>';}).join('')+'</div></div>';
   }
+  {const k=pick,d=B[k],block=buildBlock(k),cost=buildCost(k),f=FORTS[k];
+    const freight=seaFreight(k)?' <span class="gem-bonus">🚢 ×4</span>':'';
+    const row='<div class="pick-detail"><div class="row" data-card="'+k+'">'+'<img class="object-preview" data-art="'+(k==='field'?'field3':k)+'" alt="">'+'<div class="tx"><b>'+d.n+freight+(limitedBuilding(k)?' · '+(town().totals[k]||0)+'/'+buildLimit(k):'')+'</b><br>'+costTxt(cost)+(f?'<br><span class="cost">คุ้มกัน '+f.radius+' ช่อง</span>':'')+(d.in&&d.out?'<br><span class="cost">'+outTxt(d.in)+' → '+outTxt(d.out)+'</span>':d.out?'<br><span class="cost">→ '+outTxt(d.out)+'</span>':'')+(block?'<br>🔒 '+block:'')+'</div>'+(block?'':'<button class="btn '+(has(cost)?'':'gray')+'" data-k="'+k+'">สร้าง</button>')+'</div></div>';
+    h=h.replace('<!--pick-->',row);}
   sheet('🔨 สร้าง',h);$('sheet').scrollTop=0;
   $('sheet').querySelectorAll('[data-era]').forEach(btn=>btn.onclick=()=>buildSheet(+btn.dataset.era));
+  $('sheet').querySelectorAll('[data-bpick]').forEach(t=>t.onclick=()=>{buildPick['b'+index]=t.dataset.bpick;const sc=$('sheet').scrollTop;buildSheet(index);$('sheet').scrollTop=sc;try{sfx('tap');}catch(e){}});
   if($('colonyMapBtn'))$('colonyMapBtn').onclick=colonySheet;
   if($('fortCatalog'))$('fortCatalog').onclick=()=>buildSheet('forts');
   if($('buildCraft'))$('buildCraft').onclick=craftSheet;
@@ -7108,10 +7122,10 @@ setInterval(()=>{try{
   if(typeof index!=='number'||index<1||!$('sheet').classList.contains('on'))return out;
   const built=airportBuilt(),locked=S.lv<AIRPORT.lv;
   const row='<div class="row" id="airportCard"><img class="object-preview" src="'+ART.airport.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินขนส่ง</b>'+(built?' · เลเวล '+airportLv()+' · เครื่องบิน '+planesOwned()+'/'+airportLv():' · 0/1')+'<br>'+
-    (built?'ต่อเครื่องบิน อัปเกรด และส่งสินค้าทางอากาศ ได้เงินทันที':'รันเวย์ยาว 15 ช่อง สร้างบนเกาะหรือถมทะเลก็ได้ (ถมทะเลแพงกว่า)<br>'+costTxt(AIRPORT.cost))+
-    (locked?'<br><span class="cost">ปลดล็อกที่เลเวล '+AIRPORT.lv+'</span>':'')+'</div><button class="btn '+(locked||S.activeIsle&&!built?'gray':'')+'" id="airportCardBtn">'+(built?'จัดการ':'สร้าง')+'</button></div>';
-  const first=$('sheet').querySelector('[data-card]');
-  if(first)first.insertAdjacentHTML('beforebegin',row);else $('sheet').insertAdjacentHTML('beforeend',row);
+    (built?'ส่งสินค้าทางอากาศ ได้เงินทันที':costTxt(AIRPORT.cost))+
+    (locked?'<br><span class="cost">🔒 เลเวล '+AIRPORT.lv+'</span>':'')+'</div><button class="btn '+(locked||S.activeIsle&&!built?'gray':'')+'" id="airportCardBtn">'+(built?'จัดการ':'สร้าง')+'</button></div>';
+  const first=$('sheet').querySelector('.pick-detail')||$('sheet').querySelector('[data-card]');
+  if(first)first.insertAdjacentHTML('beforebegin','<div class="pick-detail" style="border-color:#b9cbe6">'+row+'</div>');else $('sheet').insertAdjacentHTML('beforeend',row);
   $('airportCardBtn').onclick=()=>{
     if(locked)return toast('ปลดล็อกสนามบินที่เลเวล '+AIRPORT.lv);
     if(built)return airportSheet();
