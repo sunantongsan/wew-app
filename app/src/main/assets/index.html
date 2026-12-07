@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="102">
+<meta name="game-version" content="103">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5445,6 +5445,8 @@ function needFor(cost,what){
     else how=TL('หา'+name+'เพิ่ม','Get more '+name);
   }
   tutNote='<b>'+TL('ยังขาด ','Still need ')+lack+'</b>'+(what?TL(' สำหรับ',' for ')+what:'')+'<br>👉 '+how;
+  const taught=GOALS.slice(0,S.tut).map(g=>g[2]);
+  if((k==='wood'&&taught.includes(1))||(k==='stone'&&taught.includes(2))||(k==='coin'&&taught.includes(4))||(CROPS[k]&&taught.includes(3)))return null;
   return el;
 }
 function buildTarget(k){
@@ -5521,17 +5523,21 @@ function queueUnlocks(){
 function unlockStep(){
   queueUnlocks();
   S.unlockTips=S.unlockTips.filter(k=>k.startsWith('home:')?S.stage<+k.slice(5):!count(k)&&!Object.values(S.grid).some(b=>b.k===k));
-  const k=S.unlockTips[0];if(!k)return null;
+  // Only the first tip the player can afford right now; the rest wait quietly.
+  const affordable=t=>t.startsWith('home:')?(S.work?.kind==='upgrade'||has(freight(STAGES[+t.slice(5)].cost))):(placing===t||has(buildCost(t)));
+  const k=S.unlockTips.find(affordable);if(!k)return null;
   tutNote=null;
   if(k.startsWith('home:')){
     if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ','Lin is <b>extending the house</b>'),el:null};
     const nx=STAGES[+k.slice(5)];
-    const el=(()=>{const n=needFor(freight(nx.cost),nx.i+' '+nx.n);return n!==undefined?n:viaSheet('king','#up');})();
+    if(!has(freight(nx.cost)))return null; // stay quiet until the player can actually pay
+    const el=viaSheet('king','#up');
     return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 อัปเกรดบ้านเป็น <b>'+nx.i+' '+nx.n+'</b> ได้แล้ว!<br><small>ขยายเกาะ ได้พื้นที่สร้างเพิ่ม</small>','🔓 You can now upgrade to <b>'+nx.n+'</b>!<br><small>The island grows for more buildings</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
   }
   const d=B[k];
   if(placing===k)return {key:'u-place-'+k,unlock:k,free:true,say:TL('แตะช่องสว่าง<b>ติดถนน</b>เพื่อวาง '+d.i+' '+d.n,'Tap a lit tile <b>by the road</b> to place the '+d.n),rect:cellStep(k,'u-'+k)};
   if(placing)return null;
+  if(!has(buildCost(k)))return null; // stay quiet until the player can actually pay
   const el=buildTarget(k);
   return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 ปลดล็อก <b>'+d.i+' '+d.n+'</b> แล้ว · ควรสร้างก่อน<br><small>'+KEY_BUILDS[k][0]+'</small>','🔓 <b>'+d.n+'</b> unlocked · build this one first<br><small>'+KEY_BUILDS[k][1]+'</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
 }
@@ -5565,9 +5571,9 @@ if(S&&S.tut>TUT_END)S.tut=TUT_END;
 @keyframes tutPop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}`;document.head.appendChild(st);
   const s=document.createElement('div');s.id='tutSpot';document.body.appendChild(s);
   const c=document.createElement('div');c.id='tutCoach';c.innerHTML='<div class="face"></div><div class="bub"><div class="who">ลิน · ผู้นำทาง</div><div class="say"></div><button class="x" aria-label="ซ่อน">✕</button></div>';document.body.appendChild(c);
-  c.querySelector('.x').onclick=()=>{if(String(tutStepKey).startsWith('u-')){const k=(S.unlockTips||[])[0];if(k){(S.unlockSkip??=[]).push(k);S.unlockTips.shift();save();}tutStepKey=null;}else{tutMuted=tutStepKey;tutMutedAt=Date.now();}$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
+  c.querySelector('.x').onclick=()=>{if(String(tutStepKey).startsWith('u-')){const k=tutUnlockKey;if(k){(S.unlockSkip??=[]).push(k);S.unlockTips=S.unlockTips.filter(t=>t!==k);save();}tutStepKey=null;}else{tutMuted=tutStepKey;tutMutedAt=Date.now();}$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
 }
-let tutMuted=null,tutMutedAt=0,tutStepKey=null,tutPanned=null;
+let tutUnlockKey=null,tutMuted=null,tutMutedAt=0,tutStepKey=null,tutPanned=null;
 const TL=(th,en)=>lang()==='en'?en:th;
 // Nearest matching object anywhere on the island; the camera glides to it when it is off screen.
 function anyObjectCell(kind){
@@ -5725,6 +5731,7 @@ function pointTutorial(){
   }
   if(!el&&step?.rect&&sheetOn()&&!step.free){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;if(el)step={...step,rect:null};}
   if(tutLit&&tutLit!==el){tutLit.classList.remove('tut-glow');tutLit=null;}
+  tutUnlockKey=step?.unlock||null;
   if(step&&step.key!==tutStepKey){tutStepKey=step.key;if(tutMuted&&tutMuted!==step.key)tutMuted=null;coach.classList.remove('pop');void coach.offsetWidth;coach.classList.add('pop');}
   if(tutMuted&&Date.now()-tutMutedAt>40000)tutMuted=null; // ✕ only hides Lin for a while
   const muted=step&&tutMuted===step.key;
