@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="99">
+<meta name="game-version" content="100">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -2330,6 +2330,9 @@ function levelUp(){
   if([12,16,20].includes(S.lv)&&S.era>=1)un.push('🎖️ สร้างตึกบัญชาการเพิ่มได้อีก 1 หลัง');
   const cards=fresh.map(([k,d])=>'<div class="unlock-card"><img src="'+(ART[k]?.src||ART.site.src)+'" alt=""><span>'+d.n+'</span></div>').join('');
   const buildEra=BUILD_GROUPS.findIndex(g=>fresh.some(([k])=>g.includes(k)));
+  queueUnlocks();
+  const must=fresh.filter(([k])=>KEY_BUILDS[k]).map(([k,d])=>d.i+' '+d.n);
+  if(must.length)extra+='<p>⭐ <b>ควรสร้างก่อน:</b> '+must.join(', ')+'<br><span class="cost">อาคารอื่นสร้างเมื่อพร้อมหรือไม่สร้างก็ได้</span></p>';
   setTimeout(()=>{modal(`<div class="big">🎉</div><h2 style="margin:4px">เลเวล ${S.lv}!</h2>${cards?'<p><b>🔓 ปลดล็อกอาคารใหม่</b></p><div class="unlock-grid">'+cards+'</div>':''}${un.length?'<p>'+un.join('<br>')+'</p>':''}${extra}<p>💎 +${LEVEL_GEMS}</p>${cards&&buildEra<=S.era?'<button class="btn" id="unlockGo">🔨 ไปสร้าง</button> ':''}<button class="btn gray" onclick="closeModal()">เยี่ยม!</button>`);
     if($('unlockGo'))$('unlockGo').onclick=()=>{closeModal();buildSheet(buildEra);};},300);
 }
@@ -2430,7 +2433,9 @@ function renderGoal(){
   if(!count('field')&&!S.activeIsle){
     $('goal').textContent='เปิดเมนูสร้าง ใช้ไม้ 1 ท่อนทำแปลงนาผืนแรก';return;
   }
-  while(S.tut<GOALS.length&&GOALS[S.tut][1]()){const gid=GOALS[S.tut][2]??S.tut;S.tut++;S.goalPaid??=[];if(S.goalPaid.includes(gid))continue;S.goalPaid.push(gid);if(S.tut>1){const c=Math.round(20*infl()*(1+S.tut/4)),x=3+S.tut;give({coin:c,xp:x});toast('🎯 ทำภารกิจสำเร็จ! 🪙+'+c+' ⭐+'+x);}}
+  while(S.tut<GOALS.length&&!(typeof TUT_END==='number'&&S.tut>=TUT_END)&&GOALS[S.tut][1]()){const gid=GOALS[S.tut][2]??S.tut;S.tut++;S.goalPaid??=[];if(S.goalPaid.includes(gid))continue;S.goalPaid.push(gid);if(S.tut>1){const c=Math.round(20*infl()*(1+S.tut/4)),x=3+S.tut;give({coin:c,xp:x});toast('🎯 ทำภารกิจสำเร็จ! 🪙+'+c+' ⭐+'+x);}}
+  if(typeof TUT_END==='number'&&S.tut>=TUT_END){$('goal').style.display='none';return;}
+  $('goal').style.display='';
   const html=S.tut<GOALS.length?`<span style="font-size:24px">🧔</span><span>${GOALS[S.tut][0]}</span>`:'<span style="font-size:24px">👑</span><span>คุณคือราชาแห่งท้องทะเล! ปล้นต่อหรือแต่งเกาะต่อได้เลย</span>';
   const goal=$('goal');if(goal._html!==html||!goal.firstElementChild){goal.innerHTML=html;goal._html=html;}
 }
@@ -5492,18 +5497,58 @@ const GOAL_POINT=[
   ()=>raidTarget(),
   ()=>{const nx=STAGES[S.stage+1];if(nx&&S.lv<nx.lv)return lockedFor(nx.lv);if(nx){const n=needFor(freight(nx.cost),nx.i+' '+nx.n);if(n!==undefined)return n;}return viaSheet('king','#up');}
 ];
+// Patch 100: the guided tutorial ends after hiring the first farmhand. From then on Lin only speaks when
+// something important unlocks — buildings the economy needs. Decoration, defence and side products stay optional.
+const KEY_BUILDS={
+  coop:['ไข่ใช้ทำอาหารในครัวและเบเกอรี่ และส่งออร์เดอร์ได้ราคาดี','Eggs feed the kitchen and bakery and pay well in orders'],
+  mill:['ข้าวสารต้องใช้ในครัว และต้องมีโรงสีเพื่อเปิดยุคอุตสาหกรรม','Grain feeds the kitchen, and a mill is needed to open the industrial era'],
+  carp:['แผ่นไม้ใช้ต่อเรือและสร้างโรงงานแทบทุกหลัง','Planks build ships and almost every factory'],
+  dock:['ต่อเรือออกปล้นหาของ และต้องมีเพื่อเปิดยุคล่าอาณานิคม','Build ships for raids; needed for the colony era'],
+  kitchen:['อาหารใช้จ้างคนขุดเหมือง','Meals keep the mine running'],
+  mine:['เหล็กเป็นวัตถุดิบหลักของยุคอุตสาหกรรม','Iron is the core material of the industrial era'],
+  factory:['ชิ้นส่วนเครื่องจักรใช้ทำชิปและหุ่นยนต์','Machine parts become chips and robots'],
+  cannery:['อาหารกระป๋องใช้เป็นเสบียงออกเรือ','Canned food is the ships\' provisions'],
+  chipfab:['ชิปต้องมีเพื่อเปิดยุค AI','Chips open the AI era'],
+  brickworks:['อิฐใช้สร้างอาคารยุคอาณานิคม','Bricks build the colony-era buildings'],
+  ailab:['แกน AI ต้องมีเพื่อเปิดยุคล่าอาณานิคม','AI cores open the colony era']
+};
+function queueUnlocks(){
+  S.unlockTips??=[];S.unlockSkip??=[];
+  for(const k of Object.keys(KEY_BUILDS))if(B[k]&&(B[k].lv||0)<=S.lv&&!Object.values(S.grid).some(b=>b.k===k)&&!S.unlockTips.includes(k)&&!S.unlockSkip.includes(k))S.unlockTips.push(k);
+  const nx=STAGES[S.stage+1];if(nx&&S.lv>=nx.lv&&!S.unlockTips.includes('home:'+(S.stage+1))&&!S.unlockSkip.includes('home:'+(S.stage+1)))S.unlockTips.push('home:'+(S.stage+1));
+}
+function unlockStep(){
+  queueUnlocks();
+  S.unlockTips=S.unlockTips.filter(k=>k.startsWith('home:')?S.stage<+k.slice(5):!count(k)&&!Object.values(S.grid).some(b=>b.k===k));
+  const k=S.unlockTips[0];if(!k)return null;
+  tutNote=null;
+  if(k.startsWith('home:')){
+    if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ','Lin is <b>extending the house</b>'),el:null};
+    const nx=STAGES[+k.slice(5)];
+    const el=(()=>{const n=needFor(freight(nx.cost),nx.i+' '+nx.n);return n!==undefined?n:viaSheet('king','#up');})();
+    return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 อัปเกรดบ้านเป็น <b>'+nx.i+' '+nx.n+'</b> ได้แล้ว!<br><small>ขยายเกาะ ได้พื้นที่สร้างเพิ่ม</small>','🔓 You can now upgrade to <b>'+nx.n+'</b>!<br><small>The island grows for more buildings</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
+  }
+  const d=B[k];
+  if(placing===k)return {key:'u-place-'+k,unlock:k,free:true,say:TL('แตะช่องสว่าง<b>ติดถนน</b>เพื่อวาง '+d.i+' '+d.n,'Tap a lit tile <b>by the road</b> to place the '+d.n),rect:cellStep(k,'u-'+k)};
+  if(placing)return null;
+  const el=buildTarget(k);
+  return {key:'u-'+k,unlock:k,free:true,say:TL('🔓 ปลดล็อก <b>'+d.i+' '+d.n+'</b> แล้ว · ควรสร้างก่อน<br><small>'+KEY_BUILDS[k][0]+'</small>','🔓 <b>'+d.n+'</b> unlocked · build this one first<br><small>'+KEY_BUILDS[k][1]+'</small>')+(tutNote?'<br><small>'+tutNote+'</small>':''),el};
+}
 // Patch 98: teach the island economy (hiring, mills, decoration, roads) before ships and raids.
 {const ORDER=[0,1,2,3,4,5,13,6,7,8,14,15,16,9,10,11,12,17,18,19,20,21,22,23,24,25,26,27];
   GOALS.forEach((g,i)=>g[2]=i);
   const g=ORDER.map(i=>GOALS[i]),p=ORDER.map(i=>GOAL_POINT[i]);
   GOALS.splice(0,GOALS.length,...g);GOAL_POINT.splice(0,GOAL_POINT.length,...p);
+  if(S&&S.goalOrder===2&&S.tutEnd!==1){S.tutEnd=1;queueUnlocks();save();}
   if(S&&S.goalOrder!==2){
     const old=S.tut||0;
     S.goalPaid=[...Array(Math.min(old,ORDER.length)).keys()].filter(i=>i>1);
     const pos=ORDER.findIndex(i=>i>=old);
-    S.tut=pos<0?GOALS.length:pos;S.goalOrder=2;save();
+    S.tut=pos<0?GOALS.length:pos;S.goalOrder=2;S.tutEnd=1;queueUnlocks();save();
   }
 }
+const TUT_END=GOALS.findIndex(g=>g[2]===13)+1;
+if(S&&S.tut>TUT_END)S.tut=TUT_END;
 // ===== Coach tutorial (patch 91): dim the screen, spotlight only the next tap, Lin explains what to do =====
 {const st=document.createElement('style');st.textContent=`
 #tutSpot{position:fixed;z-index:8990;pointer-events:none;border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.62);outline:3px solid #ffd54a;transition:left .25s,top .25s,width .25s,height .25s;display:none}
@@ -5519,7 +5564,7 @@ const GOAL_POINT=[
 @keyframes tutPop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}`;document.head.appendChild(st);
   const s=document.createElement('div');s.id='tutSpot';document.body.appendChild(s);
   const c=document.createElement('div');c.id='tutCoach';c.innerHTML='<div class="face"></div><div class="bub"><div class="who">ลิน · ผู้นำทาง</div><div class="say"></div><button class="x" aria-label="ซ่อน">✕</button></div>';document.body.appendChild(c);
-  c.querySelector('.x').onclick=()=>{tutMuted=tutStepKey;tutMutedAt=Date.now();$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
+  c.querySelector('.x').onclick=()=>{if(String(tutStepKey).startsWith('u-')){const k=(S.unlockTips||[])[0];if(k){(S.unlockSkip??=[]).push(k);S.unlockTips.shift();save();}tutStepKey=null;}else{tutMuted=tutStepKey;tutMutedAt=Date.now();}$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
 }
 let tutMuted=null,tutMutedAt=0,tutStepKey=null,tutPanned=null;
 const TL=(th,en)=>lang()==='en'?en:th;
@@ -5588,6 +5633,7 @@ function roadStep(){
 }
 const GOAL_TIPS={1:['ทุกอย่างบนเกาะต้องใช้ไม้','Everything on the island needs wood'],2:['หินใช้ทำเครื่องมือและบ้าน','Stone makes tools and houses'],3:['ข้าวโตแล้ว เก็บไปขายได้','Ripe rice can be sold'],4:['ส่งของได้ทั้งเหรียญและดาว ⭐','Orders pay coins and stars ⭐']};
 function goalStep(){
+  if(S.tut>=TUT_END)return S.activeIsle||relocation?null:unlockStep();
   if(!count('field')&&!S.activeIsle&&!roadsDone())return roadStep();
   if((placing==='field'||placing==='road')&&!S.activeIsle&&count('field')<3){
     if(placing==='road')return {key:'p-road',free:true,say:TL('ลากนิ้วจากปลายถนนเพื่อต่อถนน แล้วกด <b>✓ วางเสร็จ</b>','Drag from a road end to extend it, then press <b>✓ Done</b>'),glow:$('cancelPlace')};
