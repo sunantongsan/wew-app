@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="96">
+<meta name="game-version" content="97">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -4459,7 +4459,7 @@ function upgradeColony(id){
 }
 setInterval(()=>{try{if(S.colonyVoyage&&now()>=S.colonyVoyage.end){settleColonyVoyage();if(curSheet==='colonies')colonySheet();}}catch(e){}},1000);
 {const _ks3=kingSheet;kingSheet=function(){const r=_ks3.apply(this,arguments);try{
-  if(S.home&&$('thowto')&&!$('kColonies')){$('thowto').insertAdjacentHTML('afterend',' <button class="btn" id="kColonies">🧭 อาณานิคม</button>');$('kColonies').onclick=colonySheet;}
+  if(S.home&&(S.era>=3||Object.keys(S.colonies||{}).length)&&$('thowto')&&!$('kColonies')){$('thowto').insertAdjacentHTML('afterend',' <button class="btn" id="kColonies">🧭 อาณานิคม</button>');$('kColonies').onclick=colonySheet;}
 }catch(e){}return r;};}
 
 
@@ -5479,9 +5479,9 @@ const GOAL_POINT=[
 @keyframes tutPop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}`;document.head.appendChild(st);
   const s=document.createElement('div');s.id='tutSpot';document.body.appendChild(s);
   const c=document.createElement('div');c.id='tutCoach';c.innerHTML='<div class="face"></div><div class="bub"><div class="who">ลิน · ผู้นำทาง</div><div class="say"></div><button class="x" aria-label="ซ่อน">✕</button></div>';document.body.appendChild(c);
-  c.querySelector('.x').onclick=()=>{tutMuted=tutStepKey;$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
+  c.querySelector('.x').onclick=()=>{tutMuted=tutStepKey;tutMutedAt=Date.now();$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
 }
-let tutMuted=null,tutStepKey=null,tutPanned=null;
+let tutMuted=null,tutMutedAt=0,tutStepKey=null,tutPanned=null;
 const TL=(th,en)=>lang()==='en'?en:th;
 // Nearest matching object anywhere on the island; the camera glides to it when it is off screen.
 function anyObjectCell(kind){
@@ -5598,6 +5598,7 @@ function pointTutorial(){
   if(!el&&step?.rect&&sheetOn()&&!step.free){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;if(el)step={...step,rect:null};}
   if(tutLit&&tutLit!==el){tutLit.classList.remove('tut-glow');tutLit=null;}
   if(step&&step.key!==tutStepKey){tutStepKey=step.key;if(tutMuted&&tutMuted!==step.key)tutMuted=null;coach.classList.remove('pop');void coach.offsetWidth;coach.classList.add('pop');}
+  if(tutMuted&&Date.now()-tutMutedAt>40000)tutMuted=null; // ✕ only hides Lin for a while
   const muted=step&&tutMuted===step.key;
   let r=null;
   if(el){const inWorld=!!el.closest?.('#world');r=(inWorld&&el.querySelector('img')||el).getBoundingClientRect();if(r.width===0||r.bottom<0||r.top>innerHeight)r=null;}
@@ -6698,7 +6699,7 @@ function bindExports(){
   $('sheet').querySelectorAll('[data-xa]').forEach(b=>b.onclick=()=>sendExport(+b.dataset.xa,'air'));
   $('sheet').querySelectorAll('[data-xd]').forEach(b=>b.onclick=()=>{S.exports.splice(+b.dataset.xd,1);save();ordersSheet();});
   if($('buildAirport'))$('buildAirport').onclick=buildAirport;
-  if($('openMarket'))$('openMarket').onclick=marketSheet;
+  if($('openMarket'))$('openMarket').onclick=exportSheet;
   if($('openAirport'))$('openAirport').onclick=airportSheet;
   if($('buildPort'))$('buildPort').onclick=()=>{closeSheet();const k=sitesOf('pier').length?'pier':'bridge';const block=buildBlock(k);if(block)return toast(block);if(!has(buildCost(k)))return toast('วัตถุดิบก่อสร้างไม่พอ');placing=k;updateLandTools();toast(placementHelp[k]);};
 }
@@ -6776,7 +6777,7 @@ function airportSheet(){
   h+='<div style="display:flex;gap:6px;margin-top:8px"><button class="btn" id="airMarket" style="flex:1">🌍 ตลาดส่งออก</button><button class="btn gray" id="airOrders" style="flex:1">📜 ออร์เดอร์</button></div>';
   sheet('✈️ สนามบินขนส่ง',h);
   $('airOrders').onclick=()=>openSheet('orders');
-  $('airMarket').onclick=marketSheet;
+  $('airMarket').onclick=exportSheet;
   if($('newPlane'))$('newPlane').onclick=()=>{
     const cost=planeCost();if(planesOwned()>=airportLv())return;
     requestSpend('ต่อเครื่องบินขนส่ง',cost,()=>{if(planesOwned()>=airportLv()||!has(cost))return;pay(cost);S.airport.planes=planesOwned()+1;save();planeTick();airportSheet();toast('🛩️ เครื่องบินลำใหม่จอดที่ลานจอดแล้ว');});
@@ -6813,7 +6814,7 @@ function sellables(){
   return out.sort((a,b)=>b.have*b.unit-a.have*a.unit);
 }
 function takeGoods(g,q){if(g.ore)S.oreStock[g.ore.id]-=q;else S.inv[g.key]-=q;}
-function marketSheet(){
+function exportSheet(){
   curSheet='market-export';
   const sea=seaRoute(),air=airRoute(),cap=shipCap();
   let h='<p class="cost" style="margin:0 0 6px">ขายที่ร้าน 100% ทันที · 🚢 เรือ <b>'+Math.round(SEA_MUL*100)+'%</b> ครั้งละ '+cap+' ชิ้น 20 นาที · ✈️ อากาศ <b>'+Math.round(airNet()*100)+'%</b> (ราคา '+Math.round(AIR_GROSS*100)+'% หักค่าระวาง '+Math.round(AIR_FEE*100)+'%) ลำละ '+AIR_CAP+' ชิ้น <b>ได้เงินทันที</b> (เครื่องบินกลับใน 4 นาที) · เรือรับเงินเมื่อถึงปลายทาง</p>';
@@ -6833,7 +6834,7 @@ function marketSheet(){
       '<div style="display:flex;flex-direction:column;gap:4px"><button class="btn '+(sea?'gray':'')+'" data-ms="'+i+'">🚢 ×'+qs+' · 🪙'+Math.round(qs*g.unit*SEA_MUL)+'</button><button class="btn '+(air?'gray':'')+'" data-ma="'+i+'">✈️ ×'+qa+' · 🪙'+Math.round(qa*g.unit*airNet())+'</button></div></div>';
   });
   sheet('🌍 ตลาดส่งออก',h);
-  $('sheet').querySelectorAll('[data-hold]').forEach(b=>b.onclick=()=>{const id=b.dataset.hold;(S.oreHold??={})[id]=!S.oreHold[id];save();const sc=$('sheet').scrollTop;marketSheet();$('sheet').scrollTop=sc;});
+  $('sheet').querySelectorAll('[data-hold]').forEach(b=>b.onclick=()=>{const id=b.dataset.hold;(S.oreHold??={})[id]=!S.oreHold[id];save();const sc=$('sheet').scrollTop;exportSheet();$('sheet').scrollTop=sc;});
   const ship=(i,way)=>{
     const g=sellables()[i];if(!g)return;
     const block=way==='sea'?seaRoute():airRoute();if(block)return toast(block);
@@ -6845,7 +6846,7 @@ function marketSheet(){
     save();render();
     toast((way==='sea'?'🚢 เรือสินค้าออกจากท่า · ':'✈️ เครื่องบินขึ้นบิน · ')+g.name+' ×'+q+(way==='sea'?' · ได้ 🪙'+coin+' เมื่อเรือถึงปลายทาง':' · ได้ 🪙'+coin+' แล้ว'),3200);
     if(way==='air'&&!S.activeIsle){closeSheet();centerOnAirport();planeLoop();}
-    else{const sc=$('sheet').scrollTop;marketSheet();$('sheet').scrollTop=sc;}
+    else{const sc=$('sheet').scrollTop;exportSheet();$('sheet').scrollTop=sc;}
   };
   $('sheet').querySelectorAll('[data-ms]').forEach(b=>b.onclick=()=>ship(+b.dataset.ms,'sea'));
   $('sheet').querySelectorAll('[data-ma]').forEach(b=>b.onclick=()=>ship(+b.dataset.ma,'air'));
