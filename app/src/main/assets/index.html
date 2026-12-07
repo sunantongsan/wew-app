@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="108">
+<meta name="game-version" content="109">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -1432,13 +1432,31 @@ function renderWallet(){
 const rnd=n=>Math.floor(Math.random()*n);
 const has=c=>Object.entries(c||{}).every(([k,v])=>(k==='coin'?S.coin:k==='gem'?S.gem:(S.inv[k]||0))>=v);
 const spendNumber=new Intl.NumberFormat('th-TH');
+// Patch 109: short on materials? Buy just the missing ones from the island trader at their market price.
+function shortfall(cost){const m={};for(const [k,v] of Object.entries(cost||{}))if(k!=='coin'&&k!=='gem'&&k!=='xp'&&ITEMS[k]&&(S.inv[k]||0)<v)m[k]=v-(S.inv[k]||0);return m;}
+function shortfallPrice(m){let c=0;for(const [k,q] of Object.entries(m))c+=q*price(k);return c;}
+function buyShortfall(cost,what,then){
+  const m=shortfall(cost);if(!Object.keys(m).length)return false;
+  const coin=shortfallPrice(m),need=coin+(cost.coin||0),ok=S.coin>=need;
+  modal('<div class="big">🧺</div><h2 style="margin:4px">วัตถุดิบไม่พอ</h2><p>'+(what?'สำหรับ <b>'+what+'</b><br>':'')+'ยังขาด <b>'+outTxt(m)+'</b></p>'+
+    '<p>ซื้อจากพ่อค้าบนเกาะ ตามราคาตลาด<br><b style="font-size:20px">🪙 '+coin.toLocaleString('th-TH')+'</b></p>'+
+    (ok?'<p class="cost">มี 🪙'+S.coin.toLocaleString('th-TH')+(cost.coin?' · ค่าสร้างอีก 🪙'+cost.coin:'')+' · เหลือ 🪙'+(S.coin-need).toLocaleString('th-TH')+'</p>':'<p class="cost bad">เหรียญไม่พอ · ต้องมี 🪙'+need.toLocaleString('th-TH')+'</p>')+
+    '<div class="arrangeBtns"><button class="btn gray" onclick="closeModal()">ไว้ก่อน</button><button class="btn '+(ok?'':'gray')+'" id="buyShort">🛒 ซื้อแล้วทำต่อ</button></div>');
+  $('buyShort').onclick=()=>{
+    const m2=shortfall(cost),c2=shortfallPrice(m2);
+    if(S.coin<c2+(cost.coin||0))return toast('เหรียญไม่พอ');
+    S.coin-=c2;give(m2);save();renderTop();closeModal();sfx('coin');toast('ซื้อ '+outTxt(m2)+' แล้ว');
+    if(then)setTimeout(then,150);
+  };
+  return true;
+}
 function requestSpend(action,cost,apply){
   const entries=Object.entries(cost).filter(([,v])=>v>0);
   const wallet=entries.filter(([k])=>k==='coin'||k==='gem');
   if(!wallet.length)return apply();
   const box=$('spendDialog');
   if(box.open)return;
-  if(!has(cost))return toast('ยอดคงเหลือหรือทรัพยากรไม่พอ');
+  if(!has(cost)){if(buyShortfall(cost,action,()=>requestSpend(action,cost,apply)))return;return toast('ยอดคงเหลือหรือทรัพยากรไม่พอ');}
   const owner=S,label=k=>k==='coin'?'เหรียญ':k==='gem'?'เพชร':ITEMS[k][1];
   const amount=spendNumber.format;
   $('spendAction').textContent=action;
@@ -2645,7 +2663,7 @@ function tapAt(cx,cy,target){
       startWork('home',i,'build',S.activeIsle?30:9,S.activeIsle?colonyHouseCost():shelterCost);
       return;
     }
-    const cost=buildCost(placing);if(!isLink(placing)&&workerBusy())return;if(!has(cost)){toast('ของไม่พอ');stopPlace();return;}
+    const cost=buildCost(placing);if(!isLink(placing)&&workerBusy())return;if(!has(cost)){const k0=placing;if(!buyShortfall(cost,B[k0]?.n,()=>{placing=k0;updateLandTools();toast('แตะช่องเดิมอีกครั้งเพื่อวาง');}))toast('ของไม่พอ');stopPlace();return;}
     const kind=placing;
     requestSpend('สร้าง'+B[kind].n,cost,()=>{
       if(placing!==kind||!canPlace(kind,i))return toast('วางที่ช่องนี้ไม่ได้แล้ว');
@@ -2847,6 +2865,7 @@ function prodSheet(i){
   if($('carpYard'))$('carpYard').onclick=dockSheet;
   $('go').onclick=()=>{
     if(S.grid[i]!==b||b.job)return;
+    if(!b.job&&!has(batchFor(b).input)&&buyShortfall(batchFor(b).input,B[b.k].i+' '+B[b.k].n,()=>$('go')?.onclick()))return;
     if(!beginBatch(b,batchFor(b),now()))return toast('วัตถุดิบไม่พอ');
     closeSheet();save();render();
   };
@@ -2899,7 +2918,7 @@ function buildSheet(index=S.era){
   $('sheet').querySelectorAll('[data-k]').forEach(btn=>btn.onclick=()=>{
     const k=btn.dataset.k,block=buildBlock(k);
     if(block)return toast(block);
-    if(!has(buildCost(k)))return toast('วัตถุดิบก่อสร้างไม่พอ');
+    if(!has(buildCost(k))){if(buyShortfall(buildCost(k),B[k].i+' '+B[k].n,()=>btn.onclick()))return;return toast('วัตถุดิบก่อสร้างไม่พอ');}
     closeSheet();placing=k;updateLandTools();toast(placementHelp[k]||'เลือกช่องสว่างข้างถนนเพื่อสร้าง'+B[k].n);
   });
 }
@@ -4025,7 +4044,7 @@ function startWork(kind,i,action,seconds,cost={},item=null){
   if(kind==='build'){const block=buildBlock(item)||(!canPlace(item,i)&&(placementHelp[item]||'อาคารต้องติดถนนที่เชื่อมถึงบ้านหลัก'));if(block){toast(block);return false;}}
 
   if(workerBusy())return false;
-  if(!has(cost)){toast('วัตถุดิบยังไม่พอ');return false;}
+  if(!has(cost)){if(!buyShortfall(cost,WORK_NAMES[kind]||'',()=>startWork(kind,i,action,seconds,cost,item)))toast('วัตถุดิบยังไม่พอ');return false;}
   const start=now();
   let from=stroll?travelTile(stroll.route,start-stroll.start):S.workerCell;
   // A player can place a site under the worker; step out before working on it.
