@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="109">
+<meta name="game-version" content="110">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -1234,9 +1234,9 @@ function sowField(i){
 // สิ่งกีดขวางบนเกาะ: ตัด/ทุบแล้วได้ทรัพยากร
 // Road tiers (patch 42): cart track → gravel for handcarts → asphalt for trucks.
 const ROAD_TIERS=[
-  {n:'ทางเกวียน',i:'🛤️',desc:'ทางดินให้ลินและคนงานเดินได้ ยังใช้รถส่งของไม่ได้',note:'ทางเกวียนใช้รถไม่ได้'},
-  {n:'ถนนลูกรัง',i:'🛒',desc:'รถเข็นวิ่งส่งของได้ อาคารที่มีรถทำงานเร็วขึ้น 15%',note:'อัปเกรดเป็นถนนลาดยางให้รถบรรทุกวิ่ง เร็วขึ้น 30% และวิ่งเร็วกว่ารถเข็น',cost:{coin:20,stone:1},boost:1.15},
-  {n:'ถนนลาดยาง',i:'🚚',desc:'รถบรรทุกวิ่งได้ อาคารที่มีรถทำงานเร็วขึ้น 30%',note:'ถนนลาดยางรองรับรถบรรทุกเต็มที่',cost:{coin:80,stone:2},boost:1.30,era:1}
+  {n:'ทางเกวียน',i:'🛤️',desc:'ทางดิน รถวิ่งได้แต่ช้า อาคารที่มีรถทำงานเร็วขึ้น 5%',note:'อัปเกรดเป็นถนนลูกรัง รถวิ่งเร็วขึ้น',boost:1.05},
+  {n:'ถนนลูกรัง',i:'🛒',desc:'รถวิ่งเร็วขึ้น อาคารที่มีรถทำงานเร็วขึ้น 15%',note:'อัปเกรดเป็นถนนลาดยางให้รถบรรทุกวิ่ง เร็วขึ้น 30% และวิ่งเร็วกว่ารถเข็น',cost:{coin:20,stone:1},boost:1.15},
+  {n:'ถนนลาดยาง',i:'🚚',desc:'รถวิ่งเร็วที่สุด อาคารที่มีรถทำงานเร็วขึ้น 30%',note:'ถนนลาดยางรองรับรถบรรทุกเต็มที่',cost:{coin:80,stone:2},boost:1.30,era:1}
 ];
 const OBS={
   pebbles:{n:'ก้อนกรวดชายหาด',tool:'🪨',t:2,out:{stone:2},w:0},
@@ -1925,10 +1925,10 @@ function truckPanel(i,b){
   curSheet='truck';
   const kind=truckKind(b),name=truckName(kind),cost=truckPrice(b),owned=truckOwned(b);
   const sites=town().all.filter(([,site])=>truckKind(site)===kind);
-  const access=sites.some(([id,site])=>loadingRoads(+id,site,freightNet(1)).length),tier=vehicleTier(b);
+  const access=sites.some(([id,site])=>loadingRoads(+id,site,freightNet(0)).length),tier=vehicleTier(b);
   const benefit={hut:'ก่อสร้างและต่อเติม',dock:'ต่อเรือ',camp:'ฝึกลูกเรือ',pier:'เดินเรือประมงและเรือสินค้า'}[kind]||'ผลิต';
   const label=kind==='field'?'แปลง':'แห่ง';
-  sheet('รถส่งของ'+name,'<div class="harbor-head"><img data-art="truckeastLoad" alt=""><div><small>'+name+'</small><b>'+(owned?'มีรถประจำงานแล้ว 1/1 คัน':'รถประจำงาน 0/1 คัน')+'</b><p>'+(tier===2?benefit+'เร็วขึ้น 30% · รถบรรทุก':tier===1?benefit+'เร็วขึ้น 15% · รถเข็น':'ยังวิ่งไม่ได้')+'</p></div></div><p class="cost">'+ROAD_TIERS[Math.max(1,tier)].note+'</p><p>ใช้รถร่วมกันทั้ง '+sites.length+' '+label+' รวมถึงที่สร้างเพิ่มภายหลัง รถวิ่งรับส่งของตามถนนที่เชื่อมถึงบ้านหลัก</p>'+(!access?'<p>อัปเกรดทางเกวียนจากบ้านหลักถึงอาคารนี้เป็นถนนลูกรังก่อน รถเข็นจึงวิ่งได้ · แตะถนนเพื่ออัปเกรด</p>':'')+(!owned?'<button class="btn" id="buyTruck" '+(!access||!has(cost)?'disabled':'')+'>ซื้อรถ · '+cost.coin.toLocaleString('th-TH')+' เหรียญ</button>':''));
+  sheet('รถส่งของ'+name,'<div class="harbor-head"><img data-art="truckeastLoad" alt=""><div><small>'+name+'</small><b>'+(owned?'มีรถประจำงานแล้ว 1/1 คัน':'รถประจำงาน 0/1 คัน')+'</b><p>'+(tier===2?benefit+'เร็วขึ้น 30% · ถนนลาดยาง':tier===1?benefit+'เร็วขึ้น 15% · ถนนลูกรัง':tier===0?benefit+'เร็วขึ้น 5% · ทางเกวียน (วิ่งช้า)':'ยังไม่มีถนนต่อถึงบ้าน')+'</p></div></div><p class="cost">ความเร็วรถขึ้นกับสภาพถนนช่วงที่แย่ที่สุดจากบ้าน · '+ROAD_TIERS[Math.max(0,tier)].note+'</p><p>ใช้รถร่วมกันทั้ง '+sites.length+' '+label+' รวมถึงที่สร้างเพิ่มภายหลัง รถวิ่งรับส่งของตามถนนที่เชื่อมถึงบ้านหลัก</p>'+(!access?'<p>ต่อถนนจากบ้านหลักถึงอาคารนี้ก่อน รถจึงวิ่งได้</p>':'')+(!owned?'<button class="btn" id="buyTruck" '+(!access||!has(cost)?'disabled':'')+'>ซื้อรถ · '+cost.coin.toLocaleString('th-TH')+' เหรียญ</button>':''));
   {
     const own=vehicleTier(b),path=roadPath(i,b),want=own<1?1:own<2?2:0;
     if(path&&want){
@@ -1938,7 +1938,7 @@ function truckPanel(i,b){
     }
   }
   if($('buyTruck'))$('buyTruck').onclick=()=>requestSpend('ซื้อรถบรรทุก'+name,cost,()=>{
-    if(S.grid[i]!==b||truckOwned(b)||!truckEligible(b)||!has(cost)||!town().all.some(([id,site])=>truckKind(site)===kind&&loadingRoads(+id,site,freightNet(1)).length))return;
+    if(S.grid[i]!==b||truckOwned(b)||!truckEligible(b)||!has(cost)||!town().all.some(([id,site])=>truckKind(site)===kind&&loadingRoads(+id,site,freightNet(0)).length))return;
     settleIslandWork();
     const t=now();
     pay(cost);(S.trucks??={})[kind]={since:t};accelerateTruckJobs(kind,t);trafficDirty=true;
@@ -1948,7 +1948,7 @@ function truckPanel(i,b){
 function addTruckButton(i,b){
   if(!truckEligible(b)||$('viewTruck')||curSheet==='truck')return;
   const el=document.createElement('button');el.className='btn gray expansion-link';el.id='viewTruck';
-  el.textContent=truckOwned(b)?(vehicleTier(b)===2?'รถบรรทุก':vehicleTier(b)===1?'รถเข็น':'รถส่งของ')+truckName(truckKind(b))+' · 1/1 คัน':'ซื้อรถประจำงาน · '+truckPrice(b).coin.toLocaleString('th-TH')+' เหรียญ';
+  el.textContent=truckOwned(b)?(vehicleTier(b)===2?'รถบรรทุก':vehicleTier(b)>=0?'รถเข็น':'รถส่งของ')+truckName(truckKind(b))+' · 1/1 คัน':'ซื้อรถประจำงาน · '+truckPrice(b).coin.toLocaleString('th-TH')+' เหรียญ';
   el.onclick=()=>truckPanel(i,b);$('sheet').appendChild(el);
 }
 function freightRoadTree(network){
@@ -1994,8 +1994,9 @@ function truckRoute(kind,plan){
   const segments=[];
   function go(to,hold=false){
     const length=Math.hypot(to.x-pos.x,to.y-pos.y);
-    const cart=roadTier(S.grid[Math.round((pos.y+to.y)/2)*N+Math.round((pos.x+to.x)/2)])<2;
-    if(hold||length>.01)segments.push({from:pos,to,loaded,cart,ms:(hold?600:Math.max(130,length*740))*(cart&&!hold?1.6:1)});
+    const tier=roadTier(S.grid[Math.round((pos.y+to.y)/2)*N+Math.round((pos.x+to.x)/2)]),cart=tier<2;
+    // Slower on dirt, faster on gravel, full speed on asphalt.
+    if(hold||length>.01)segments.push({from:pos,to,loaded,cart,ms:(hold?600:Math.max(130,length*740))*(hold?1:tier<=0?2.4:tier===1?1.6:1)});
     pos=to;
   }
   const stack=[{id:root,enter:true}];
@@ -2048,7 +2049,7 @@ function syncTraffic(){
   paintRoads(buildings);
   if(routeFrame)cancelAnimationFrame(routeFrame);
   routeFrame=0;
-  const kinds=Object.keys(S.trucks||{}),network=freightNet(1);
+  const kinds=Object.keys(S.trucks||{}),network=freightNet(0);
   for(const [kind,v] of freightFleet)if(!kinds.includes(kind)){v.el.remove();freightFleet.delete(kind);}
   trafficStamp++;
   if(!kinds.length||!network.size){
@@ -4445,9 +4446,9 @@ function freightNet(min){
 function vehicleTier(b){
   const i=town().ids.get(b);
   if(i===undefined)return 0;
-  return loadingRoads(i,b,freightNet(2)).length?2:loadingRoads(i,b,freightNet(1)).length?1:0;
+  return loadingRoads(i,b,freightNet(2)).length?2:loadingRoads(i,b,freightNet(1)).length?1:loadingRoads(i,b,freightNet(0)).length?0:-1;
 }
-function vehicleBoost(b){return ROAD_TIERS[vehicleTier(b)].boost||1;}
+function vehicleBoost(b){const t=vehicleTier(b);return t<0?1:ROAD_TIERS[t].boost||1;}
 function roadCost(tier,cells){
   const c=ROAD_TIERS[tier].cost,f=infl();
   return freight(Object.fromEntries(Object.entries(c).map(([k,v])=>[k,Math.ceil(v*cells*(k==='coin'?f:1))])));
@@ -5926,7 +5927,7 @@ setInterval(()=>{try{if(!document.hidden&&S.home&&!placing)ensureToolCrate();}ca
 // (capped so the island stays smooth), each in their own clothes, wandering between houses and workshops.
 const villagers=[];let villageKey='';
 function roadCells(){const r=[];for(const [i,b] of Object.entries(S.grid))if(b.k==='road'||b.k==='bridge')r.push(+i);return r;}
-function roadPath(from,to,roads){
+function villagerPath(from,to,roads){
   const prev=new Map([[from,-1]]),q=[from];
   for(let h=0;h<q.length&&q.length<1500;h++){const c=q[h];if(c===to)break;
     for(const n of neighbours(c))if(roads.has(n)&&!prev.has(n)){prev.set(n,c);q.push(n);}}
@@ -5966,7 +5967,7 @@ function animateVillagers(t){
     if(v.idx>=v.path.length-1){
       if(clock<v.rest){const c=v.path[v.path.length-1];paintHand(v.actor,isoX(c)-7+v.dx,isoY(c)+3+v.dy,(gx(c)+gy(c))*10+6,'idle',v.face||1);continue;}
       const from=v.path[v.path.length-1];let path=null;
-      for(let tries=0;tries<4&&!path;tries++){const to=list[Math.floor(Math.random()*list.length)];if(to!==from)path=roadPath(from,to,roads);}
+      for(let tries=0;tries<4&&!path;tries++){const to=list[Math.floor(Math.random()*list.length)];if(to!==from)path=villagerPath(from,to,roads);}
       if(!path||path.length>18)path=path?path.slice(0,18):[from];
       v.path=path;v.idx=0;v.at=clock;v.rest=0;
       if(path.length<2){v.rest=clock+2000;continue;}
