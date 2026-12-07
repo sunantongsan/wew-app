@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="94">
+<meta name="game-version" content="96">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5393,8 +5393,30 @@ function workerHubHtml(){
 // Clash-style pointing finger: each guided goal says which button, card or object to tap next.
 const nav=p=>document.querySelector('[data-p="'+p+'"]');
 function sheetOn(){return $('sheet').classList.contains('on');}
+// Orders are how stars (levels) come in: point at a deliverable order, never at the discard button.
+let tutNote=null;
+function orderTarget(){
+  if(!(sheetOn()&&curSheet==='orders'))return nav('orders');
+  const b=$('sheet').querySelector('[data-o]:not(.gray)');
+  if(!b)tutNote=TL('ตอนนี้ยังไม่มีออร์เดอร์ที่ของครบ (ปุ่มส่งเป็นสีเทา) ปิดหน้านี้แล้วไปปลูกหรือเก็บของมาก่อน','No order can be filled yet (grey Send buttons). Close this and go grow or gather what they want');
+  return b;
+}
+function lockedFor(lv){tutNote=TL('ต้องถึง<b>เลเวล '+lv+'</b> ก่อน · ส่งออร์เดอร์เพื่อเก็บ ⭐','Reach <b>level '+lv+'</b> first · fill orders to earn ⭐');return orderTarget();}
+function raidTarget(){return $('raidBtn').classList.contains('lock')?lockedFor(3):nav('raid');}
+function fieldToPlant(){
+  for(const [i,b] of Object.entries(S.grid))if(b.k==='field'&&!b.site&&!b.job){const e=els[i];if(e){const r=(e.querySelector('img')||e).getBoundingClientRect();if(r.width&&r.bottom>80&&r.top<innerHeight-90&&r.right>0&&r.left<innerWidth)return e;}panToCell(+i,'plant'+i);return null;}
+  return null;
+}
+// Road tiles live in one SVG, so point at the tile's screen box; inside the road sheet, at the upgrade button.
+function roadTarget(){
+  if(sheetOn()&&curSheet==='road')return $('roadAll')||$('roadOne');
+  const net=islandNetwork();
+  for(const [i,b] of Object.entries(S.grid))if(b.k==='road'&&!b.site&&roadTier(b)===0&&net.has(+i)){const r=cellRect(+i);if(r.bottom<90||r.top>innerHeight-90||r.right<0||r.left>innerWidth){panToCell(+i,'road'+i);return null;}return r;}
+  return null;
+}
 function buildTarget(k){
   if(!B[k])return null;
+  if((B[k].lv||0)>S.lv)return lockedFor(B[k].lv);
   if(!sheetOn()||curSheet!=='build')return nav('build');
   const card=$('sheet').querySelector('[data-card="'+k+'"]');
   if(card)return card.querySelector('[data-k]')||card;
@@ -5413,33 +5435,33 @@ function objectTarget(kind){
 }
 function viaSheet(page,selector){return sheetOn()&&curSheet===page?$('sheet').querySelector(selector):nav(page);}
 const GOAL_POINT=[
-  ()=>count('field')?null:buildTarget('field'),
+  ()=>count('field')?fieldToPlant():buildTarget('field'),
   ()=>objectTarget('wood'),
   ()=>objectTarget('stone'),
   ()=>objectTarget('harvest'),
-  ()=>viaSheet('orders','.btn:not(.gray)'),
+  ()=>orderTarget(),
   ()=>buildTarget('field'),
   ()=>buildTarget('coop'),
-  ()=>viaSheet('king','#up'),
+  ()=>{const nx=STAGES[S.stage+1];return nx&&S.lv<nx.lv?lockedFor(nx.lv):viaSheet('king','#up');},
   ()=>buildTarget(count('mill')?'carp':'mill'),
   ()=>count('dock')?null:buildTarget('dock'),
   ()=>buildTarget(count('dock')?'camp':'dock'),
   ()=>count('camp')?null:buildTarget('camp'),
-  ()=>nav('raid'),
+  ()=>raidTarget(),
   ()=>sheetOn()&&curSheet==='market'?$('sheet').querySelector('[data-hub-crop]')||$('sheet').querySelector('[data-tab="workers"],[data-mtab="workers"]'):nav('market'),
   ()=>buildTarget('flower'),
-  ()=>null,
+  ()=>roadTarget(),
   ()=>buildTarget(count('beehive')?'fishpond':'beehive'),
   ()=>buildTarget('factory'),
   ()=>buildTarget('cannery'),
-  ()=>$('secBtn')&&!$('secBtn').hidden?$('secBtn'):null,
+  ()=>{if(S.lv<SEC_LV)return lockedFor(SEC_LV);if(!secUnlocked()){tutNote=TL('ต้องมีอาคารทำธุรกิจบนเกาะ 8 หลังก่อน · มีอยู่ '+bizSize(),'You need 8 business buildings first · you have '+bizSize());return buildTarget('field');}return $('secBtn')&&!$('secBtn').hidden?$('secBtn'):null;},
   ()=>buildTarget(count('chipfab')?'ailab':'chipfab'),
   ()=>buildTarget('robotfab'),
   ()=>count('command')?null:buildTarget('command'),
-  ()=>nav('raid'),
-  ()=>nav('raid'),
+  ()=>raidTarget(),
+  ()=>raidTarget(),
   ()=>null,
-  ()=>nav('raid'),
+  ()=>raidTarget(),
   ()=>viaSheet('king','#up')
 ];
 // ===== Coach tutorial (patch 91): dim the screen, spotlight only the next tap, Lin explains what to do =====
@@ -5542,11 +5564,14 @@ function goalStep(){
   if(S.tut===1)el=worldTarget('wood',k);
   else if(S.tut===2)el=worldTarget('stone',k);
   else if(S.tut===3){el=objectTarget('harvest');if(!el){const i=anyObjectCell('harvest');if(i!=null)panToCell(i,k);}}
-  else el=GOAL_POINT[S.tut]?.()||null;
+  else{tutNote=null;el=GOAL_POINT[S.tut]?.()||null;}
+  let rect=null;if(el&&!el.nodeType){rect=el;el=null;}
   const tip=GOAL_TIPS[S.tut]?'<br><small>'+TL(...GOAL_TIPS[S.tut])+'</small>':'';
   let say=GOALS[S.tut][0]+tip;
+  if(S.tut===0&&count('field')&&!Object.values(S.grid).some(b=>b.k==='field'&&b.job))say=TL('แตะ<b>นาข้าว</b>ของคุณ แล้วเลือกหว่านข้าว 🌱','Tap your <b>rice field</b> and sow rice 🌱');
+  if(S.tut>=4&&tutNote)say+='<br><small>'+tutNote+'</small>';
   if(S.tut===3&&!el)say=TL('รอข้าวโตสักครู่ แล้วแตะ ✋ ที่นาเพื่อ<b>เก็บเกี่ยว</b>','Wait for the rice to grow, then tap ✋ on the field to <b>harvest</b>');
-  return {key:k,say,el};
+  return {key:k,say,el,rect};
 }
 let tutLit=null;
 function pointTutorial(){
@@ -5564,7 +5589,13 @@ function pointTutorial(){
   // A card inside the build sheet may sit below the fold: scroll it up into view first.
   if(el&&el.closest?.('#sheet')){const box=$('sheet').getBoundingClientRect(),q=el.getBoundingClientRect();if(q.height&&(q.top<box.top+40||q.bottom>Math.min(box.bottom,innerHeight)-10)){const c=el.closest('[data-card]')||el;c.scrollIntoView({block:'center'});}}
   if(el&&el.offsetParent===null&&getComputedStyle(el).position!=='fixed'&&!el.closest('#world'))el=null;
-  if(el&&sheetOn()&&el.closest?.('#world'))el=null;
+  let closeFirst=false;
+  if(el&&sheetOn()&&!el.closest?.('#sheet')){
+    let hidden=!!el.closest?.('#world');
+    if(!hidden){const q=el.getBoundingClientRect(),hit=document.elementFromPoint(q.left+q.width/2,q.top+q.height/2);hidden=!!hit&&!el.contains(hit)&&!hit.contains(el)&&!!hit.closest('#sheet');}
+    if(hidden){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;}
+  }
+  if(!el&&step?.rect&&sheetOn()&&!step.free){el=$('sheet').querySelector('h3 .x');closeFirst=!!el;if(el)step={...step,rect:null};}
   if(tutLit&&tutLit!==el){tutLit.classList.remove('tut-glow');tutLit=null;}
   if(step&&step.key!==tutStepKey){tutStepKey=step.key;if(tutMuted&&tutMuted!==step.key)tutMuted=null;coach.classList.remove('pop');void coach.offsetWidth;coach.classList.add('pop');}
   const muted=step&&tutMuted===step.key;
@@ -5573,7 +5604,8 @@ function pointTutorial(){
   else if(step?.rect)r=step.rect;
   // Lin speaks; the dark veil only appears when there is one thing to tap.
   if(step&&!muted){
-    const say=coach.querySelector('.say');if(say._h!==step.say){say.innerHTML=step.say;say._h=step.say;}
+    const text=closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
+    const say=coach.querySelector('.say');if(say._h!==text){say.innerHTML=text;say._h=text;}
     coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
     const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
     coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 96px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
