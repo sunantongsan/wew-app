@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="97">
+<meta name="game-version" content="98">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -2430,7 +2430,7 @@ function renderGoal(){
   if(!count('field')&&!S.activeIsle){
     $('goal').textContent='เปิดเมนูสร้าง ใช้ไม้ 1 ท่อนทำแปลงนาผืนแรก';return;
   }
-  while(S.tut<GOALS.length&&GOALS[S.tut][1]()){S.tut++;if(S.tut>1){const c=Math.round(20*infl()*(1+S.tut/4)),x=3+S.tut;give({coin:c,xp:x});toast('🎯 ทำภารกิจสำเร็จ! 🪙+'+c+' ⭐+'+x);}}
+  while(S.tut<GOALS.length&&GOALS[S.tut][1]()){const gid=GOALS[S.tut][2]??S.tut;S.tut++;S.goalPaid??=[];if(S.goalPaid.includes(gid))continue;S.goalPaid.push(gid);if(S.tut>1){const c=Math.round(20*infl()*(1+S.tut/4)),x=3+S.tut;give({coin:c,xp:x});toast('🎯 ทำภารกิจสำเร็จ! 🪙+'+c+' ⭐+'+x);}}
   const html=S.tut<GOALS.length?`<span style="font-size:24px">🧔</span><span>${GOALS[S.tut][0]}</span>`:'<span style="font-size:24px">👑</span><span>คุณคือราชาแห่งท้องทะเล! ปล้นต่อหรือแต่งเกาะต่อได้เลย</span>';
   const goal=$('goal');if(goal._html!==html||!goal.firstElementChild){goal.innerHTML=html;goal._html=html;}
 }
@@ -2832,7 +2832,7 @@ function kingSheet(){
 }
 function resetIsland(){
   if(!confirmReset())return;
-  raidTier=null;viewWards=false;S=fresh();stroll=null;restUntil=now()+1000;baseKey='';
+  raidTier=null;viewWards=false;S=fresh();S.goalOrder=2;stroll=null;restUntil=now()+1000;baseKey='';
   closeSheet();save();render();centerCam();storyIntro();
 }
 let resetTap=0;function confirmReset(){if(now()-resetTap<2000)return true;resetTap=now();toast('แตะอีกครั้งเพื่อยืนยันลบเซฟ');return false;}
@@ -5448,7 +5448,7 @@ const GOAL_POINT=[
   ()=>buildTarget(count('dock')?'camp':'dock'),
   ()=>count('camp')?null:buildTarget('camp'),
   ()=>raidTarget(),
-  ()=>sheetOn()&&curSheet==='market'?$('sheet').querySelector('[data-hub-crop]')||$('sheet').querySelector('[data-tab="workers"],[data-mtab="workers"]'):nav('market'),
+  ()=>sheetOn()&&curSheet==='farmhand'?$('sheet').querySelector('[data-contract]:not(.gray):not([disabled])')||$('sheet').querySelector('[data-contract]'):sheetOn()&&curSheet==='market'?$('sheet').querySelector('[data-hub-crop]')||$('sheet').querySelector('[data-tab="workers"],[data-mtab="workers"]'):nav('market'),
   ()=>buildTarget('flower'),
   ()=>roadTarget(),
   ()=>buildTarget(count('beehive')?'fishpond':'beehive'),
@@ -5464,6 +5464,18 @@ const GOAL_POINT=[
   ()=>raidTarget(),
   ()=>viaSheet('king','#up')
 ];
+// Patch 98: teach the island economy (hiring, mills, decoration, roads) before ships and raids.
+{const ORDER=[0,1,2,3,4,5,13,6,7,8,14,15,16,9,10,11,12,17,18,19,20,21,22,23,24,25,26,27];
+  GOALS.forEach((g,i)=>g[2]=i);
+  const g=ORDER.map(i=>GOALS[i]),p=ORDER.map(i=>GOAL_POINT[i]);
+  GOALS.splice(0,GOALS.length,...g);GOAL_POINT.splice(0,GOAL_POINT.length,...p);
+  if(S&&S.goalOrder!==2){
+    const old=S.tut||0;
+    S.goalPaid=[...Array(Math.min(old,ORDER.length)).keys()].filter(i=>i>1);
+    const pos=ORDER.findIndex(i=>i>=old);
+    S.tut=pos<0?GOALS.length:pos;S.goalOrder=2;save();
+  }
+}
 // ===== Coach tutorial (patch 91): dim the screen, spotlight only the next tap, Lin explains what to do =====
 {const st=document.createElement('style');st.textContent=`
 #tutSpot{position:fixed;z-index:8990;pointer-events:none;border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.62);outline:3px solid #ffd54a;transition:left .25s,top .25s,width .25s,height .25s;display:none}
@@ -5557,6 +5569,7 @@ function goalStep(){
   if(!count('field')&&!S.activeIsle)return {key:'g-field0',say:TL('ถนนพร้อมแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Road ready! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field'),el:buildTarget('field')};
   if(S.tut>=GOALS.length)return null;
   const k='g'+S.tut;let el=null;
+  if(S.work?.kind==='upgrade')return {key:'w-up',free:true,say:TL('ลินกำลัง<b>ต่อเติมบ้าน</b>อยู่ รอสักครู่นะ · '+fmt(Math.max(0,(S.work.end-now())/1000)),'Lin is <b>extending the house</b> · '+fmt(Math.max(0,(S.work.end-now())/1000))),el:null};
   if((S.tut===1||S.tut===2)&&S.salvageStart&&!S.gear.crate&&!(S.tut===1?S.gear.axe:(S.gear.pick||S.gear.hammer))&&toolCrateCell()!=null){
     if(S.work?.kind==='gather'&&S.grid[S.work.i]?.o==='toolcrate')return {key:'k-walk',free:true,say:TL('ลินกำลังไปหยิบ<b>กล่องเครื่องมือ</b>…','Lin is fetching the <b>tool crate</b>…'),el:null};
     return {key:'k-crate',say:TL('ต้องมีเครื่องมือก่อน! แตะ 🧰 <b>กล่องเครื่องมือ</b>ที่ซัดมากับซากเรือ ให้ลินไปหยิบ<br><small>ได้ทั้งขวานตัดไม้และอีเต้อทุบหิน</small>','Tools first! Tap the 🧰 <b>tool crate</b> washed up from the wreck so Lin picks it up<br><small>It has an axe for trees and a pick for rocks</small>'),el:worldTarget('toolcrate','k-crate')};
@@ -5585,6 +5598,7 @@ function pointTutorial(){
       else step=goalStep();
     }
   }catch(e){step=null;}
+  {const ok=$('spendAccept');if(step&&ok&&ok.offsetParent)step={key:'spend',say:TL('กด <b>ยืนยันจ่าย</b> เพื่อทำต่อ','Press <b>Confirm</b> to go on'),el:ok};}
   let el=step?.el||null;
   // A card inside the build sheet may sit below the fold: scroll it up into view first.
   if(el&&el.closest?.('#sheet')){const box=$('sheet').getBoundingClientRect(),q=el.getBoundingClientRect();if(q.height&&(q.top<box.top+40||q.bottom>Math.min(box.bottom,innerHeight)-10)){const c=el.closest('[data-card]')||el;c.scrollIntoView({block:'center'});}}
@@ -5609,10 +5623,11 @@ function pointTutorial(){
     const say=coach.querySelector('.say');if(say._h!==text){say.innerHTML=text;say._h=text;}
     coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
     const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
-    coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 96px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
-    if(sheetOn()&&r)coach.style.top='calc(env(safe-area-inset-top,0px) + 96px)',coach.style.bottom='';
+    coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 66px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
+    if(sheetOn()&&r)coach.style.top='calc(env(safe-area-inset-top,0px) + 66px)',coach.style.bottom='';
     coach.style.display='flex';
   }else coach.style.display='none';
+  {const bar=$('goal');if(bar){const hide=coach.style.display==='flex';if(bar.style.visibility!==(hide?'hidden':''))bar.style.visibility=hide?'hidden':'';}}
   if(!r||muted){hand.style.display='none';spot.style.display='none';if(step?.glow&&!muted&&tutLit!==step.glow){tutLit?.classList.remove('tut-glow');step.glow.classList.add('tut-glow');tutLit=step.glow;}return;}
   if(step?.glow&&!muted){const g=step.glow;if(tutLit!==g){tutLit?.classList.remove('tut-glow');g.classList.add('tut-glow');tutLit=g;}}
   const pad=8;spot.style.display=step?.free?'none':'block';
