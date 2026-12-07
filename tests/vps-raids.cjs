@@ -46,8 +46,8 @@ async function main(){
     assert.equal(training.name,app.store.player(training.id).name);
     app.store.sql('UPDATE players SET online=0 WHERE id=?').run(uid(98));
     const mixed=(await call(0,'findOpponent',{skip:[target]})).data;
-    assert.equal(mixed.isBot,true);
-    assert.equal((await call(0,'findOpponent',{skip:[target,mixed.id]})).data.id,uid(98));
+    assert.equal(mixed.id,uid(98));
+    assert.equal((await call(0,'findOpponent',{skip:[target,mixed.id]})).data.isBot,true);
     assert.ok(training.layout.length);
     const starts=await Promise.all([0,1].map(i=>call(i,'startAttack',{target,nonce:'first',army:{fork:4}})));
     assert.deepEqual(starts.map(x=>x.status).sort(),[200,409]);
