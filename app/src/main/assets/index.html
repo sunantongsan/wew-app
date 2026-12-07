@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="90">
+<meta name="game-version" content="91">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -5423,24 +5423,106 @@ const GOAL_POINT=[
   ()=>nav('raid'),
   ()=>viaSheet('king','#up')
 ];
+// ===== Coach tutorial (patch 91): dim the screen, spotlight only the next tap, Lin explains what to do =====
+{const st=document.createElement('style');st.textContent=`
+#tutSpot{position:fixed;z-index:8990;pointer-events:none;border-radius:16px;box-shadow:0 0 0 9999px rgba(0,0,0,.62);outline:3px solid #ffd54a;transition:left .25s,top .25s,width .25s,height .25s;display:none}
+#tutSpot::after{content:'';position:absolute;inset:-6px;border-radius:20px;border:3px solid #fff3;animation:tutRing 1.2s ease-out infinite}
+@keyframes tutRing{0%{transform:scale(.9);opacity:1}100%{transform:scale(1.25);opacity:0}}
+#tutCoach{position:fixed;left:8px;right:8px;max-width:520px;margin:0 auto;z-index:8995;display:none;align-items:flex-end;gap:8px;pointer-events:none}
+#tutCoach .face{width:72px;height:72px;flex:none;border-radius:50%;background:#e1e8be center/cover no-repeat;border:3px solid #fff;box-shadow:0 3px 8px #0006}
+#tutCoach .bub{position:relative;flex:1;background:#fffaf0;border:3px solid #e0b84a;border-radius:16px;padding:8px 30px 8px 12px;font-size:14px;line-height:1.35;color:#3a2a10;box-shadow:0 4px 12px #0005;pointer-events:auto}
+#tutCoach .bub b{color:#b55400}
+#tutCoach .who{font-size:11px;font-weight:bold;color:#8a6a2a;margin-bottom:2px}
+#tutCoach .x{position:absolute;top:2px;right:6px;border:0;background:none;font-size:16px;color:#a08050;padding:2px}
+#tutCoach.pop .bub{animation:tutPop .35s ease-out}
+@keyframes tutPop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}`;document.head.appendChild(st);
+  const s=document.createElement('div');s.id='tutSpot';document.body.appendChild(s);
+  const c=document.createElement('div');c.id='tutCoach';c.innerHTML='<div class="face"></div><div class="bub"><div class="who">ลิน · ผู้นำทาง</div><div class="say"></div><button class="x" aria-label="ซ่อน">✕</button></div>';document.body.appendChild(c);
+  c.querySelector('.x').onclick=()=>{tutMuted=tutStepKey;$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
+}
+let tutMuted=null,tutStepKey=null,tutPanned=null;
+const TL=(th,en)=>lang()==='en'?en:th;
+// Nearest matching object anywhere on the island; the camera glides to it when it is off screen.
+function anyObjectCell(kind){
+  let best=null,dist=1e9;const from=S.workerCell??S.homeCell??middle;
+  for(const [i,b] of Object.entries(S.grid)){
+    const ok=kind==='harvest'?b.k==='field'&&b.job&&jobDone(b.job):b.k==='o'&&!b.job&&(b.o===kind||(kind==='wood'||kind==='stone')&&b.o!=='driftwood'&&OBS[b.o]?.out?.[kind]>0);
+    if(!ok)continue;const d=Math.abs(gx(+i)-gx(from))+Math.abs(gy(+i)-gy(from));if(d<dist){dist=d;best=+i;}
+  }
+  return best;
+}
+function panToCell(i,key){
+  if(i==null||tutPanned===key)return;tutPanned=key;
+  cam.x=viewSize.width/2-isoX(i)*cam.s;cam.y=viewSize.height/2-isoY(i)*cam.s;clampCam();applyCam();
+  if(typeof requestCameraPaint==='function')requestCameraPaint();
+}
+function worldTarget(kind,key){
+  const el=objectTarget(kind);if(el)return el;
+  panToCell(anyObjectCell(kind),key);return null;
+}
+// What Lin says for each step (camp steps first, then the island goals).
+function campStep(){
+  const wood=S.inv.wood||0;
+  if(S.work?.kind==='home')return {key:'c-build',say:TL('เยี่ยมเลย! รอลินสร้าง<b>เพิงหลังแรก</b>สักครู่นะ','Great! Wait a moment while Lin builds the <b>first shelter</b>'),el:null};
+  if(placing==='hut')return {key:'c-place',say:TL('แตะ<b>ช่องว่าง</b>บนพื้นแห้ง ๆ เพื่อตั้งเพิงตรงนั้น','Tap an <b>empty spot</b> on dry ground to put the shelter there'),el:null};
+  if(wood>=6){
+    if(sheetOn()&&curSheet==='home')return {key:'c-pick',say:TL('ไม้ครบแล้ว! กด <b>เลือกที่ตั้ง</b> เพื่อสร้างเพิง','You have enough wood! Press <b>Choose site</b> to build the shelter'),el:$('firstHut')};
+    return {key:'c-menu',say:TL('ไม้ครบ 6 ท่อนแล้ว 🎉 กด 🔨 <b>สร้าง</b> เพื่อตั้งที่พักแห่งแรก','All 6 logs collected 🎉 Press 🔨 <b>Build</b> to set up your first shelter'),el:nav('build')};
+  }
+  if(S.work)return {key:'c-wait',say:TL('ลินกำลังเก็บไม้… ไม้ ','Lin is gathering wood… Wood ')+wood+'/6',el:null};
+  if(sheetOn()&&curSheet==='home')return {key:'c-gather',say:TL('กด <b>เก็บไม้ให้ครบ</b> ลินจะเดินเก็บไม้ให้เอง','Press <b>Gather wood</b> and Lin will collect it for you'),el:$('gatherSix')};
+  return {key:'c-wood'+wood,say:TL('แตะ 🪵 <b>ไม้ลอยน้ำ</b> ริมหาด ให้ลินไปเก็บ · ไม้ ','Tap the 🪵 <b>driftwood</b> on the beach so Lin picks it up · Wood ')+wood+'/6',el:worldTarget('driftwood','c-wood')};
+}
+const GOAL_TIPS={1:['ทุกอย่างบนเกาะต้องใช้ไม้','Everything on the island needs wood'],2:['หินใช้ทำเครื่องมือและบ้าน','Stone makes tools and houses'],3:['ข้าวโตแล้ว เก็บไปขายได้','Ripe rice can be sold'],4:['ส่งของได้ทั้งเหรียญและดาว ⭐','Orders pay coins and stars ⭐']};
+function goalStep(){
+  if(!count('field')&&!S.activeIsle)return {key:'g-field0',say:TL('ได้ที่พักแล้ว! ต่อไปทำ<b>นาข้าว</b>ผืนแรก กด 🔨 <b>สร้าง</b> แล้วเลือกนาข้าว','Shelter done! Next, make your first <b>rice field</b>: press 🔨 <b>Build</b> and pick the rice field'),el:buildTarget('field')};
+  if(S.tut>=GOALS.length)return null;
+  const k='g'+S.tut;let el=null;
+  if(S.tut===1)el=worldTarget('wood',k);
+  else if(S.tut===2)el=worldTarget('stone',k);
+  else if(S.tut===3){el=objectTarget('harvest');if(!el){const i=anyObjectCell('harvest');if(i!=null)panToCell(i,k);}}
+  else el=GOAL_POINT[S.tut]?.()||null;
+  const tip=GOAL_TIPS[S.tut]?'<br><small>'+TL(...GOAL_TIPS[S.tut])+'</small>':'';
+  let say=GOALS[S.tut][0]+tip;
+  if(S.tut===3&&!el)say=TL('รอข้าวโตสักครู่ แล้วแตะ ✋ ที่นาเพื่อ<b>เก็บเกี่ยว</b>','Wait for the rice to grow, then tap ✋ on the field to <b>harvest</b>');
+  return {key:k,say,el};
+}
 let tutLit=null;
 function pointTutorial(){
-  const hand=$('tutHand');let el=null;
+  const hand=$('tutHand'),spot=$('tutSpot'),coach=$('tutCoach');
+  let step=null;
   try{
     const modalOpen=$('modal').style.display==='flex';
-    if(S.home&&!placing&&!relocation&&!modalOpen&&!$('battleView')?.offsetParent&&S.tut<GOALS.length&&!(S.opt?.noHand))el=(!count('field')&&!S.activeIsle?buildTarget('field'):GOAL_POINT[S.tut]?.())||null;
-    if(!S.home&&!placing&&!modalOpen)el=sheetOn()?$('firstHut')||$('colonyHouse')||$('gatherSix'):objectTarget('driftwood');
-    if(placing&&!S.home)el=null;
-  }catch(e){el=null;}
+    const busy=modalOpen||relocation||$('battleView')?.offsetParent||S.opt?.noHand;
+    if(!busy){
+      if(!S.home)step=campStep();
+      else if(!placing)step=goalStep();
+    }
+  }catch(e){step=null;}
+  let el=step?.el||null;
   if(el&&el.offsetParent===null&&getComputedStyle(el).position!=='fixed'&&!el.closest('#world'))el=null;
   if(tutLit&&tutLit!==el){tutLit.classList.remove('tut-glow');tutLit=null;}
-  if(!el){hand.style.display='none';return;}
-  const inWorld=!!el.closest?.('#world'),r=(inWorld&&el.querySelector('img')||el).getBoundingClientRect();
-  if(r.width===0||r.bottom<0||r.top>innerHeight){hand.style.display='none';return;}
+  if(step&&step.key!==tutStepKey){tutStepKey=step.key;if(tutMuted&&tutMuted!==step.key)tutMuted=null;coach.classList.remove('pop');void coach.offsetWidth;coach.classList.add('pop');}
+  const muted=step&&tutMuted===step.key;
+  let r=null;
+  if(el){const inWorld=!!el.closest?.('#world');r=(inWorld&&el.querySelector('img')||el).getBoundingClientRect();if(r.width===0||r.bottom<0||r.top>innerHeight)r=null;}
+  // Lin speaks; the dark veil only appears when there is one thing to tap.
+  if(step&&!muted){
+    const say=coach.querySelector('.say');if(say._h!==step.say){say.innerHTML=step.say;say._h=step.say;}
+    coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
+    const low=r?(r.top+r.height/2)<innerHeight*.5:false;
+    coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 96px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
+    if(sheetOn()&&r)coach.style.top='calc(env(safe-area-inset-top,0px) + 96px)',coach.style.bottom='';
+    coach.style.display='flex';
+  }else coach.style.display='none';
+  if(!r||muted){hand.style.display='none';spot.style.display='none';return;}
+  const pad=8;spot.style.display='block';
+  spot.style.left=(r.left-pad)+'px';spot.style.top=(r.top-pad)+'px';spot.style.width=(r.width+pad*2)+'px';spot.style.height=(r.height+pad*2)+'px';
   hand.style.display='block';hand.style.left=(r.left+r.width/2)+'px';hand.style.top=(r.top+r.height*.55)+'px';
   if(el.classList&&el.tagName!=='IMG'&&!el.classList.contains('o')){el.classList.add('tut-glow');tutLit=el;}
 }
-setInterval(()=>{if(!document.hidden)pointTutorial();},600);
+setInterval(()=>{if(!document.hidden)pointTutorial();},400);
+
 
 
 // ================= เลิกหุ่นคนงาน (แพตช์ 74) =================
