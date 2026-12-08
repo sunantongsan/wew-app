@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="111">
+<meta name="game-version" content="112">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -390,8 +390,8 @@ const ERAS=[
   {lv:18,n:'ล่าอาณานิคม',i:'🧭',needs:['ailab','dock'],made:'core',desc:'ออกเรือไปยึดเกาะของโจรสลัดรอบทะเล เกาะที่ยึดได้มีอาคารเดิมพร้อมใช้ ผลิตไม้ แร่ และเหรียญส่งกลับเกาะหลัก อัปเกรดต่อได้เรื่อยๆ'}
 ];
 const BUILD_GROUPS=[
-  ['road','field','flower','cottage','coop','beehive','mill','fishpond','cow','pigpen','carp','dairy','lookout','bridge','pier','dock'],
-  ['townhouse','command','kitchen','mine','factory','cannery','fishcannery','sausage','bakery','brickworks','chipfab','smith','camp','wall','battery','statue'],
+  ['road','field','cottage','coop','beehive','mill','fishpond','cow','pigpen','carp','dairy','lookout','bridge','pier','dock'],
+  ['townhouse','command','kitchen','mine','factory','cannery','fishcannery','sausage','bakery','brickworks','chipfab','smith','camp','wall','battery'],
   ['condo','ailab','lab','research','robotfab','smartfarm','batteryfab','dronefab','datacenter'],['villa','spicefarm','teafarm','coffeefarm','tradinghouse']
 ];
 const PREREQUISITES={
@@ -421,6 +421,8 @@ function restoreEra(){
   // Existing buildings and paid construction sites retain their previously attained era.
   S.era=0;
   if((S.inv.core||0)>0||S.explored)S.produced={...S.produced,core:true};
+  // A statue was an industrial-era build in older saves.
+  if(buildings.some(b=>b.k==='statue'))S.era=1;
   if(buildings.some(b=>['spaceport','fuelplant','rocketpad','satellite','moonbase'].includes(b.k)))S.era=3;
   for(const [index,group] of BUILD_GROUPS.entries()){
     if(buildings.some(b=>group.includes(b.k)))S.era=Math.max(S.era,index);
@@ -452,6 +454,7 @@ function sitesOf(kind){return town().byKind.get(kind)||[];}
 function limitedBuilding(k){return !['field','road','bridge','hut'].includes(k);}
 function buildBlock(k){
   const index=BUILD_GROUPS.findIndex(group=>group.includes(k)),d=B[k];
+  if(d.type==='deco')return 'เลิกสร้างแล้ว';
   if(index>S.era)return 'เปิดยุค'+ERAS[index].n+'ก่อน';
   if(S.lv<d.lv)return 'เลเวล '+d.lv;
   if(k==='hut'&&S.home)return 'สร้างแล้ว';
@@ -2524,7 +2527,7 @@ const GOALS=[
   ['จ้างทหารที่ลานต่อเรือ หรือฝึกลูกเรือด้วย 🍱',()=>S.ship>=0&&(S.crew>0||S.mercs>0)],
   ['ออกไป 🏴‍☠️ <b>ปล้นเกาะ</b>แรกของคุณ!',()=>S.raids>0],
   ['🧑‍🌾 จ้างคนงานแปลงนา ให้ปลูกและเก็บเกี่ยวแทนคุณ',()=>Object.keys(S.hires||{}).length>0],
-  ['🌺 ตกแต่งเกาะด้วยแปลงดอกไม้ ให้อาณาจักรสวยขึ้น',()=>count('flower')>0],
+  ['🪚 ผลิตแผ่นไม้ที่โรงช่างไม้',()=>(S.inv.plank||0)>0],
   ['🛤️ แตะถนนแล้วอัปเกรดทางเกวียนเป็นถนนลูกรัง ให้รถเข็นวิ่งได้',()=>Object.values(S.grid).some(b=>b.k==='road'&&(b.tier??2)>=1&&b.tier!=null)],
   ['🐝 สร้างรังผึ้ง หรือ 🐠 บ่อปลาน้ำจืด เพิ่มสินค้าให้เกาะ',()=>count('beehive')>0||count('fishpond')>0],
   ['🏭 สร้างโรงงานชิ้นส่วนและผลิตชิ้นส่วนเครื่องจักร',()=>(S.inv.parts||0)>0||count('ailab')>0],
@@ -2925,11 +2928,18 @@ function buildSheet(index=S.era){
   {const k=pick,d=B[k],block=buildBlock(k),cost=buildCost(k),f=FORTS[k];
     const freight=seaFreight(k)?' <span class="gem-bonus">🚢 ×4</span>':'';
     const row='<div class="pick-detail"><div class="row" data-card="'+k+'">'+'<img class="object-preview" data-art="'+(k==='field'?'field3':k)+'" alt="">'+'<div class="tx"><b>'+d.n+freight+(limitedBuilding(k)?' · '+(town().totals[k]||0)+'/'+buildLimit(k):'')+'</b><br>'+costTxt(cost)+(f?'<br><span class="cost">คุ้มกัน '+f.radius+' ช่อง</span>':'')+(d.in&&d.out?'<br><span class="cost">'+outTxt(d.in)+' → '+outTxt(d.out)+'</span>':d.out?'<br><span class="cost">→ '+outTxt(d.out)+'</span>':'')+(block?'<br>🔒 '+block:'')+'</div>'+(block?'':'<button class="btn '+(has(cost)?'':'gray')+'" data-k="'+k+'">สร้าง</button>')+'</div></div>';
-    h=h.replace('<!--pick-->',row);}
+    const missing=!block&&reserveOpen()?Object.entries(RESERVES).filter(([,site])=>{
+      const material=Object.keys(site.out)[0];
+      return (cost[material]||0)>(S.inv[material]||0);
+    }):[];
+    const sources=missing.map(([kind])=>'<button class="btn gray" data-build-source="'+kind+'">'+
+      (kind==='logger'?TL('🪓 หาไม้','🪓 Gather wood'):TL('⛏️ หาหิน','⛏️ Gather stone'))+'</button>').join('');
+    h=h.replace('<!--pick-->',row+(sources?'<div class="chipbar">'+sources+'</div>':''));}
   sheet('🔨 สร้าง',h);$('sheet').scrollTop=0;
   $('sheet').querySelectorAll('[data-era]').forEach(btn=>btn.onclick=()=>buildSheet(+btn.dataset.era));
   $('sheet').querySelectorAll('[data-bpick]').forEach(t=>t.onclick=()=>{buildPick['b'+index]=t.dataset.bpick;const sc=$('sheet').scrollTop;buildSheet(index);$('sheet').scrollTop=sc;try{sfx('tap');}catch(e){}});
   if($('colonyMapBtn'))$('colonyMapBtn').onclick=colonySheet;
+  $('sheet').querySelectorAll('[data-build-source]').forEach(btn=>btn.onclick=()=>openBranch(btn.dataset.buildSource));
   if($('fortCatalog'))$('fortCatalog').onclick=()=>buildSheet('forts');
   if($('buildCraft'))$('buildCraft').onclick=craftSheet;
   if($('farmCrew'))$('farmCrew').onclick=()=>workerSheet();
@@ -5752,7 +5762,7 @@ const GOAL_POINT=[
   ()=>count('camp')?null:buildTarget('camp'),
   ()=>raidTarget(),
   ()=>sheetOn()&&curSheet==='farmhand'?$('sheet').querySelector('[data-contract]:not(.gray):not([disabled])')||$('sheet').querySelector('[data-contract]'):sheetOn()&&curSheet==='market'?$('sheet').querySelector('[data-hub-crop]')||$('sheet').querySelector('[data-tab="workers"],[data-mtab="workers"]'):nav('market'),
-  ()=>buildTarget('flower'),
+  ()=>count('carp')?els[sitesOf('carp')[0][0]]:buildTarget('carp'),
   ()=>roadTarget(),
   ()=>buildTarget(count('beehive')?'fishpond':'beehive'),
   ()=>buildTarget('factory'),
