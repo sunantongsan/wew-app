@@ -9,8 +9,12 @@ function checked(fn) { try { return fn(); } catch { reject('ข้อมูล�
 
 // Clients predating fitness render a lab of identical size and HP on this tile.
 function supportsFitness(version) { return version === 1 || version === 2; }
-function opponentLayout(layout, version) {
-  return supportsFitness(version) ? layout : layout.map(b => b.k === 'fitness' ? {...b, k:'lab'} : b);
+function opponentLayout(layout, version, carrotVersion) {
+  return layout.map(b => {
+    if (b.k === 'fitness' && !supportsFitness(version)) return {...b, k:'lab'};
+    if (b.k === 'carrottower' && carrotVersion !== 1) return {...b, k:'slingshot'};
+    return b;
+  });
 }
 function fitnessRoster(layout, submitted, army) {
   const limit = layout.reduce((max,b) => b.k === 'fitness' ? Math.max(max,b.lv) : max,0);
@@ -119,7 +123,7 @@ class RaidStore {
       if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
       this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals,loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion)};
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals,loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion)};
     });
   }
   startAttack(uid,d,t) {
@@ -137,7 +141,7 @@ class RaidStore {
       if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
       const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+LOCK;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,fitness,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
       return {id,battle,remaining:LOCK};

@@ -222,7 +222,9 @@ function shoot(from, to, kind, dmg, splash, speed, sx, sy, sz) {
   var tx = to.k ? center(to).x : to.x, ty = to.k ? center(to).y : to.y, d = Math.hypot(tx - sx, ty - sy);
   var tz = to.k ? 0 : airAlt(to) * .9; sz = (sz || .8) + (from && !from.k ? airAlt(from) * .85 : 0);
   R.shots.push({ kind: kind, x: sx, y: sy, z: sz, fx: sx, fy: sy, fz: sz, tz: tz, tx: tx, ty: ty, t: 0, dur: Math.max(.15, d / speed), target: to, dmg: dmg, splash: splash || 0, from: from, arc: kind === 'toast' ? 3 : kind === 'rock' ? .8 : .3 });
-  muzzleFx(kind, sx, sy, sz, from, R.shots[R.shots.length - 1]);
+  var shot = R.shots[R.shots.length - 1];
+  if (kind === 'carrot') { shot.hitUnits = []; shot.tz = .42; shot.arc = .62; }
+  muzzleFx(kind, sx, sy, sz, from, shot);
 }
 function troopTick(t, dt) {
   if (t.dead) return;
@@ -383,6 +385,10 @@ function turretTick(b, dt) {
         if (rr <= r2 && dx * dxAim + dy * dyAim >= Math.sqrt(rr) * arcCos) damage(o, amount, b);
       });
       R.fx.push({ t: 'flamefan', x: c.x, y: c.y, source: b, angle: b.aim, range: range, life: .48, max: .48 });
+    } else if (d.shot === 'carrot') {
+      var reach = .68 + .032 * (lv - 1);
+      shoot(b, target, 'carrot', grow(d.dmg, lv, 1.17), 0, 9, c.x + Math.cos(b.aim)*reach,
+        c.y + Math.sin(b.aim)*reach - .09, 1.75 + .060*(lv-1));
     } else if (d.shot === 'toast') {
       b.press = 0;
       var side = toasterFacing(b);
@@ -392,11 +398,53 @@ function turretTick(b, dt) {
     }
   }
 }
+function carrotCanHit(unit, time) {
+  return unit && unit.side === 'duck' && !unit.dead && !unit.under && !(unit.invis > time) && !U[unit.kind].air;
+}
+function carrotLeg(s, x, y, z, target, duration, arc) {
+  s.fx=s.x; s.fy=s.y; s.fz=s.z; s.tx=x; s.ty=y; s.tz=z;
+  s.target=target; s.dur=duration; s.t=0; s.arc=arc;
+}
+function carrotContact(s) {
+  if (s.rolling) return true;
+  var dx=s.tx-s.fx, dy=s.ty-s.fy, length=Math.hypot(dx,dy) || 1;
+  if (s.landing) {
+    s.rolling=true;
+    carrotLeg(s,s.x+.32*dx/length,s.y+.32*dy/length,.09,null,.19,.04);
+    return false;
+  }
+  var time=R.now || battleClock(), level=s.from.lv;
+  if (carrotCanHit(s.target,time)) {
+    s.hitUnits.push(s.target);
+    damage(s.target,s.dmg,s.from);
+    sfx('thud');
+    burst(s.x,s.y,s.z,5,'spark',level>=5 ? ['#fff094','#ff9429'] : ['#ffe8a2','#ff9b47'],1.6,1,.21,2.4);
+    var ducks=R.ducks || R.troops, next=null;
+    var reach=2.45-.18*(s.hitUnits.length-1), best=reach*reach;
+    if (s.hitUnits.length < level+1) {
+      for (var i=0;i<ducks.length;i++) {
+        var unit=ducks[i];
+        if (!carrotCanHit(unit,time) || s.hitUnits.indexOf(unit)>=0) continue;
+        var ux=unit.x-s.x, uy=unit.y-s.y, distance=ux*ux+uy*uy;
+        if (distance<best) {best=distance;next=unit;}
+      }
+    }
+    if (next) {
+      s.dmg=Math.max(1,Math.round(s.dmg*.75));
+      carrotLeg(s,next.x,next.y,.42,next,.18+Math.sqrt(best)*.080,.95*Math.pow(.83,s.hitUnits.length-1));
+      return false;
+    }
+  }
+  s.landing=true;
+  carrotLeg(s,clamp(s.x+.68*dx/length,0,MAP),clamp(s.y+.68*dy/length,0,MAP),.10,null,.25,.24);
+  return false;
+}
 function shotTick(s, dt) {
   s.t += dt; var k = Math.min(1, s.t / s.dur);
   if (s.target && !s.target.dead && !s.target.k) { s.tx = s.target.x; s.ty = s.target.y; }
   s.x = s.fx + (s.tx - s.fx) * k; s.y = s.fy + (s.ty - s.fy) * k; s.z = s.fz * (1 - k) + (s.tz || 0) * k + Math.sin(k * Math.PI) * s.arc;
   if (k < 1) return false;
+  if (s.kind === 'carrot') return carrotContact(s);
   if (s.splash) { R.troops.concat(R.buildings).forEach(function (o) { if (o.dead) return; var ox = o.k ? center(o).x : o.x, oy = o.k ? center(o).y : o.y;
       if ((s.from.k ? !o.k && o.side === 'duck' && !o.under && (!U[o.kind].air || B[s.from.k].air) : o.k) && Math.hypot(ox - s.tx, oy - s.ty) <= s.splash) damage(o, s.dmg, s.from); });
     R.fx.push({ t: s.kind === 'cracker' || s.kind === 'toast' ? 'boom' : 'splat', x: s.tx, y: s.ty, life: s.kind === 'tomato' ? .9 : .5, max: s.kind === 'tomato' ? .9 : .5, kind: s.kind, size: s.kind === 'cracker' ? 1 : s.splash, seed: Math.random() * 100 }); impactFx(s.kind, s.tx, s.ty); sfx(LAND_SFX[s.kind] || 'splat'); }
