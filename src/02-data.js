@@ -77,16 +77,19 @@ var B = {
 Object.keys(B).forEach(function (k) { B[k].key = k; });
 function maxCount(k, hqLv) { var m = B[k].max; return typeof m === 'number' ? m : (m[Math.min(m.length, hqLv) - 1] || 0); }
 function bCost(k, lv) { var b = B[k];
+  if (k === 'carrottower' && lv > 5) return grow(bCost(k, 5), lv - 4, 1.52);
   // Later toaster upgrades must fit the five honey jars available at HQ 15.
   if (k === 'flamecrew') return grow(b.cost, lv, 1.42);
   if (k === 'mortar' && lv > 8) return grow(grow(b.cost, 8, 1.9), lv - 7, 1.30);
   return b.wall ? grow(b.cost, lv, 2.1) : grow(b.cost, lv, 1.9); }
 function bTime(k, lv) { var b = B[k];
+  if (k === 'carrottower' && lv > 5) return grow(bTime(k, 5), lv - 4, 1.65);
   if (k === 'mortar' && lv > 15) return bTime(k, 15) + (lv - 15) * 86400;
   return lv === 1 && b.kind !== 'hq' ? b.time : Math.round(b.time * Math.pow(2.2, lv - 1)); }
 function bHp(k, lv) { return grow(B[k].hp, lv, 1.2); }
 function bMaxLv(k, hqLv) {
-  if (k === 'carrottower') return clamp(hqLv - 2, 0, 5);
+  // HQ 10 and 15 each open two ranks so towers catch up with the house at 15.
+  if (k === 'carrottower') return clamp(hqLv - 2 + Number(hqLv >= 10) + Number(hqLv >= 15), 0, MAX_LV);
   if (k === 'fitness') return Math.min(5, hqLv);
   if (k === 'mortar' && hqLv >= MAX_LV) return TOASTER_LEVELS;
   return k === 'hq' ? MAX_LV : Math.min(MAX_LV, hqLv + (B[k].kind === 'wall' ? 0 : 1)); }

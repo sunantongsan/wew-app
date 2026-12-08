@@ -12,7 +12,10 @@ function supportsFitness(version) { return version === 1 || version === 2; }
 function opponentLayout(layout, version, carrotVersion) {
   return layout.map(b => {
     if (b.k === 'fitness' && !supportsFitness(version)) return {...b, k:'lab'};
-    if (b.k === 'carrottower' && carrotVersion !== 1) return {...b, k:'slingshot'};
+    if (b.k === 'carrottower' && carrotVersion !== 2) {
+      if (carrotVersion === 1) return {...b, lv:Math.min(5, b.lv)};
+      return {...b, k:'slingshot'};
+    }
     return b;
   });
 }

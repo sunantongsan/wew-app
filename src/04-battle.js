@@ -386,9 +386,9 @@ function turretTick(b, dt) {
       });
       R.fx.push({ t: 'flamefan', x: c.x, y: c.y, source: b, angle: b.aim, range: range, life: .48, max: .48 });
     } else if (d.shot === 'carrot') {
-      var reach = .68 + .032 * (lv - 1);
+      var barrelStep = Math.min(lv, 5) - 1, reach = .68 + .032 * barrelStep;
       shoot(b, target, 'carrot', grow(d.dmg, lv, 1.17), 0, 9, c.x + Math.cos(b.aim)*reach,
-        c.y + Math.sin(b.aim)*reach - .09, 1.75 + .060*(lv-1));
+        c.y + Math.sin(b.aim)*reach - .09, 1.75 + .060*barrelStep);
     } else if (d.shot === 'toast') {
       b.press = 0;
       var side = toasterFacing(b);
@@ -420,7 +420,7 @@ function carrotContact(s) {
     sfx('thud');
     burst(s.x,s.y,s.z,5,'spark',level>=5 ? ['#fff094','#ff9429'] : ['#ffe8a2','#ff9b47'],1.6,1,.21,2.4);
     var ducks=R.ducks || R.troops, next=null;
-    var reach=2.45-.18*(s.hitUnits.length-1), best=reach*reach;
+    var reach=Math.max(1.15, 2.45-.18*(s.hitUnits.length-1)), best=reach*reach;
     if (s.hitUnits.length < level+1) {
       for (var i=0;i<ducks.length;i++) {
         var unit=ducks[i];
