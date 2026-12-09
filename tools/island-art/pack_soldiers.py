@@ -9,7 +9,8 @@ from pathlib import Path
 from PIL import Image
 here=Path(__file__).resolve().parent
 sys.path.insert(0,str(here))
-from crew_cast import FIGHT, TILE, FOCUS, SCALE
+from crew_cast import FIGHT as BASE, TILE, FOCUS, SCALE
+FIGHT=BASE+('prone','prone-back')
 SOLDIERS=('trooper','captain','gunner','sniper','grenadier','medic','guard')
 folder=Path(sys.argv[1]);art={}
 def enc(im,q):
