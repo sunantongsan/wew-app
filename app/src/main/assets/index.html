@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="131">
+<meta name="game-version" content="132">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <script>
@@ -382,7 +382,7 @@ function bbSetup(o,seed,party){
   const rank=k=>Math.max(0,Math.min(DEF_MAX,Math.floor(Number(posted[k])||0)));
   if(o.pvp)hq.hp+=rank('wall')*TREASURE_DEFENSES.wall.per;
   const plan=o.pvp?[...Array(rank('tower')).fill('tower'),...Array(rank('cannon')).fill('cannon'),...Array(rank('grenade')).fill('grenade')]:[...Array(1+Math.ceil(s/2)).fill('tower'),...Array(Math.floor((s+1)/2)).fill('cannon'),...Array(Math.floor(s/3)+(s>=2?1:0)).fill('grenade')];
-  if(o.kind==='treasure'&&Number.isInteger(o.profile))plan[0]=['tower','cannon','grenade'][o.profile]||'tower';
+  if(!o.pvp&&o.kind==='treasure'&&Number.isInteger(o.profile))plan[0]=['tower','cannon','grenade'][o.profile]||'tower';
   const sectors=o.pvp?.info?.sectors||{};
   const defs=[hq];
   // Spread the works between the beach and the hut, closest ones first.
@@ -393,7 +393,10 @@ function bbSetup(o,seed,party){
       const shore=BB_SHORES[scene.h.coast][sector];
       candidates=[...spots].sort((a,b)=>dist(a,shore)-dist(b,shore));
     }
-    const p=candidates.find(p=>defs.every(d=>dist(d.p,p)>=24));
+    const saved=o.pvp?.info?.positions?.[kind];
+    const anchor=saved&&Number.isFinite(saved.x)&&Number.isFinite(saved.y)?[-130+660*saved.x,-90+513*saved.y]:null;
+    if(anchor)candidates.sort((a,b)=>dist(a,anchor)-dist(b,anchor));
+    const p=anchor&&!defs.some(d=>d.kind===kind)?anchor:candidates.find(p=>defs.every(d=>dist(d.p,p)>=24));
     if(!p)return;
     const d=BB_DEF[kind];defs.push({kind,p:[...p],hp:d.hp+d.hpS*s,ready:1+rng()});});
   const mines=[];for(let k=0;k<(o.pvp?0:s+1);k++){const a=rng()*Math.PI*2,r=40+rng()*60;mines.push({p:[hq.p[0]+Math.cos(a)*r,hq.p[1]+Math.sin(a)*r*.6+20],armed:true});}
@@ -766,7 +769,9 @@ function bbOpen(b,sent,tw){
         if(dead){ell(d.p[0],d.p[1]-2,k.w*.32,k.w*.12,'#3b2e2a');for(let j=0;j<4;j++)ell(d.p[0]+(j-1.5)*6,d.p[1]-4-(j%2)*3,4,2.5,'#6a5a50');return;}
         const shake=d.flinch>T?Math.sin(T*90)*1.2:0;
         ell(d.p[0],d.p[1],k.w*.33,k.w*.083,'#25474a48');
-        ctx.drawImage(marineTile(d.kind,1),d.p[0]+shake-k.w*.57,d.p[1]-k.w*.54,k.w*1.14,k.w*.84);
+        const tower=d.kind==='tower'&&b.o.pvp&&ART.outpostTower?battleImage('outpostTower'):null;
+        if(tower?.naturalWidth)ctx.drawImage(tower,d.p[0]+shake-k.w*.3,d.p[1]-k.w*.96,k.w*.6,k.w);
+        else ctx.drawImage(marineTile(d.kind,1),d.p[0]+shake-k.w*.57,d.p[1]-k.w*.54,k.w*1.14,k.w*.84);
         hpBar(d.p[0],d.p[1]-k.w*.95,d.hp/d.max,d.kind==='hq'?'#ffd166':'#ee916a');}});}
     for(const m of b.mines)if(!m.armed&&m.blow)layers.push({z:m.p[1],draw:()=>ell(m.p[0],m.p[1],4,2,'#ff7043')});
     for(const g of b.guards){const dead=g.hp<=0;if(dead&&g.goneAt==null)g.goneAt=T;if(dead&&T-g.goneAt>1.2)continue;
@@ -922,6 +927,54 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 .treasure-outpost #nav{display:none}
 .treasure-outpost #treasureActions,.treasure-dock #treasureActions{position:static;transform:none;flex:none;width:100%;max-width:100%;border-radius:0;justify-content:center}
 .treasure-outpost #treasureActions button{flex:1}
+
+#isleHud,#isleDrawer,#isleFab,#fortTools{display:none}
+.treasure-outpost #top,.treasure-outpost #nav,.treasure-outpost #goal,.treasure-outpost #cityDesk,.treasure-outpost #mapfit,.treasure-outpost #manageLand,.treasure-outpost #isleTab,.treasure-outpost #oreTicker,.treasure-outpost #treasureActions{display:none!important}
+.treasure-outpost #isleHud,.treasure-outpost #isleFab,.treasure-outpost #isleDrawer,.treasure-outpost #fortTools:not([hidden]){display:flex;position:absolute;z-index:4}
+#isleHud{inset:10px 10px auto;justify-content:space-between;align-items:start;pointer-events:none}
+#isleHud b,#isleHud span,#isleFab button,#isleDrawer button,#fortTools button{color:#fff6d7;background:linear-gradient(155deg,#205c54,#083b3d 72%);border:1.5px solid #dfba60;box-shadow:0 2px 6px #102d3859;font:700 13px system-ui}
+#isleHud b,#isleHud span{border-radius:20px;padding:6px 10px}
+#isleFab{left:14px;bottom:12px;gap:10px}
+#isleFab button{display:grid;place-content:center;justify-items:center;border-radius:50%;width:62px;height:62px;line-height:1.1}
+#isleFab img,.outChoice img{object-fit:contain;width:39px;height:34px;filter:drop-shadow(0 2px 1px #0005)}
+#isleDrawer{right:0;top:32%;align-items:center;transform:translateX(calc(100% - 36px));transition:transform .18s ease-out}
+#isleDrawer.open{transform:none}
+#isleDrawer button{min-height:44px}
+#isleDrawerHandle{width:36px;border-radius:16px 0 0 16px;font-size:22px!important}
+#isleDrawerMenu{display:grid;gap:3px;padding:6px;background:#0b393bf5;border:1px solid #b5a571;border-right:0;border-radius:14px 0 0 14px;max-height:58vh;overflow:auto}
+#isleDrawerMenu button{border:0;text-align:left;border-radius:8px;padding:3px 10px;box-shadow:none}
+#fortTools{bottom:13px;left:50%;transform:translateX(-50%);gap:6px;align-items:center;border-radius:28px;background:#103f40ef;color:white;padding:3px 5px 3px 12px;font:600 13px system-ui;white-space:nowrap}
+#fortTools button{border-radius:50%;min-width:44px;height:44px;font-size:20px}
+#fortTools button:last-child,#sheet.outCard .primary{background:linear-gradient(#ffe68c,#f7bb38);color:#163f40}
+.treasure-outpost:has(#fortTools:not([hidden])) #isleFab,.treasure-outpost:has(#placebar[style*="block"]) #isleFab{display:none}
+#sheet.outCard.on{inset:auto auto auto auto;margin:0;box-sizing:border-box;width:max-content;max-width:min(355px,calc(100vw - 20px));max-height:60vh;border-radius:17px;border:1.5px solid #ebc466;background:linear-gradient(140deg,#225a54,#103b40 65%);color:#fff8de;padding:8px 10px;box-shadow:0 5px 16px #062d3860;transition:none}
+#sheet.outCard h3{color:inherit;font-size:14px;margin:0 0 4px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+#sheet.outCard h3 .x{position:static;background:transparent;color:#f7e5ac;border:0;padding:0;min-width:32px;min-height:32px;box-shadow:none}
+#sheet.outCard .btn,#sheet.outCard summary{min-height:40px;margin:0;border:1px solid #85b5a2;border-radius:11px;background:#235952;color:#fff8e0;font:700 13px system-ui;padding:6px 9px}
+#sheet.outCard summary{display:flex;align-items:center;justify-content:center;cursor:pointer}
+#sheet.outCard .outLine{display:flex;align-items:center;gap:7px;font:600 13px system-ui;margin:3px 0 6px}
+#sheet.outCard details{margin-top:5px}
+#sheet.outCard details:not([open]) summary{min-height:28px;padding:0 8px;font-size:12px}
+#sheet.outCard details[open] button{margin:5px 3px 0 0}
+#sheet.outCard:has(.outChoices){touch-action:pan-x pan-y}
+#sheet.outCard .outChoices{touch-action:pan-x;display:flex;gap:5px;overflow-x:auto;max-width:100%;padding:2px}
+#sheet.outCard .outChoice{flex:none;display:grid;justify-items:center;align-content:center;gap:2px;min-width:65px;max-width:88px;height:67px;padding:3px}
+#sheet.outCard #airliftBoard{height:68px;max-width:160px;margin:auto}
+.outFort{position:absolute;transform:translate(-50%,-83%);width:68px;height:78px;cursor:pointer;pointer-events:auto;touch-action:none;border:none;background:transparent;padding:0;z-index:2}
+.outFort img{width:100%;height:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 3px 2px #162d3266)}
+.outFort.ghost{pointer-events:auto;filter:drop-shadow(0 0 3px #2ee5bc);opacity:.85}
+.outFort.ghost:before{content:'';position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:var(--coverage);height:calc(var(--coverage) / 1.18);border:2px solid #63e6c5;border-radius:50%;background:#36d7af25;pointer-events:none}
+#fortLayer{position:absolute;inset:0;pointer-events:none;z-index:1500}
+.treasure-outpost #view{overflow:clip}
+.treasure-outpost #sheet:not(.on){visibility:hidden}
+#sheet.outCard .btn.primary{background:linear-gradient(#ffe68c,#f7bb38);color:#163f40;border-color:#edc765;box-shadow:0 2px 0 #af7b25;width:100%}
+#sheet.outCard .btn.outChoice{background:#194f4c;box-shadow:none}
+.treasure-outpost .o[data-mine] .bd{background:#13483fee;color:#fff4c2;border:1px solid #d1ba72;border-radius:12px;font:700 11px system-ui;padding:2px 7px}
+.outMiner{position:absolute;left:3px;top:-18px;width:42px;height:42px;pointer-events:none}
+#outWallet{color:#ffe8a6;text-align:center;font:600 12px system-ui;padding:4px}
+.o.mineFocus .visual{filter:drop-shadow(0 0 4px #ffdf6c)}
+@media(prefers-reduced-motion:reduce){#isleDrawer{transition:none}}
+
 #raidPrimary{flex:none;width:100%;min-height:46px;background:#ffda77;color:#203c38;font-weight:800;margin-bottom:6px}
 #scoutTreasure{flex:none;margin-top:6px}
 .raidOptions{flex:none;margin:6px 0}.raidOptions summary{cursor:pointer;font-size:13px}
@@ -2255,7 +2308,7 @@ function seaTile(i){
 }
 function canPlace(k,i,network=islandNetwork()){
   if(trState(S.activeIsle)&&!outpostBuilding(k)&&relocation?.building.k!==k)return false;
-  if(i<0||i>=N*N||S.grid[i])return false;
+  if(i<0||i>=N*N||S.grid[i]||trState(S.activeIsle)&&Object.values(trState(S.activeIsle).positions||{}).some(p=>p.i===i))return false;
   if(!isLink(k)&&wildAt(i))return false;
   if(k==='hut')return land(i);
   if(offshore(k)?land(i):!land(i))return false;
@@ -2410,8 +2463,9 @@ function spawnTick(){
       }
     }
   }
+  const reserved=new Set(Object.values(trState(S.activeIsle)?.positions||{}).map(p=>p.i));
   const cap=20+S.stage*9;
-  while(n-->0&&obsCount()<cap){const free=[];for(let i=0;i<N*N;i++)if(land(i)&&!S.grid[i]&&!S.cleared[i]&&!wildAt(i)&&(S.home||!onLanding(i))&&ring(i)>1&&!workerOnPath(i)&&!resourcePathBusy(i))free.push(i);if(!free.length)break;const i=free[rnd(free.length)];S.grid[i]={k:'o',o:pickObs(),fresh:1};}
+  while(n-->0&&obsCount()<cap){const free=[];for(let i=0;i<N*N;i++)if(land(i)&&!reserved.has(i)&&!S.grid[i]&&!S.cleared[i]&&!wildAt(i)&&(S.home||!onLanding(i))&&ring(i)>1&&!workerOnPath(i)&&!resourcePathBusy(i))free.push(i);if(!free.length)break;const i=free[rnd(free.length)];S.grid[i]={k:'o',o:pickObs(),fresh:1};}
 }
 
 // ภาพเรนเดอร์จาก Blender พร้อมจุดยึดกับพื้น
@@ -2781,6 +2835,10 @@ function objectRow(depth){
 function badgeOf(b,i,hint){
   if(i===hint)return ['tm','เก็บไม้ ↓'];
   if(b.site)return ['tm','กำลังก่อสร้าง'];
+  if(b.k==='mine'&&trState(S.activeIsle)){
+    const left=(trState(S.activeIsle).minerUntil-now())/1000;
+    return left>0?['rd','⛏ '+fmt(left)]:['tm',TL('⛏ จ้างคนขุด','⛏ Hire miner')];
+  }
   const d=B[b.k];
   let job=null;
   if(b.k==='o'){const kind=resourceClaim(i);if(kind)return ['tm',RESOURCE_HANDS[kind].tool+' '+fmt((S.staff[kind].task.end-now())/1000)];if(b.job){const l=b.job.d-(now()-b.job.s)/1000;return l<=0?['rd','✅']:['tm',OBS[b.o].tool+' '+fmt(l)];}return null;}
@@ -2950,7 +3008,8 @@ function paintSite(i,b,hint){
   if(e._grown!==grown){e._grown=grown;e._k=null;e.classList.toggle('grown',grown);}
   let name=bakedName(b,i);
   const building=B[b.k],job=b.job||(b.k==='camp'?campJobAt(b):b.k==='dock'?yardJob(b):null);
-  const working=!!(building&&!b.site&&job&&!jobDone(job));
+  if(b.k==='mine'&&trState(S.activeIsle))e.dataset.mine='';else if(e.hasAttribute('data-mine'))delete e.dataset.mine;
+  const working=!!(building&&!b.site&&(job&&!jobDone(job)||b.k==='mine'&&trState(S.activeIsle)?.minerUntil>now()));
   if(!b.site&&isPen(b))name=penArt(b);
   if(working&&b.k==='mill'&&!calm())name='millTurning';
   const buildingWork=S.work?.i===i&&now()>=S.work.arrive&&['build','home','upgrade'].includes(S.work.kind);
@@ -2963,6 +3022,10 @@ function paintSite(i,b,hint){
   }else if(e._working!==working||e._effect!==effect){
     if(isPen(b))e.children[1].classList.toggle('feeding',working);
     if(e._effect!==effect)paintSiteEffect(e.children[1],b,name,effect);
+  }
+  if(e.hasAttribute('data-mine')&&working!==e._miner){
+    e._miner=working;e.querySelector('.outMiner')?.remove();
+    if(working){const m=new Image();m.alt='';m.className='outMiner';m.src=(reduceSiteMotion.matches?ART.dockhand.stills:ART.dockhand.loops)[handRows.mine];e.insertBefore(m,e.lastChild);}
   }
   e._working=working;e._effect=effect;
   if(b.k==='helipad'&&!b.site){
@@ -3002,7 +3065,7 @@ let cameraFrame=0;
 function requestCameraPaint(){
   if(!cameraFrame)cameraFrame=requestAnimationFrame(()=>{cameraFrame=0;applyCam();});
 }
-function applyCam(){const world=$('world');world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();}
+function applyCam(){const world=$('world');world.classList.toggle('distant',cam.s<.45);world.classList.toggle('near',cam.s>=1.25);world.classList.toggle('close',cam.s>=1.25);world.style.transform=`translate(${cam.x}px,${cam.y}px) scale(${cam.s})`;coverCamera();if($('sheet').classList.contains('outCard'))positionOutCard();}
 const minZoom=.10;
 function clampCam(){
   const v=viewSize,r=isleRing()+(typeof camReach==='function'?camReach():0);
@@ -3017,7 +3080,7 @@ function centerCam(overview=false){
   const scale=(r+.74)/5*W/Math.SQRT2;
   cam.s=overview?Math.min(v.width/(19.2*scale),v.height/(15.4*scale)):Math.min(1.16,Math.max(.86,v.width/440));
   cam.s=Math.max(minZoom,Math.min(2,cam.s));
-  const focus=overview?middle:(S.homeCell??S.workerCell);
+  const focus=overview?middle:((trState(S.activeIsle)?sitesOf('mine')[0]?.[0]:null)??S.homeCell??S.workerCell);
   cam.x=v.width/2-isoX(focus)*cam.s;cam.y=v.height/2-isoY(focus)*cam.s;
   clampCam();applyCam();
   $('mapfit').textContent=overview?(S.home?'กลับไปที่บ้าน':'กลับไปหาลิน'):'ดูทั้งเกาะ';
@@ -3025,8 +3088,9 @@ function centerCam(overview=false){
 }
 $('mapfit').onclick=()=>centerCam($('mapfit').textContent==='ดูทั้งเกาะ');
 const ptrs=new Map();let drag=null;
-$('view').addEventListener('pointerdown',e=>{if(e.target.closest('#placebar,#mapfit,#activity,#manageLand,#cityDesk,.berth-boat,.reserve-marker'))return;$('view').setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+$('view').addEventListener('pointerdown',e=>{if(e.target.closest('#isleHud,#isleFab,#isleDrawer,#fortTools,#placebar,#mapfit,#activity,#manageLand,#cityDesk,.berth-boat,.reserve-marker'))return;$('view').setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(ptrs.size===1){drag={x:e.clientX,y:e.clientY,cx:cam.x,cy:cam.y,moved:false,t:e.target};
+    if(fortDraft&&e.target.closest('.outFort.ghost'))drag.fort=true;
     // Laying roads: a drag that starts on the road network or a free tile beside it paints road instead of panning.
     if(placing==='road'&&!relocation&&!Object.keys(buildCost('road')).length){const t=tileAt(e.clientX,e.clientY);if(t>=0&&(islandNetwork().has(t)||canPlace('road',t)))drag.paint=t;}}
   else if(ptrs.size===2){const[a,b]=[...ptrs.values()];drag={pinch:true,d:Math.hypot(a.x-b.x,a.y-b.y),s:cam.s,mx:(a.x+b.x)/2,my:(a.y+b.y)/2,cx:cam.x,cy:cam.y,moved:true};}});
@@ -3035,6 +3099,11 @@ $('view').addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId)||!drag)re
     const ns=Math.max(minZoom,Math.min(2,drag.s*d/drag.d));const mx=drag.mx-r.left,my=drag.my-r.top;
     cam.x=mx-(mx-drag.cx)*ns/drag.s;cam.y=my-(my-drag.cy)*ns/drag.s;cam.s=ns;clampCam();requestCameraPaint();return;}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.moved&&Math.hypot(dx,dy)>8)drag.moved=true;
+  if(drag.fort&&drag.moved&&fortDraft){
+    const i=tileAt(e.clientX,e.clientY);
+    if(fortDraft.i!==i&&fortTileFree(i,fortDraft.kind)){fortDraft.i=i;drawOutForts();}
+    return;
+  }
   if(drag.paint!=null&&drag.moved){paintRoadTo(tileAt(e.clientX,e.clientY));return;}
   if(drag.moved&&!drag.pinch){cam.x=drag.cx+dx;cam.y=drag.cy+dy;clampCam();requestCameraPaint();}});
 function paintRoadTo(t){
@@ -3233,6 +3302,7 @@ function renderGoal(){
   const outpost=trState(S.activeIsle);
   showText('cityDesk',outpost?TL('สิ่งก่อสร้าง','Buildings'):TL('จัดการเมือง','Manage town'));
   if(outpost){
+    if($('outName')){showText('outName','🏝 '+isleName(S.activeIsle));showText('outRate','💎 '+gemRate(outpost)+TL('/ชม.','/hr'));}
     $('cityDesk').hidden=!!(placing||relocation);
     const working=outpost.minerUntil>now();
     if($('portMine'))showText('portMine',working?TL('จัดการเหมือง','Manage mine'):TL('จ้างคนขุดแร่','Hire miner'));
@@ -3358,6 +3428,9 @@ function scr(i){const e=els[i];if(e){const r=e.getBoundingClientRect();return[r.
 function bump(i){const e=els[i];if(e){e.classList.remove('pop');void e.offsetWidth;e.classList.add('pop');}}
 function tapAt(cx,cy,target){
   if($('sheet').classList.contains('on')){closeSheet();return;}
+  if(fortDraft){const tile=tileAt(cx,cy);if(fortTileFree(tile,fortDraft.kind)){fortDraft.i=tile;drawOutForts();}else toast(TL('เลือกพื้นว่าง','Choose open ground'));return;}
+  const fort=target?.closest?.('.outFort');
+  if(fort?.dataset.kind&&trState(S.activeIsle))return fortCard(fort.dataset.kind);
   const o=target&&target.closest&&target.closest('.o');
   const tile=tileAt(cx,cy);
   const useSprite=o&&!placing&&!relocation&&S.grid[tile]?.k!=='field'&&!(editing&&B[S.grid[tile]?.k]);
@@ -3388,7 +3461,7 @@ function tapAt(cx,cy,target){
     return;
   }
   const b=S.grid[i];
-  if(!b&&trState(S.activeIsle)){if(land(i))outpostCatalog();return;}
+  if(!b&&trState(S.activeIsle)){setOutDrawer(false);return;}
   if(!b){if(wildAt(i))return toast('ป่าชายฝั่ง ตัดไม่ได้ · อัปเกรดบ้านเพื่อขยายเกาะ');if(land(i))openSheet('build');else if(S.stage+1<STAGES.length&&within(i,isleRing()+1))openSheet('king');return;}
   tapThing(i,b);bump(i);
 }
@@ -3541,11 +3614,13 @@ function showTapGuide(host,buttons,caption){
 
 let curSheet=null;
 function sheet(title,html){
+  resetOutCard();
   const panel=$('sheet');dismissTapGuide(panel);panel.innerHTML=`<h3>${title}<button class="x" onclick="closeSheet()">✕</button></h3>${html}`;
   for(const image of panel.querySelectorAll('img[data-art]'))image.src=ART[image.dataset.art].src;
   panel.classList.add('on');
 }
 function closeSheet(keepDrill=false){
+  resetOutCard();
   dismissTapGuide($('sheet'));
   if(curSheet==='linTreasure'&&S.treasureRehearsal&&keepDrill!==true){delete S.treasureRehearsal;save();}
   $('sheet').classList.remove('on');curSheet=null;
@@ -3688,19 +3763,17 @@ function outpostCatalog(){
   const id=activeIsle();if(!trState(id))return;
   curSheet='outpostBuild';
   const mines=sitesOf('mine'),pending=!mines.length&&town().totals.mine;
-  const row=(action,label,img,disabled=false)=>'<button class="landmark" id="'+action+'" '+(disabled?'disabled':'')+'><img alt="" src="'+img+'"><span>'+label+'</span></button>';
-  sheet(TL('สิ่งก่อสร้างเกาะสมบัติ','Treasure island buildings'),
-    '<p>'+TL('หากเสียเกาะ ผู้ชนะได้เหมือง ลานจอดฮอ และแนวป้องกันของเกาะนี้','The winner takes this island’s mine, helipad and defenses.')+'</p>'+
-    row('outpostMine',pending?TL('กำลังสร้างเหมือง','Mine under construction'):TL('เหมืองประจำเกาะ','Island mine'),ART.mine.src,!!pending)+
-    row('buildHelipad',TL('ลานจอดฮอเสบียง','Supply helipad'),ART.helipad.src)+
-    row('fortCatalog',TL('กำแพงและป้อมป้องกัน','Wall and defenses'),marineUrl('tower')));
+  const row=(key,label,img,disabled=false)=>'<button class="btn outChoice" id="'+key+'" '+(disabled?'disabled':'')+'><img alt="" src="'+img+'">'+label+'</button>';
+  sheet(TL('สร้าง','Build'),'<div class="outChoices">'+row('outpostMine',TL('เหมือง','Mine'),ART.mine.src,!!pending)+
+    row('buildHelipad',TL('ลานฮอ','Helipad'),ART.helipad.src)+Object.keys(TREASURE_DEFENSES).map(k=>row('choose-'+k,fortLabel(k),outIcon(k))).join('')+'</div>');
+  useOutCard();
   $('outpostMine').onclick=()=>{
     if(mines.length)return treasureIsland(id);
     const cost=buildCost('mine');if(!has(cost))return toast(costTxt(cost));
     closeSheet();placing='mine';updateLandTools();
   };
   $('buildHelipad').onclick=supplyLanding;
-  $('fortCatalog').onclick=()=>treasureIsland(id);
+  for(const k of Object.keys(TREASURE_DEFENSES))$('choose-'+k).onclick=()=>trState(id)?.def?.[k]?fortCard(k):startFortDraft(k);
 }
 function buildSheet(index=S.era){
   if(trState(S.activeIsle))return outpostCatalog();
@@ -5838,9 +5911,16 @@ function treasureIsland(id){
     const lv=st.def?.[k]||0,cost=scaleCost(Object.fromEntries(Object.entries(d.cost).map(([a,v])=>[a,v*(lv+1)])));
     h+='<div class="row"><div class="ic">'+d.i+'</div><div class="tx"><b>'+d.n+'</b> · ระดับ '+lv+'/'+DEF_MAX+'<br><span class="cost">+'+d.per+' ป้องกันต่อระดับ</span></div>'+(lv<DEF_MAX?'<button class="btn gray" data-trdef="'+k+'">สร้าง<br>'+costTxt(cost)+'</button>':'')+'</div>';
   }
-  sheet(t.i+' '+t.n,h);
-  $('supplyLanding').onclick=()=>{if(activeIsle()!==id)switchIsle(id);if(activeIsle()===id)supplyLanding();};
-  $('fortMap').onclick=()=>fortMap(id);
+  const local=activeIsle()===id;
+  if(local){
+    const action=mining?TL('ต่อกะ','Extend'):TL('จ้างคนขุด','Hire miner');
+    h='<div class="outLine">🪙 '+mc.coin.toLocaleString()+'　·　◷ '+TL('30 นาที','30 min')+'</div><button class="btn primary" id="minerCoin">'+action+'</button>'+
+      '<details><summary>'+TL('⌄ ตัวเลือก','⌄ Options')+'</summary><button class="btn" id="minerGem">💎 '+MINER_GEMS+'</button> <button class="btn" id="minerAd">▶ '+TL('วิดีโอ','Video')+'</button><div class="outLine">🪙 '+oreRate(t).toLocaleString()+TL('/นาที','/min')+'</div></details>';
+  }
+  sheet(local?TL('เหมือง','Mine'):t.i+' '+t.n,h);
+  if(local){useOutCard(sitesOf('mine')[0]?.[0]);$('sheet').querySelector('details').ontoggle=positionOutCard;}
+  if(!local)$('supplyLanding').onclick=()=>{if(activeIsle()!==id)switchIsle(id);if(activeIsle()===id)supplyLanding();};
+  if(!local)$('fortMap').onclick=()=>fortMap(id);
   const hire=(cost={})=>{
     settleTreasure();
     if(trState(id)!==st)return toast(TL('เกาะเปลี่ยนเจ้าของแล้ว','Island ownership changed'));
@@ -5848,7 +5928,7 @@ function treasureIsland(id){
     const from=Math.max(now(),st.minerUntil||0);
     pay(cost);st.minerUntil=from+MINER_SHIFT;
     (st.mineShifts??=[]).push({from,until:st.minerUntil});
-    save();netSync();renderTop();treasureIsland(id);toast(TL('⛏️ เริ่มกะขุดแร่ 30 นาที','⛏️ Added a 30-minute mining shift'));
+    save();netSync();renderTop();if(local&&activeIsle()===id){closeSheet();renderObjs(true);}else treasureIsland(id);toast(TL('⛏️ เริ่มกะขุดแร่ 30 นาที','⛏️ Added a 30-minute mining shift'));
   };
   const orderShift=cost=>requestSpend(TL('จ้างคนขุดแร่ 30 นาที','Hire miner for 30 minutes'),cost,()=>hire(cost));
   $('minerCoin').onclick=()=>{if(!has(mc))return toast(TL('เหรียญไม่พอ','Not enough coins'));orderShift(mc);};
@@ -5886,11 +5966,13 @@ function supplyLanding(){
   const art='<div id="airliftBoard"><img class="landingPad" alt="" src="'+ART.helipad.src+'"><img class="supplyHelo" alt="" src="'+marineUrl('airlift')+'"></div>';
   if(!pad){
     const cost=buildCost('helipad'),busy=town().totals.helipad>0;
-    sheet(title,art+'<p>'+TL('ฮอส่งเสบียงจากเกาะหลักมาใช้บุกจากเกาะนี้','Bring supplies here for raids launched from this island')+'</p><p>'+costTxt(cost)+'</p><button class="btn" id="placeHelipad" '+(busy?'disabled':'')+'>'+ (busy?TL('กำลังก่อสร้าง','Under construction'):TL('เลือกที่ตั้ง','Choose site'))+'</button>');
+    sheet(title,'<div class="outLine">'+costTxt(cost)+'</div><button class="btn" id="placeHelipad" '+(busy?'disabled':'')+'>'+ (busy?TL('กำลังก่อสร้าง','Under construction'):TL('เลือกที่ตั้ง','Choose site'))+'</button>');
+    useOutCard();
     $('placeHelipad').onclick=()=>{if(!has(cost))return toast(TL('วัตถุดิบไม่พอ','Not enough materials'));closeSheet();placing='helipad';updateLandTools();};
     return;
   }
-  sheet(title,art+'<p id="airliftStatus"></p><p>'+TL('อาหาร 2 จานจากคลังร่วม = เสบียง 1 ลังสำหรับบุก 1 ครั้ง','Two meals from shared storage supply one raid')+'</p><button class="btn" id="airliftDispatch">'+TL('ส่งฮอ · 1 นาที','Dispatch · 1 min')+'</button>');
+  sheet(title,art+'<p id="airliftStatus"></p><div class="outLine">🍽 2 → 📦 1</div><button class="btn" id="airliftDispatch">'+TL('ส่งฮอ · 1 นาที','Dispatch · 1 min')+'</button>');
+  useOutCard(sitesOf('helipad')[0]?.[0]);
   $('airliftDispatch').onclick=()=>{
     if(id!==S.activeIsle||readyHelipad()!==pad||pad.flightAt||(pad.crates||0)>=AIRLIFT_CAPACITY||!has({meal:2}))return;
     pay({meal:2});pad.flightAt=now()+AIRLIFT_TIME;save();refreshAirlift();
@@ -5915,7 +5997,7 @@ function fortMap(id,kind='tower'){
   $('sheet').querySelectorAll('[data-shore]').forEach(b=>b.onclick=()=>{
     const n=Number(b.dataset.shore);
     const place=()=>{
-      (st.sectors??={})[kind]=n;save();netSync();fortMap(id,kind);
+      (st.sectors??={})[kind]=n;if(st.positions)delete st.positions[kind];if(activeIsle()===id)drawOutForts();save();netSync();fortMap(id,kind);
     };
     if(trState(id)!==st)return treasureSheet();
     if(lv>0)return place();
@@ -6067,7 +6149,7 @@ function foundColony(id){
   const pick=()=>{let r=Math.random()*total;for(const [k,w] of weights)if((r-=w)<0)return k;return weights[0][0];};
   for(let i=0;i<N*N;i++){
     if(!land(i)||S.grid[i]||Math.hypot(gx(i)-gx(hq),gy(i)-gy(hq))<3||Math.hypot(gx(i)-gx(landing),gy(i)-gy(landing))<2.5)continue;
-    if(Math.random()<.3)S.grid[i]={k:'o',o:pick()};
+    if(!Object.values(st?.positions||{}).some(p=>p.i===i)&&Math.random()<.3)S.grid[i]={k:'o',o:pick()};
   }
 }
 function resetIslandView(){
@@ -6099,6 +6181,9 @@ function syncTreasureView(){
   document.body.classList.toggle('treasure-dock',dock);
   document.body.classList.toggle('treasure-outpost',island);
   bar.hidden=!dock&&!island;
+  if($('isleHud')&&$('isleHud').dataset.isle!==activeIsle()){
+    $('isleHud').dataset.isle=activeIsle();fortDraft=null;$('fortTools').hidden=true;setOutDrawer(false);drawOutForts();
+  }
   if(dock&&!$('portSea').firstChild){
     $('portSea').innerHTML='<img class="portShore" alt=""><img class="portShip" alt=""><h2>'+TL('น่านน้ำเกาะสมบัติ','Treasure waters')+'</h2>';
     $('portSea').querySelector('.portShore').src=ART.terrain;
@@ -6120,11 +6205,153 @@ function leaveCapturedIsle(){
   S.treasurePort=true;
   switchIsle('main',true,true);
 }
+const outArt={tower:'data:image/webp;base64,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',craft:'data:image/webp;base64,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'};
+function outIcon(k){return outArt[k]||marineUrl(k);}
+let outAnchor=null,fortDraft=null;
+function resetOutCard(){
+  if(!$('sheet').classList.contains('outCard'))return;
+  els[outAnchor]?.classList.remove('mineFocus');outAnchor=null;
+  $('sheet').classList.remove('outCard');$('sheet').style.removeProperty('left');$('sheet').style.removeProperty('top');
+}
+function useOutCard(tile=null){
+  outAnchor=tile==null?null:Number(tile);
+  $('sheet').classList.add('outCard');els[outAnchor]?.classList.add('mineFocus');positionOutCard();
+}
+function positionOutCard(){
+  const card=$('sheet');if(!card.classList.contains('outCard'))return;
+  const view=$('view').getBoundingClientRect(),w=card.offsetWidth,h=card.offsetHeight;
+  const x=outAnchor==null?view.left+12:view.left+cam.x+isoX(outAnchor)*cam.s-w/2;
+  const y=outAnchor==null?view.bottom-84-h:view.top+cam.y+isoY(outAnchor)*cam.s+9;
+  card.style.left=Math.max(view.left+7,Math.min(view.right-7-w,x))+'px';
+  card.style.top=Math.max(view.top+6,Math.min(view.bottom-8-h,y))+'px';
+}
+function setOutDrawer(open){
+  const drawer=$('isleDrawer');if(!drawer)return;
+  if(open)showText('outWallet','🪙 '+S.coin.toLocaleString()+'　💎 '+S.gem.toLocaleString());
+  drawer.classList.toggle('open',open);$('isleDrawerMenu').inert=!open;
+  $('isleDrawerHandle').setAttribute('aria-expanded',String(open));$('isleDrawerHandle').textContent=open?'›':'‹';
+}
+function fortLabel(k){
+  const names={tower:['หอธนู','Tower'],wall:['กำแพง','Wall'],grenade:['ป้อมระเบิด','Mortar'],cannon:['ปืนใหญ่','Cannon']};
+  return TL(...names[k]);
+}
+function fortTileFree(i,kind){
+  return Number.isInteger(i)&&i>=0&&i<N*N&&land(i)&&!S.grid[i]&&!wildAt(i)&&
+    !Object.entries(trState(S.activeIsle)?.positions||{}).some(([k,p])=>k!==kind&&p.i===i);
+}
+function nearestFortTile(k,sector){
+  const offsets=[[0,-2],[2,0],[0,2],[-2,0]];
+  const [dx,dy]=offsets[sector]||[1,1];
+  const x=isoX(middle)+dx*W,y=isoY(middle)+dy*W*.6;
+  let best=-1,score=Infinity;
+  for(let i=0;i<N*N;i++){
+    if(!fortTileFree(i,k))continue;
+    const d=Math.hypot(isoX(i)-x,isoY(i)-y);
+    if(d<score){best=i;score=d;}
+  }
+  return best;
+}
+function fortPosition(i){
+  const width=20*W/Math.SQRT2*(isleRing()+.74)/5;
+  return {i,x:.5+(isoX(i)-isoX(middle))/width,y:.5+(isoY(i)-isoY(middle))/(width*1296/1664)};
+}
+function drawOutForts(){
+  const layer=$('fortLayer');if(!layer)return;
+  layer.replaceChildren();
+  const st=trState(S.activeIsle);if(!st)return;
+  const add=(k,i,ghost=false)=>{
+    const node=document.createElement('button');
+    node.className='outFort'+(ghost?' ghost':'');node.dataset.kind=k;
+    node.setAttribute('aria-label',fortLabel(k));node.style.left=isoX(i)+'px';node.style.top=isoY(i)+'px';
+    node.innerHTML='<img alt="" draggable="false" src="'+outIcon(k)+'">';
+    if(ghost){const range=({tower:82,cannon:118,grenade:62,wall:8})[k];
+      node.style.setProperty('--coverage',2*range*(20*W/Math.SQRT2*(isleRing()+.74)/5)/660+'px');}
+    node.onclick=e=>{if(e.detail===0&&!ghost)fortCard(k);};
+    layer.appendChild(node);
+  };
+  let changed=false;
+  for(const key of Object.keys(TREASURE_DEFENSES)){
+    if(!st.def?.[key])continue;
+    let i=st.positions?.[key]?.i;
+    if(!fortTileFree(i,key)){
+      i=nearestFortTile(key,(st.sectors||{})[key]??Object.keys(TREASURE_DEFENSES).indexOf(key));
+      if(i<0)continue;
+      (st.positions??={})[key]=fortPosition(i);changed=true;
+    }
+    if(fortDraft?.kind!==key)add(key,i);
+  }
+  if(changed)save();
+  if(fortDraft)add(fortDraft.kind,fortDraft.i,true);
+}
+function startFortDraft(kind){
+  const st=trState(S.activeIsle);if(!st)return;
+  closeSheet();setOutDrawer(false);
+  const i=st.positions?.[kind]?.i??nearestFortTile(kind,st.sectors?.[kind]);
+  if(i<0)return toast(TL('เคลียร์พื้นที่เพื่อวางป้อม','Clear ground for a defense'));
+  fortDraft={kind,i,id:activeIsle()};$('fortTools').hidden=false;
+  showText('fortPrompt',TL('แตะจุดวาง','Tap to place'));
+  cam.x=viewSize.width/2-isoX(i)*cam.s;cam.y=viewSize.height/2-isoY(i)*cam.s;clampCam();applyCam();drawOutForts();
+}
+function endFortDraft(){fortDraft=null;$('fortTools').hidden=true;drawOutForts();}
+function fortCost(k,lv){return scaleCost(Object.fromEntries(Object.entries(TREASURE_DEFENSES[k].cost).map(([r,v])=>[r,v*(lv+1)])));}
+function confirmFort(){
+  const draft=fortDraft;if(!draft)return;
+  const {kind:k,id,i}=draft,st=trState(id),lv=st?.def?.[k]||0,cost=lv?{}:fortCost(k,0);
+  const apply=()=>{
+    if(fortDraft!==draft||activeIsle()!==id||!st||trState(id)!==st||(st.def?.[k]||0)!==lv||!fortTileFree(i,k)||!has(cost))return;
+    pay(cost);(st.def??={})[k]=lv||1;
+    const p=fortPosition(i);(st.positions??={})[k]=p;
+    const x=p.x-.5,y=p.y-.5;(st.sectors??={})[k]=Math.abs(x)>Math.abs(y)?(x>0?1:3):(y>0?2:0);
+    endFortDraft();save();netSync();renderTop();sfx('build');
+  };
+  requestSpend(fortLabel(k),cost,apply);
+}
+function fortCard(k){
+  const st=trState(S.activeIsle),lv=st?.def?.[k];if(!lv)return;
+  curSheet='outFort';
+  const cost=fortCost(k,lv),title=fortLabel(k)+' · '+lv+'/'+DEF_MAX;
+  sheet(title,(lv<DEF_MAX?'<div class="outLine">'+costTxt(cost)+'</div><button class="btn primary" id="upFort">'+TL('อัปเกรด','Upgrade')+'</button> ':'')+
+    '<button class="btn" id="moveFort">'+TL('ย้าย','Move')+'</button>');
+  useOutCard(st.positions?.[k]?.i);
+  $('moveFort').onclick=()=>startFortDraft(k);
+  if($('upFort'))$('upFort').onclick=()=>requestSpend(title,cost,()=>{
+    if(trState(S.activeIsle)!==st||st.def[k]!==lv||!has(cost))return;
+    pay(cost);st.def[k]++;save();netSync();renderTop();sfx('build');fortCard(k);
+  });
+}
+function initOutHud(){
+  ART.outpostTower={src:outIcon('tower')};
+  const view=$('view');
+  view.insertAdjacentHTML('beforeend','<div id="isleHud"><b id="outName"></b><span id="outRate"></span></div>'+
+    '<div id="isleFab"><button id="outBuild"><img alt="" src="'+outIcon('tower')+'">'+TL('สร้าง','Build')+'</button><button id="outRaid"><img alt="" src="'+outIcon('craft')+'">'+TL('บุก','Raid')+'</button></div>'+
+    '<nav id="isleDrawer"><button id="isleDrawerHandle" aria-controls="isleDrawerMenu" aria-expanded="false" aria-label="'+TL('เมนูเกาะ','Island menu')+'">‹</button><div id="isleDrawerMenu" inert><span id="outWallet"></span></div></nav>'+
+    '<div id="fortTools" hidden><span id="fortPrompt"></span><button id="cancelFort" aria-label="'+TL('ยกเลิก','Cancel')+'">×</button><button id="acceptFort" aria-label="'+TL('ยืนยันวาง','Place defense')+'">✓</button></div>');
+  $('world').insertAdjacentHTML('beforeend','<div id="fortLayer"></div>');
+  $('isleDrawerHandle').onclick=()=>{closeSheet();setOutDrawer(!$('isleDrawer').classList.contains('open'));};
+  const action=fn=>()=>{closeSheet();setOutDrawer(false);if(fortDraft)endFortDraft();fn();};
+  $('outBuild').onclick=action(outpostCatalog);$('outRaid').onclick=action(treasureSheet);
+  const items=[
+    ['mine',TL('⛏ เหมือง','⛏ Mine'),()=>treasureIsland(activeIsle())],
+    ['pad',TL('🚁 เสบียง','🚁 Supplies'),supplyLanding],
+    ['stock',TL('🎒 คลัง','🎒 Storage'),storeSheet],
+    ['islands',TL('🏝 เกาะของฉัน','🏝 My islands'),openIslePanel],
+    ['fit',TL('🔎 ดูทั้งเกาะ','🔎 Overview'),()=>centerCam(true)],
+    ['edit',TL('↔ ย้าย / ขาย','↔ Move / sell'),()=>$('manageLand').click()],
+    ['sell',TL('🪙 ขายเกาะ','🪙 Sell island'),()=>sellIslandSheet('treasure',activeIsle())],
+    ['home',TL('🏝 กลับเกาะหลัก','🏝 Return home'),returnFromTreasure]
+  ];
+  for(const [id,label,fn] of items){
+    const b=document.createElement('button');b.id='out-'+id;b.textContent=label;b.onclick=action(fn);$('isleDrawerMenu').append(b);
+  }
+  $('cancelFort').onclick=endFortDraft;$('acceptFort').onclick=confirmFort;
+  window.addEventListener('resize',positionOutCard);
+}
+
 function initTreasureView(){
   const sea=document.createElement('section');sea.id='portSea';
   const bar=document.createElement('div');bar.id='treasureActions';bar.hidden=true;
   bar.innerHTML='<button id="portMine">'+TL('เหมืองและแนวป้องกัน','Mine and defenses')+'</button><button id="portMap">'+TL('หาเกาะเพื่อบุก','Find an island to raid')+'</button><button id="portHome">'+TL('กลับเกาะหลัก','Return home')+'</button>';
-  $('view').append(sea);$('app').appendChild(bar);
+  $('view').append(sea);$('app').appendChild(bar);initOutHud();
   for(const type of ['pointerdown','pointerup','click'])bar.addEventListener(type,e=>e.stopPropagation());
   $('portMine').onclick=()=>treasureIsland(activeIsle());
   $('portMap').onclick=treasureSheet;$('portHome').onclick=returnFromTreasure;
@@ -7261,24 +7488,26 @@ landingBattle=installLandingBattle();
 // A sold island returns to the islanders (system sale) or passes to the buyer with its walls and posted guards.
 // Transfer completed installations. Rations, jobs, residents and the shared wallet are personal.
 function outpostInfo(info={}){
-  const walls={},sectors={},buildings=[];
+  const walls={},sectors={},positions={},buildings=[];
   for(const k of Object.keys(TREASURE_DEFENSES)){
     const level=info?.walls?.[k],sector=info?.sectors?.[k];
     if(Number.isInteger(level)&&level>0)walls[k]=Math.min(DEF_MAX,level);
     if(Number.isInteger(sector)&&sector>=0&&sector<4)sectors[k]=sector;
+    const p=info?.positions?.[k];
+    if(walls[k]&&p&&Number.isInteger(p.i)&&p.i>=0&&p.i<N*N&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1)positions[k]={i:p.i,x:p.x,y:p.y};
   }
   for(const k of ['mine','helipad']){
     const b=Array.isArray(info?.buildings)?info.buildings.find(x=>x?.k===k):null;
     if(b&&Number.isInteger(b.i)&&b.i>=0&&b.i<N*N)buildings.push({k,i:b.i,expansion:k==='mine'?expansionOf(b):0});
   }
-  return {walls,sectors,buildings:Array.isArray(info?.buildings)?buildings:null};
+  return {walls,sectors,positions,buildings:Array.isArray(info?.buildings)?buildings:null};
 }
 function islandInfo(kind,id){
   if(kind==='treasure'){
     const st=trState(id),grid=isleGrid(id);
     const buildings=grid?Object.entries(grid).filter(([,b])=>outpostBuilding(b.k)&&!b.site)
       .map(([i,b])=>({k:b.k,i:+i,expansion:expansionOf(b)})):st.inheritedBuildings;
-    return {...outpostInfo({buildings,walls:st.def,sectors:st.sectors}),gemRate:gemRate(st),
+    return {...outpostInfo({buildings,walls:st.def,sectors:st.sectors,positions:st.positions}),gemRate:gemRate(st),
       def:trDefense(st),guard:{...st.guard},folk:residents(grid)};
   }
   const st=colonyState(id);return {lv:st.lv};
@@ -7300,7 +7529,7 @@ function dropIsland(kind,id){
 function giveIsland(kind,id,info){
   if(kind==='treasure'){
     const inherited=outpostInfo(info);
-    (S.treasure??={})[id]={privateMine:true,bank:now(),gemSince:now(),gemRate:gemRate(info),sectors:inherited.sectors,
+    (S.treasure??={})[id]={privateMine:true,bank:now(),gemSince:now(),gemRate:gemRate(info),sectors:inherited.sectors,positions:inherited.positions,
       inheritedBuildings:inherited.buildings,minerUntil:0,def:inherited.walls,guard:{...info.guard},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};
   }
   else (S.colonies??={})[id]={lv:Math.max(COLONY_START,info.lv||COLONY_START),since:now()};
@@ -7380,7 +7609,7 @@ async function collectSales(){
 }
 setInterval(collectSales,60000);setTimeout(collectSales,6000);
 {const _ti=treasureIsland;treasureIsland=function(id){const r=_ti.apply(this,arguments);try{
-  if(curSheet==='treasureIsland'&&trState(id)&&!$('sellIsle')){$('sheet').insertAdjacentHTML('beforeend','<p><button class="btn gray" id="sellIsle">💰 ขายเกาะนี้</button></p>');$('sellIsle').onclick=()=>sellIslandSheet('treasure',id);}
+  if(curSheet==='treasureIsland'&&id!==activeIsle()&&trState(id)&&!$('sellIsle')){$('sheet').insertAdjacentHTML('beforeend','<p><button class="btn gray" id="sellIsle">💰 ขายเกาะนี้</button></p>');$('sellIsle').onclick=()=>sellIslandSheet('treasure',id);}
 }catch(e){}return r;};}
 {const _ts=treasureSheet;treasureSheet=function(){const r=_ts.apply(this,arguments);try{
   if($('trArmory')&&!$('isleMarketBtn')){$('trArmory').insertAdjacentHTML('beforebegin','<button class="btn" id="isleMarketBtn">🏪 ตลาดเกาะ</button> ');$('isleMarketBtn').onclick=islandMarketSheet;}
