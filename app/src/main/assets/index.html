@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="118">
+<meta name="game-version" content="119">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -480,7 +480,7 @@ function bbUse(b,kind,p){
 }
 let bbLive=null;
 function bbPractice(){
-  const l=S.treasureLesson;
+  const l=currentTreasureLesson();
   if(!troopEraOpen()||l?.step!=='sail'||l.troops!==2||bbLive)return;
   if(S.bbActive||S.raid||S.pendingSiege)return toast(TL('รอให้กองเรือเที่ยวก่อนกลับมาก่อน','Wait for your previous voyage to finish.'));
   const o={id:'pearl-drill',kind:'practice',lv:9,def:30,name:TL('เกาะหอยมุก · เกาะฝึกของบอท','Pearl Islet · Bot training island')};
@@ -489,7 +489,7 @@ function bbPractice(){
   b.defs=b.defs.slice(0,1);b.defs[0].hp=b.defs[0].max=78;
   b.guards=b.guards.slice(0,1);b.guards[0].hp=b.guards[0].max=20;b.guards[0].dmg=2;b.mines=[];
   b.scene.props=b.scene.props.filter(p=>p[0]!=='hut'&&p[0]!=='mine').slice(0,8);
-  settleIslandWork();closeSheet();bbOpen(b,null,[]);
+  settleIslandWork();closeSheet(true);bbOpen(b,null,[]);
 }
 function bbLaunch(o){
   if(treasureLessonNeeded())return lessonSheet();
@@ -541,7 +541,7 @@ function bbOpen(b,sent,tw){
     '<div id="bbTip"></div><div id="bbLand"></div><div id="bbBar">'+tools+'<button class="btn gray" id="bbQuit">ถอยทัพ</button></div>';
   document.body.appendChild(view);
   const cv=$('bbCanvas'),ctx=cv.getContext('2d');let pick=null,cam={x:0,y:0,z:1},drag=null,moved=0;
-  $('bbName').textContent='⚔️ '+b.o.name;
+  $('bbName').textContent=b.o.name;
   const scene=b.scene;let coast;
   let scouting=chooseBeach;
   const scale=practice?0.64:1;
@@ -550,7 +550,7 @@ function bbOpen(b,sent,tw){
   if(practice)scene.props=scene.props.map(([k,x,y,w])=>[k,...coastPoint([x,y]),w*scale]);
   const seats=SHIPS[shipType].landingSeats;
   const boats=chooseBeach?landingBoats(b.troops,seats):[],boatCount=boats.length;
-  let launched=0;
+  let launched=0,wideZoom=1;
   if(chooseBeach)for(const u of b.troops)u.release=Infinity;
   const landBar=$('bbLand');
   function launchBoat(route){
@@ -568,7 +568,7 @@ function bbOpen(b,sent,tw){
   }
   if(chooseBeach)routes.forEach((route,i)=>{
     const button=document.createElement('button'),name=TL(...BB_DIRECTIONS[i]);
-    button.className='landing-point';button.textContent='⚑ '+name;
+    button.className='landing-point'+(practice?' practice-beach':'');button.textContent=name;
     button.setAttribute('aria-label',TL('ยกพลขึ้นหาด','Land at beach ')+name);
     button.onclick=()=>launchBoat(route);landBar.appendChild(button);
   });
@@ -588,6 +588,7 @@ function bbOpen(b,sent,tw){
     const head=$('bbTop').offsetHeight+(chooseBeach?66:36),foot=$('bbBar').offsetHeight+52;
     const available=Math.max(50,cv.clientHeight-head-foot);
     cam.z=Math.min(Math.max(100,cv.clientWidth-90)*dpr/Math.max(1,right-left),available*dpr/Math.max(1,bottom-top));
+    wideZoom=cam.z;
     cam.x=(left+right)/2;cam.y=(top+bottom)/2+(foot-head)*dpr/(2*cam.z);
     positionBeaches();
   }
@@ -630,7 +631,7 @@ function bbOpen(b,sent,tw){
     if(chooseBeach){
       const next=boats[launched];
       if(practice){
-        $('bbTip').textContent=next?TL('ลิน · แตะชายหาดเพื่อส่งทหารฝึกทั้งสองนาย','Lin · Tap a beach to land both recruits'):TL('ลิน · ดูทหารขึ้นฝั่งแล้วบุกฐานบอทเอง','Lin · Watch your troops land and attack the bot base');
+        $('bbTip').textContent=next?TL('ลิน · แตะหาดที่ต้องการขึ้นฝั่ง','Lin · Tap a landing beach'):TL('ทหารกำลังมุ่งหน้าเข้าฐาน','Troops advancing on the base');
         return;
       }
       $('bbTip').textContent=next
@@ -667,17 +668,20 @@ function bbOpen(b,sent,tw){
     const T=b.time,W=cv.width,H=cv.height;
     // The camera follows the landing party unless the player has just panned.
     if(!scouting&&(launched===boatCount)&&!drag&&now>held){const live=b.troops.filter(u=>u.hp>0&&T>=u.release);
-      const goal=live.length?[live.reduce((n,u)=>n+u.p[0],0)/live.length,live.reduce((n,u)=>n+u.p[1],0)/live.length-30]:b.over?.win?[b.defs[0].p[0],b.defs[0].p[1]-20]:[scene.berth[0],scene.berth[1]-40];
+      const lastRoute=boats[launched-1]?.route;
+      if(live.length&&!calm())cam.z+=(wideZoom*1.44-cam.z)*.035;
+      const goal=live.length?[live.reduce((n,u)=>n+u.p[0],0)/live.length,live.reduce((n,u)=>n+u.p[1],0)/live.length-30]:b.over?.win?[b.defs[0].p[0],b.defs[0].p[1]-20]:lastRoute?lastRoute.dock:[scene.berth[0],scene.berth[1]-40];
       cam.x+=(goal[0]-cam.x)*.04;cam.y+=(goal[1]-cam.y)*.04;}
     ctx.setTransform(1,0,0,1,0,0);
-    const sea=ctx.createLinearGradient(0,0,0,H);sea.addColorStop(0,'#61b9b4');sea.addColorStop(1,'#236777');ctx.fillStyle=sea;ctx.fillRect(0,0,W,H);
+    const sea=ctx.createLinearGradient(0,0,0,H);sea.addColorStop(0,'#18566d');sea.addColorStop(.5,'#3aaca8');sea.addColorStop(1,'#174e69');ctx.fillStyle=sea;ctx.fillRect(0,0,W,H);
     ctx.setTransform(cam.z,0,0,cam.z,W/2-cam.x*cam.z,H/2-cam.y*cam.z);
     if(!coast?.naturalWidth)coast=scene.look?tinted(scene.h.coast,scene.look):battleImage(scene.h.coast);
     if(coast.naturalWidth)ctx.drawImage(coast,scene.hx+(-130-scene.hx)*scale,scene.hy+(-90-scene.hy)*scale,660*scale,513*scale);
     if(chooseBeach){
       for(const r of routes){
-        if(launched<boatCount)line([[r.beach[0]+34*r.dy,r.beach[1]-34*r.dx],[r.beach[0]-34*r.dy,r.beach[1]+34*r.dx]],'#ffe39a',5);
-        line([r.dock,r.beach],'#795b3d',5);line([r.beach,r.inland],'#d9c28f',5);
+        if(launched>=boatCount)continue;
+        line([[r.beach[0]+34*r.dy,r.beach[1]-34*r.dx],[r.beach[0]-34*r.dy,r.beach[1]+34*r.dx]],'#baf7dc',2);
+        ell(r.beach[0],r.beach[1],4,2,'#e6fff7');
       }
     }else line([scene.road[0],scene.road[scene.road.length-1]],'#deca94',6);
     const layers=[];
@@ -687,7 +691,8 @@ function bbOpen(b,sent,tw){
       layers.push({z:d.p[1],draw:()=>{
         if(dead){ell(d.p[0],d.p[1]-2,k.w*.32,k.w*.12,'#3b2e2a');for(let j=0;j<4;j++)ell(d.p[0]+(j-1.5)*6,d.p[1]-4-(j%2)*3,4,2.5,'#6a5a50');return;}
         const shake=d.flinch>T?Math.sin(T*90)*1.2:0;
-        sprite(b.o.pvp&&d.kind==='hq'?'mine':k.art,d.p[0]+shake,d.p[1],k.w,1,d.kind==='hq'?'sepia(.75) saturate(1.5) hue-rotate(-8deg) brightness(1.08)':'sepia(.55) saturate(1.2) hue-rotate(-10deg)');
+        ell(d.p[0],d.p[1],k.w*.33,k.w*.083,'#25474a48');
+        ctx.drawImage(marineTile(d.kind,1),d.p[0]+shake-k.w*.57,d.p[1]-k.w*.54,k.w*1.14,k.w*.84);
         hpBar(d.p[0],d.p[1]-k.w*.95,d.hp/d.max,d.kind==='hq'?'#ffd166':'#ee916a');}});}
     for(const m of b.mines)if(!m.armed&&m.blow)layers.push({z:m.p[1],draw:()=>ell(m.p[0],m.p[1],4,2,'#ff7043')});
     for(const g of b.guards){const dead=g.hp<=0;if(dead&&g.goneAt==null)g.goneAt=T;if(dead&&T-g.goneAt>1.2)continue;
@@ -713,7 +718,13 @@ function bbOpen(b,sent,tw){
       if(elapsed>=returnAt+sailingTime)continue;
       const progress=elapsed<returnAt?Math.min(1,elapsed/sailingTime):1-(elapsed-returnAt)/sailingTime;
       const x=r.water[0]+(r.dock[0]-r.water[0])*progress,y=r.water[1]+(r.dock[1]-r.water[1])*progress;
-      layers.push({z:y-10,draw:()=>sprite('ship'+shipType,x,y+6,53)});
+      const bearing=(Math.round(Math.atan2(r.dy/.56,r.dx)*4/Math.PI)+8)%8;
+      layers.push({z:y-10,draw:()=>{
+        if(progress<1&&!calm()){
+          for(const sign of [-1,1])line([[x-r.dx*17+r.dy*sign*5,y-r.dy*17-r.dx*sign*4],[x-r.dx*31+r.dy*sign*9,y-r.dy*31-r.dx*sign*7]],'#b8e8dd',1.6);
+        }
+        ctx.drawImage(marineTile('craft',bearing),x-31,y-26,62,46);
+      }});
     }
     const boatT=Math.min(1,T/2.2);if(!chooseBeach)layers.push({z:scene.berth[1]+18,draw:()=>sprite('ship1',scene.berth[0]-60*(1-boatT),scene.berth[1]+40+30*(1-boatT),70)});
     layers.sort((a,c)=>a.z-c.z);layers.forEach(l=>l.draw());
@@ -749,7 +760,8 @@ function bbFinish(b,sent,view){
   document.dispatchEvent(new Event('landingbattleend'));
   const o=b.o,win=!!b.over.win;
   if(o.kind==='practice'){
-    if(S.treasureLesson?.step==='sail'&&win){S.treasureLesson.step='defend';save();}
+    const lesson=currentTreasureLesson();
+    if(lesson?.step==='sail'&&win){lesson.step='defend';save();}
     settleIslandWork();render();lessonSheet();return;
   }
   // Survivors sail home, each kind counted back.
@@ -778,7 +790,36 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 #bbBar{position:absolute;left:6px;right:6px;bottom:10px;display:flex;gap:6px;align-items:stretch}
 #bbBar .btn{flex:1;font-size:12px;padding:6px 2px;line-height:1.2}#bbBar .btn.on{outline:3px solid #ffd54a}
 .auto-landing #bbBar{left:auto}.auto-landing #bbBar .btn{padding:9px 14px}.auto-landing #bbTip{bottom:62px}
-#bbEnergy{display:flex;align-items:center;background:#153e39e6;color:#ffe9a8;font:700 15px system-ui;border-radius:12px;padding:0 10px}`;document.head.appendChild(st);}
+#bbEnergy{display:flex;align-items:center;background:#153e39e6;color:#ffe9a8;font:700 15px system-ui;border-radius:12px;padding:0 10px}
+#portSea{display:none}.treasure-dock #view>:not(#portSea):not(#treasureActions){visibility:hidden;pointer-events:none}.treasure-dock #goal,.treasure-dock #nav{display:none}.treasure-dock #world *{animation-play-state:paused!important}
+.treasure-dock #portSea{display:block;position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 64% 49%,#6cd7c2,#197f91 57%,#0b3d57)}.portShore{position:absolute;left:10%;width:100%;top:48%;transform:translateY(-50%)}.portShip{position:absolute;left:14%;top:57%;width:32%}#portSea h2{position:absolute;left:6%;top:6%;font:750 clamp(21px,5vw,32px) system-ui;color:white;text-shadow:0 2px 8px #19454a}
+#treasureActions{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:4px;background:#0a2739ef;border-radius:16px;padding:4px;z-index:3;max-width:100%}#treasureActions[hidden],#portMine[hidden]{display:none}#treasureActions button{border:0;background:transparent;color:#fff;font:600 12px system-ui;white-space:nowrap;padding:9px;border-radius:12px;min-height:44px}.treasure-dock #portMap,#portMine{background:#12675f!important}
+#sheet:has(.drillScene){background:#112e3a;color:#f7fcfa;border:1px solid #436672;max-height:90dvh;box-sizing:border-box}#sheet:has(.drillScene) h3{color:#fff;margin:0 0 8px}#sheet:has(.drillScene) .x{color:white;background:#325362}
+.drillScene{isolation:isolate;height:clamp(195px,44dvh,375px);border-radius:14px;background:radial-gradient(ellipse at 52% 60%,#7ecbbb,#268a98 55%,#144c65);overflow:hidden}
+.drillScene .drillCoast{left:0;top:12%;width:100%;height:92%}.drillScene .drillBase{left:39%;top:37%;width:20%;height:28%}.drillScene .drillCoach{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:7px;align-items:center;pointer-events:none;padding:5px 9px 5px 5px;border:1px solid #719b9e;background:#092b39e8;border-radius:24px;font-size:14px}.drillScene .drillLin{width:32px;height:32px;background-color:#87c4b7}.drillStatus{margin:8px 0 0;color:#c1e5de;font-size:13px}.drillTarget{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);min-height:48px;min-width:56px;width:24%;padding:0;border:0;background:transparent;color:white;font:700 13px system-ui;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+.drillTarget img{position:static;width:100%;height:clamp(40px,8vh,65px);object-fit:contain}.drillTarget span{position:relative;white-space:nowrap;border-radius:18px;padding:4px 10px;background:#0a4553;border:1px solid #92f4dc}.guideTarget span:after,.practice-beach:first-child:after{content:'';position:absolute;inset:-4px;border:2px solid #bbffe9;border-radius:24px;pointer-events:none;animation:tapBeacon 1.6s ease-out infinite}
+@keyframes tapBeacon{from{transform:scale(.87);opacity:1}to{transform:scale(1.32);opacity:0}}
+.drillBanner{position:absolute;left:52%;top:37%;width:2px;height:12%;background:#e9f0d4}.drillBanner:after{content:'';position:absolute;width:15px;height:9px;background:#ff8b69;clip-path:polygon(0 0,100% 0,72% 50%,100% 100%,0 100%)}.drillBanner.ours:after{background:#49f1b7}.drillScene .builtDefense{width:25%;height:25%;top:42%}.builtDefense.wall{left:14%}.builtDefense.tower{left:61%}.drillScene .drillInvader{width:30%;bottom:12%}.counterFire{position:absolute;left:41%;top:63%;height:2px;width:12%;background:#fff38c;transform:rotate(-27deg);animation:fireBeat .6s steps(1) infinite}@keyframes fireBeat{45%{opacity:0}}
+.drillRecruit{position:absolute;width:40px;height:40px;top:60%;left:42%;background-size:320px auto;background-position:0 -320px;animation:recruitWalk .85s steps(8) infinite}.recruit2{left:51%;animation-delay:-.4s}@keyframes recruitWalk{to{background-position:-320px -320px}}
+#bbTop{background:linear-gradient(105deg,#0a2539f5,#153d4eea);border:1px solid #669b9f;color:white;box-shadow:0 3px 12px #13344145;padding:9px 12px;letter-spacing:.02em}#bbName{font:750 16px system-ui}#bbHq{height:5px}#bbHq i{background:#ffa373}#bbClock{font-variant-numeric:tabular-nums;color:#c1ede7}#bbTip{margin:auto;width:fit-content;max-width:90%;padding:6px 12px;background:#0a293be8;color:#e9fcf7;border-radius:16px;text-shadow:none}#bbBar #bbQuit{border:1px solid #92aeb4;background:#102d3b;color:white;border-radius:12px;box-shadow:none}
+#bbLand .landing-point{border:1px solid #9bfbe2;border-radius:16px;background:#093847e8;color:white;font:650 12px system-ui;box-shadow:0 3px 7px #07354544}.landing-point:before{content:'';display:inline-block;width:6px;height:6px;margin-right:4px;transform:rotate(45deg);background:#63efcb}.landing-point:active,.drillTarget:active span{background:#177567}
+@media(prefers-reduced-motion:reduce){.guideTarget span:after,.practice-beach:first-child:after,.drillRecruit,.counterFire{animation:none}}
+
+#sheet.on:has(.drillScene){top:max(5px,env(safe-area-inset-top));bottom:0;display:flex;flex-direction:column;max-height:none;padding:10px;border-radius:20px 20px 0 0;z-index:8}
+#sheet.on .drillScene{flex:1;min-height:165px;height:auto}
+#sheet.on .drillScene .drillCoast{top:6%;height:92%;left:-5%;width:110%}
+#sheet.on .drillScene .drillCoach{top:4%;left:4%;right:4%;min-height:46px;font-size:15px}
+#sheet.on .drillScene .drillBase{top:36%;height:26%;width:25%;left:36%}
+.drillScene .drillTarget{z-index:1}.drillScene .builtDefense{top:46%}
+.drillRaiders{position:absolute;width:9px;height:9px;border:1px solid #442d2c;border-radius:50%;background:#f79773;box-shadow:11px 3px #e98267,-5px 9px #e98267;animation:botAdvance 3s ease-out both}
+@keyframes botAdvance{0%,38%{left:29%;top:74%;opacity:0}48%{opacity:1}100%{left:49%;top:54%;opacity:1}}
+.drillScene[data-phase=counter] .drillBanner{transform-origin:bottom;animation:flagFalls 3.4s ease-in both}
+@keyframes flagFalls{0%,65%{transform:none}100%{transform:scaleY(.3);opacity:.6}}
+@media(prefers-reduced-motion:reduce){.drillRaiders{animation:none;left:46%;top:55%}.drillScene[data-phase=counter] .drillBanner{animation:none}}
+.drillScene[data-phase=training]:after{content:'';position:absolute;left:41%;top:69%;width:20%;height:4px;background:#acf9d2;transform-origin:left;animation:readyTroops 4s linear both;border-radius:3px}
+@keyframes readyTroops{from{transform:scaleX(.02)}to{transform:scaleX(1)}}
+@media(max-height:450px){#sheet.on .drillScene .drillCoach{top:1%;left:1%;right:auto;max-width:52%;font-size:12px}}
+`;document.head.appendChild(st);}
 return {launch:bbLaunch,practice:bbPractice,get active(){return !!bbLive;}};
 }
 </script>
@@ -1924,7 +1965,7 @@ function migrate(s){
   if(s.workerCell===null)s.workerCell=[cell(-1,1),...shoreDistance.keys()].find(i=>land(i)&&!s.grid[i])??middle;
   return restoreBuildPrices(s);
 }
-// Start on the home island every time, before anything is drawn.
+// Resolve the saved island before building the first frame.
 const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky','reserveOnly','rehousing','salvageRun'];
 function homeFirst(){
   try{
@@ -1935,9 +1976,9 @@ function homeFirst(){
       delete d.inv;
     }
     const main=S.isles?.main;
-    // The game always opens on the home island; the island that was open is put back in storage first.
-    if(main){
-      if(S.activeIsle&&S.activeIsle!=='main'&&!S.isles[S.activeIsle]){const d={};for(const k of keys)d[k]=S[k];S.isles[S.activeIsle]=d;}
+    // Captured treasure islands resume in place. Older colony saves still return home.
+    if(main&&!(S.activeIsle&&S.treasure?.[S.activeIsle]&&S.grid)){
+      if(S.activeIsle&&S.activeIsle!=='main'&&!S.isles[S.activeIsle]&&(S.colonies?.[S.activeIsle]||!S.treasurePort)){const d={};for(const k of keys)d[k]=S[k];S.isles[S.activeIsle]=d;}
       for(const k of keys)S[k]=main[k];
       delete S.isles.main;delete S.activeIsle;
     }
@@ -3069,7 +3110,7 @@ function renderGoal(){
   const html=S.tut<GOALS.length?`<span style="font-size:24px">🧔</span><span>${GOALS[S.tut][0]}</span>`:'<span style="font-size:24px">👑</span><span>คุณคือราชาแห่งท้องทะเล! ออกหาเกาะสมบัติหรือแต่งเกาะต่อได้เลย</span>';
   const goal=$('goal');if(goal._html!==html||!goal.firstElementChild){goal.innerHTML=html;goal._html=html;}
 }
-function render(){if(landingBattle?.active)return;renderTop();drawBase();renderObjs();}
+function render(){if(landingBattle?.active)return;renderTop();if(atTreasureDock())return;drawBase();renderObjs();}
 
 // ================= แตะบนเกาะ =================
 let placing=null;
@@ -3298,7 +3339,10 @@ function sheet(title,html){
   for(const image of panel.querySelectorAll('img[data-art]'))image.src=ART[image.dataset.art].src;
   panel.classList.add('on');
 }
-function closeSheet(){$('sheet').classList.remove('on');curSheet=null;}
+function closeSheet(keepDrill=false){
+  if(curSheet==='linTreasure'&&S.treasureRehearsal&&keepDrill!==true){delete S.treasureRehearsal;save();}
+  $('sheet').classList.remove('on');curSheet=null;
+}
 document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>openSheet(b.dataset.p));
 function openSheet(p){curSheet=p;if(placing||relocation||editing){editing=false;stopPlace();}
   ({build:buildSheet,orders:ordersSheet,store:storeSheet,market:marketSheet,raid:treasureSheet,king:kingSheet,dock:dockSheet,camp:campSheet})[p]();}
@@ -4573,7 +4617,7 @@ function describeCamp(){
   return n<6?'เปิดเมนูสร้างเพื่อให้ลินเก็บไม้จนครบ หรือแตะไม้ริมชายหาด · ไม้ '+n+'/6':'เก็บไม้ครบแล้ว · เปิดเมนูสร้าง แล้วเลือกจุดตั้งเพิง';
 }
 function storyIntro(){
-  if(S.seenStory)return;
+  if(S.seenStory||S.treasurePort||S.treasure?.[S.activeIsle])return;
   modal(`<div class="portrait" aria-hidden="true"></div><h2>ลิน กับเกาะหลังพายุ</h2><p>พายุซัดลินขึ้นฝั่ง เมื่อฟื้นขึ้นมา เธอเห็นไม้จากซากเรือเกยหาดอยู่ใกล้ ๆ คืนนี้เธอต้องหาที่หลบลม</p><p>ช่วยลินเก็บไม้ 6 ท่อน แล้วเลือกที่แห้ง ๆ สักแห่งเพื่อสร้างเพิงหลังแรก</p><button class="btn" id="landfall">ขึ้นฝั่ง</button>`);
   const portrait=$('mbox').querySelector('.portrait');
   portrait.style.backgroundImage='url('+ART.portrait+')';
@@ -4623,6 +4667,11 @@ function animateWorker(){
     if(landingBattle?.active){
       islandSample.last=0;
       document.addEventListener('landingbattleend',()=>requestAnimationFrame(frame),{once:true});
+      return;
+    }
+    if(atTreasureDock()){
+      islandSample.last=0;
+      document.addEventListener('treasureworldresume',()=>requestAnimationFrame(frame),{once:true});
       return;
     }
     requestAnimationFrame(frame);
@@ -4690,6 +4739,66 @@ for(const el of document.querySelectorAll('.berth-boat'))el.onclick=()=>openShee
 for(const kind of Object.keys(RESERVES))$('reserve-'+kind).onclick=()=>openBranch(kind);
 $('cityDesk').onclick=()=>{editing=false;stopPlace();citySheet();};
 // ================= เริ่มเกม =================
+// Cache the miniature fleet and island installations once per bearing.
+const marineTiles=new Map();
+function marineTile(kind,direction=0){
+  const key=kind+direction;
+  if(marineTiles.has(key))return marineTiles.get(key);
+  const cv=document.createElement('canvas');cv.width=240;cv.height=176;
+  const ctx=cv.getContext('2d'),faces=[],a=Math.PI*direction/4;
+  const rotate=([x,y,z])=>[x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),z];
+  const project=([x,y,z])=>[120+x*2.48,112+y*1.39-z*2.48];
+  function slab(points,z,h,top,sides){
+    const low=points.map(([x,y])=>rotate([x,y,z]));
+    const high=low.map(([x,y])=>[x,y,z+h]);
+    for(let i=0;i<low.length;i++){
+      const j=(i+1)%low.length;
+      if(low[j][0]-low[i][0]>0)continue;
+      const dx=low[j][0]-low[i][0],dy=low[j][1]-low[i][1];
+      faces.push({points:[low[i],low[j],high[j],high[i]],fill:sides[dy>Math.abs(dx)*.4?0:1]});
+    }
+    faces.push({points:high,fill:top});
+  }
+  const box=(x,y,w,d,z,h,top,sides)=>slab([[x-w/2,y-d/2],[x+w/2,y-d/2],[x+w/2,y+d/2],[x-w/2,y+d/2]],z,h,top,sides);
+  const rim=(x,y,w,d,c)=>[[x-w+c,y-d],[x+w-c,y-d],[x+w,y-d+c],[x+w,y+d-c],[x+w-c,y+d],[x-w+c,y+d],[x-w,y+d-c],[x-w,y-d+c]];
+  const steel=['#526f78','#304954'],dark=['#244449','#17353d'],glass=['#39cec5','#166c83'],orange=['#d57236','#914424'];
+  if(kind==='craft'){
+    slab(rim(0,0,37,13,5),0,5,'#365864',dark);
+    slab(rim(0,0,36,12,4),5,2,'#99b1af',steel);
+    box(6,0,48,16,7,1,'#526c72',dark);
+    for(let x=-10;x<24;x+=7)box(x,0,1.1,13,8,.4,'#8fa4a2',steel);
+    for(const y of [-10,10]){
+      box(3,y,58,3,7,4,'#e2e8d9',steel);box(22,y,7,3,11,1,'#ffc178',orange);
+    }
+    box(-23,0,14,19,7,7,'#b7d7d1',steel);box(-23,0,12,17,14,3,'#3f7480',glass);box(-23,0,15,20,17,1.5,'#eff2d8',steel);
+    for(const x of [27,31,34])box(x,0,1.4,17,7,1,'#f5b865',orange);
+  }else{
+    const hq=kind==='hq',wall=kind==='wall',w=hq?31:wall?28:20,d=hq?21:wall?7:14;
+    slab(rim(0,0,w,d,4),0,3,'#91a8a4',steel);
+    slab(rim(0,0,w-3,d-2,3),3,wall?11:8,'#c1cdc0',steel);
+    if(!wall){
+      slab(rim(-2,-2,w-8,d-5,3),11,6,'#59848a',glass);
+      slab(rim(-2,-2,w-7,d-4,3),17,2,'#e9e6cc',steel);
+      if(hq){
+        box(-7,-3,18,11,19,1,'#243e55',dark);
+        for(let x=-13;x<2;x+=4)box(x,-3,.65,10,20,.3,'#67aabd',steel);
+        box(12,0,1.6,1.6,19,10,'#f4cd95',steel);box(12,0,5,2,28,1,'#ff9d53',orange);
+      }else{
+        box(0,0,11,8,19,4,'#748f90',steel);box(9,1,18,3,21,2,'#394f56',dark);
+        if(kind==='cannon')box(16,1,6,5,21,3,'#557077',steel);
+      }
+    }
+    for(const x of [-w+5,w-5])box(x,d-2,2.4,2.5,3,5,'#ffca86',orange);
+  }
+
+  for(const face of faces){ctx.beginPath();face.points.map(project).forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=face.fill;ctx.fill();}
+  marineTiles.set(key,cv);return cv;
+}
+const marineUrls=new Map();
+function marineUrl(key){
+  if(!marineUrls.has(key))marineUrls.set(key,marineTile(key,key==='craft'?7:1).toDataURL());
+  return marineUrls.get(key);
+}
 S=load();homeFirst();
 function retirePirateVoyage(){
   delete S.boards;delete S.searchDecks;delete S.embarkCount;
@@ -4736,17 +4845,17 @@ function retireStockpileDefenses(){
 function bootGame(){
   if(window.__booted)return;window.__booted=true;
   const steps=[
-    ()=>{S.workerRobots??=robotsWorking();},migrateGems,migrateTrucks,restoreEra,retireStockpileDefenses,legacyHarbor,advanceEra,migrateShifts,
+    initTreasureView,()=>{S.workerRobots??=robotsWorking();},migrateGems,migrateTrucks,restoreEra,retireStockpileDefenses,legacyHarbor,advanceEra,migrateShifts,
     settleIslandWork,spawnTick,
     ()=>{if(typeof resetIslandView==='function')resetIslandView();else{render();centerCam();}},
-    save,animateWorker,storyIntro,
+    save,animateWorker,storyIntro,()=>{if(S.treasurePort&&(treasureLessonNeeded()||S.treasureRehearsal))lessonSheet();},
     ()=>{if(S.raid&&jobDone(S.raid))raidResult();}
   ];
   for(const f of steps){try{f();}catch(e){window.__errs?.push('boot: '+String(e.message).slice(0,160));}}
 }
 setInterval(()=>{
   if(landingBattle?.active)return;
-  settleIslandWork();if(S.salvageRun&&!S.work)gatherForHome();spawnTick();renderTop();if(!$('spendDialog').open){if(placing||relocation)drawBase();renderObjs(true);}
+  settleIslandWork();if(S.salvageRun&&!S.work)gatherForHome();if(!atTreasureDock())spawnTick();renderTop();if(!atTreasureDock()&&!$('spendDialog').open){if(placing||relocation)drawBase();renderObjs(true);}
   if(S.raid&&jobDone(S.raid)&&(battleSession||$('modal').style.display!=='flex')){closeSheet();raidResult();return;}
   if(curSheet==='dock'&&$('sheet').classList.contains('on'))updateDock();
   else if($('sheet').classList.contains('on')&&(curSheet==='camp'||(curSheet==='raid'&&S.raid))){const sc=$('sheet').scrollTop;openSheet(curSheet);$('sheet').scrollTop=sc;}
@@ -5178,7 +5287,7 @@ function settleTreasure(){
       const atk=t.def*(.75+Math.random()*.5),hold=Math.random()*100<trChance(trDefense(st),atk);
       const at=st.nextAttack;
       if(hold){st.nextAttack=at+(25+Math.random()*35)*60000;(S.trLog??=[]).unshift({id:t.id,t:at,win:true});}
-      else{delete S.treasure[t.id];if(activeIsle()===t.id){try{switchIsle('main',true);}catch(e){}}if(S.isles)delete S.isles[t.id];(S.trLog??=[]).unshift({id:t.id,t:at,win:false});if(t0-at<120000||!S.trLostSeen)toast('🏹 ชาวพื้นเมืองชิง'+t.n+'คืนไปแล้ว',3500);break;}
+      else{delete S.treasure[t.id];if(activeIsle()===t.id){try{leaveCapturedIsle();}catch(e){}}if(S.isles)delete S.isles[t.id];(S.trLog??=[]).unshift({id:t.id,t:at,win:false});if(t0-at<120000||!S.trLostSeen)toast('🏹 ชาวพื้นเมืองชิง'+t.n+'คืนไปแล้ว',3500);break;}
     }
   }
   if(S.trLog)S.trLog.length=Math.min(S.trLog.length,8);
@@ -5194,11 +5303,13 @@ function settleTreasureVoyage(){
     save();modal('<div class="big">🏴‍☠️</div><h2 style="margin:4px">'+t.n+'</h2><p><b>ยึดเกาะไม่สำเร็จ</b> อาวุธที่ใช้เสียไปแล้ว · เพิ่มกำลังแล้วลองใหม่</p><button class="btn" onclick="closeModal();treasureSheet()">ตกลง</button>');
   }
 }
+function currentTreasureLesson(){return S.treasureRehearsal||S.treasureLesson;}
 function treasureLessonNeeded(){return troopEraOpen()&&S.treasureLesson?.step!=='done';}
 function lessonSheet(){
-  if(!treasureLessonNeeded()||landingBattle?.active)return;
+  if((!treasureLessonNeeded()&&!S.treasureRehearsal)||landingBattle?.active)return;
   if(!S.treasureLesson){S.treasureLesson={step:'camp',troops:0};save();}
-  const lesson=S.treasureLesson;
+  enterTreasureWaters();
+  const lesson=currentTreasureLesson();
   if(lesson.step==='training'&&jobDone(lesson.job)){
     lesson.troops=lesson.job.n;delete lesson.job;lesson.step='sail';save();
   }else if(lesson.step==='counter'&&now()>=lesson.until){
@@ -5206,64 +5317,49 @@ function lessonSheet(){
   }
   curSheet='linTreasure';
   const step=lesson.step,fort=TREASURE_DEFENSES[lesson.fort];
-  const button=(key,label)=>'<button class="btn" data-lesson="'+key+'">'+label+'</button>';
-  let say='',actions='',scene='',status='';
-  switch(step){
-    case 'camp':
-      say=TL('ฉันลินจ้ะ! วันนี้เราจะลองยึดเกาะหอยมุกของบอท เริ่มที่ค่ายฝึกทหาร ใช้ข้าวกล่องคนละ 1 กล่อง ฉันเตรียมค่าย ข้าวกล่อง และเรือฝึกไว้ให้แล้ว','I’m Lin! Let’s capture the bot’s Pearl Islet. Each recruit needs one boxed meal. I’ve brought a practice camp, meals and a boat.');
-      actions=button('train',TL('ฝึกทหาร 2 นาย · 🍱 2','Train 2 troops · 🍱 2'));break;
-    case 'training':
-      say=TL('ทหารกำลังฝึก พอพร้อมแล้วเราจะลงเรือไปด้วยกัน','Your recruits are training. When they’re ready we’ll sail together.');
-      break;
-    case 'sail':
-      say=TL('ทหารพร้อมแล้ว! พอเห็นเกาะ ให้แตะชายหาดหนึ่งครั้ง เรือจะไปส่งทั้งสองนาย แล้วพวกเขาจะบุกฐานเอง','Both troops are ready! Tap a beach when the island appears. The boat lands your troops and they attack the base on their own.');
-      actions=button('sail',TL('⛵ บุกเกาะหอยมุก','⛵ Raid Pearl Islet'));break;
-    case 'defend':
-      say=TL('ยึดได้แล้ว! ธงนี้เป็นของเรา บนเกาะจริงให้เปิดหน้าเหมืองแล้วสร้างแนวป้องกัน ลองเลือกสร้างสักอย่าง ฉันเตรียมวัสดุฝึกไว้ให้','We captured it! On a real island, open the mine to build defenses. Choose a defense here using my practice supplies.');
-      for(const k of ['wall','tower']){
-        const d=TREASURE_DEFENSES[k];actions+=button(k,d.i+' '+TL('สร้าง','Build ')+d.n+' · 🛡️ +'+d.per);
-      }
-      break;
-    case 'fortified':
-      say=TL('แนวป้องกันพร้อมแล้ว บนเกาะจริงการเพิ่มระดับป้อมและส่งทหารรักษาเกาะจะช่วยให้ตั้งรับได้ดีขึ้น ลองดูว่าจะเกิดอะไรขึ้นเมื่อบอทส่งกองที่ใหญ่กว่ามาชิงคืน','Defense is ready. On real islands, upgrade defenses and post guards to improve your chances. Watch what happens when a stronger bot force returns.');
-      actions=button('counter',TL('ดูบอทบุกคืน','Watch the counterattack'));break;
-    case 'counter':
-      say=TL('บอทกำลังขึ้นฝั่ง แนวป้องกันของเรากำลังต้านไว้','The bot is landing. Our defense is holding them off.');break;
-    case 'lost':
-      say=TL('ธงเปลี่ยนมือแล้วจ้ะ เมื่อเสียเกาะ รายได้จากเหมืองนั้นจะหยุด รอบนี้เสียเฉพาะเกาะฝึก ทีนี้เลือกเกาะสมบัติที่จะบุกเองได้เลย','The flag has changed hands. Losing an island stops income from its mine. Only the practice island was lost. You can now choose your own target.');
-      actions=button('done',TL('เลือกเกาะสมบัติเอง','Choose a treasure island'));break;
-    default:return;
+  const owned=['defend','fortified','counter'].includes(step);
+  const training=step==='camp'||step==='training';
+  const labels={
+    camp:['แตะค่ายเพื่อฝึกทหาร','Tap the camp to train'],training:['กำลังฝึกทหาร','Training recruits'],
+    sail:['แตะเรือเพื่อออกเดินทาง','Tap the boat to sail'],defend:['แตะตำแหน่งที่จะตั้งแนวป้องกัน','Tap a site to build a defense'],
+    fortified:['แตะเรือที่กำลังเข้ามา','Tap the approaching boat'],counter:['ตั้งรับที่ชายหาด','Hold the beach'],
+    lost:['เสียเกาะฝึกแล้ว แตะแผนที่เพื่อเลือกเกาะของคุณ','Practice island lost. Tap the chart to choose an island']
+  };
+  if(!labels[step])return;
+  const hot=(key,label,x,y,art,primary=true)=>'<button class="drillTarget'+(primary?' guideTarget':'')+'" style="--x:'+x+'%;--y:'+y+'%" data-lesson="'+key+'">'+(art?'<img src="'+art+'" alt="">':'')+'<span>'+label+'</span></button>';
+  const soldier=i=>'<i class="drillRecruit recruit'+i+'" style="background-image:url('+ART.fighters+')"></i>';
+  let scene='<img class="drillCoast" alt=""><img class="drillBase" src="'+(training?ART.camp.src:marineUrl('hq'))+'" alt="">';
+  if(!training)scene+='<i class="drillBanner '+(owned?'ours':'theirs')+'"></i>';
+  if(step==='camp')scene+=hot('train',TL('ฝึก 2 นาย','Train 2'),48,51,null);
+  if(step==='training'||step==='sail')scene+=soldier(1)+soldier(2);
+  if(step==='sail')scene+=hot('sail',TL('ลงเรือ','Board'),66,76,marineUrl('craft'));
+  if(step==='defend'){
+    scene+=hot('wall',TL('กำแพง','Wall'),27,61,marineUrl('wall'))+hot('tower',TL('ป้อม','Tower'),74,62,marineUrl('tower'),false);
   }
-  if(step==='camp'||step==='training'){
-    status=TL('ค่ายฝึกทหารของลิน','Lin’s practice camp');scene='<img class="drillCamp" data-art="camp" alt="">';
-  }else{
-    const ours=['defend','fortified','counter'].includes(step);
-    status=TL('เกาะหอยมุก · ','Pearl Islet · ')+(ours?TL('เกาะของเรา','Our island'):TL('เกาะของบอท','Bot island'));
-    scene='<img class="drillCoast" alt=""><img class="drillHut" data-art="hut" alt=""><b class="drillFlag">'+(ours?'🚩':'🏴‍☠️')+'</b>';
-    if(fort)scene+='<img class="drillFort" data-art="'+(lesson.fort==='wall'?'wall':'lookout')+'" alt="">';
-    if(step==='counter')scene+='<img class="drillInvader" data-art="ship2" alt=""><span class="drillImpact" aria-hidden="true">💥</span>';
-    if(ours)status+=' · 🛡️ '+(60+(fort?.per||0));
-    if(step==='lost')status+=' · '+TL('เหมืองหยุดส่งรายได้','Mine income stopped');
-  }
+  if(fort)scene+='<img class="builtDefense '+lesson.fort+'" src="'+marineUrl(lesson.fort)+'" alt="">';
+  if(step==='fortified')scene+=hot('counter',TL('ตั้งรับ','Defend'),21,77,marineUrl('craft'));
+  if(step==='counter')scene+='<i class="drillRaiders"></i><img class="drillInvader" src="'+marineUrl('craft')+'" alt=""><i class="counterFire"></i>';
+  if(step==='lost')scene+=hot('done',TL('เปิดแผนที่','Open chart'),50,77,null);
+  const status=training?TL('ค่ายฝึกของลิน','Lin’s camp'):TL('เกาะหอยมุก','Pearl Islet')+' · '+(owned?TL('ของเรา','Ours'):TL('ของบอท','Bot island'))+(owned?' · 🛡 '+(60+(fort?.per||0)):step==='lost'?' · '+TL('รายได้จากเหมืองหยุดแล้ว','Mine income stopped'):'');
   const timer=step==='training'||step==='counter'?'<span id="drillTime" role="timer"></span>':'';
-  sheet(TL('ฝึกยึดเกาะกับลิน','Treasure training with Lin'),'<div class="drillBoard">'+scene+'</div><p class="drillStatus">'+status+' '+timer+'</p><div class="drillCoach"><span class="drillLin" aria-hidden="true"></span><p>'+say+'</p></div><div class="drillActions">'+actions+'</div>');
+  sheet(TL('ฝึกกับลิน','Train with Lin'),'<div class="drillBoard drillScene" data-phase="'+step+'">'+scene+'<div class="drillCoach"><span class="drillLin"></span><strong>'+TL(...labels[step])+'</strong></div></div><div class="drillStatus" role="status">'+status+' '+timer+'</div>');
   $('sheet').querySelector('.drillLin').style.backgroundImage='url('+ART.portrait+')';
-  const coast=$('sheet').querySelector('.drillCoast');if(coast)coast.src=ART.terrain;
+  $('sheet').querySelector('.drillCoast').src=ART.terrain;
   $('sheet').querySelectorAll('[data-lesson]').forEach(btn=>btn.onclick=()=>{
-    if(S.treasureLesson!==lesson||lesson.step!==step)return;
+    if(currentTreasureLesson()!==lesson||lesson.step!==step)return;
     switch(btn.dataset.lesson){
       case 'train':lesson.job={s:now(),d:4,n:2};lesson.step='training';break;
       case 'sail':return landingBattle.practice();
       case 'wall':case 'tower':lesson.fort=btn.dataset.lesson;lesson.step='fortified';break;
       case 'counter':lesson.until=now()+3000+fort.per*40;lesson.step='counter';break;
-      case 'done':S.treasureLesson={step:'done'};save();return treasureSheet();
+      case 'done':delete S.treasureRehearsal;S.treasureLesson={step:'done'};save();return treasureSheet();
     }
     save();lessonSheet();
   });
   if(timer)updateLessonClock();
 }
 function updateLessonClock(){
-  const l=S.treasureLesson,el=$('drillTime');if(!el)return;
+  const l=currentTreasureLesson(),el=$('drillTime');if(!el)return;
   const end=l.step==='training'?l.job.s+l.job.d*1000:l.until;
   if(now()>=end)return lessonSheet();
   const txt='⏳ '+fmt(Math.ceil((end-now())/1000));if(el.textContent!==txt)el.textContent=txt;
@@ -5274,6 +5370,7 @@ function treasureSheet(){
   if(!troopEraOpen()&&!Object.keys(S.treasure||{}).length){
     curSheet='treasure';return sheet('🏝️ เกาะสมบัติ','<p>'+troopUnlockText()+'</p>');
   }
+  enterTreasureWaters();
   settleTreasureVoyage();settleTreasure();
   curSheet='treasure';
   const atk=trAttackPower(),v=S.trVoyage;
@@ -5287,11 +5384,13 @@ function treasureSheet(){
     else h+='<span class="cost">'+(locked?'ปลดล็อกที่เลเวล '+t.lv:'ชาวพื้นเมืองครอบครอง · ป้องกัน 🛡️ '+t.def+' · โอกาสชนะโดยประมาณ '+siegeChance({kind:'treasure',id:t.id,name:t.n,def:t.def,forts:TREASURE_FORTS[TREASURES.indexOf(t)],lv:t.lv},atk)+'%')+'</span></div><button class="btn" data-trtake="'+t.id+'" '+(locked||v||S.raid?'disabled':'')+'>⚔️ บุก</button></div>';
   }
   if(S.trLog?.length)h+='<h4>เหตุการณ์ล่าสุด</h4>'+S.trLog.map(e=>{const t=TREASURES.find(x=>x.id===e.id);return '<p class="cost">'+(e.win?'🛡️ ป้องกัน':'🏴‍☠️ เสีย')+t.n+'</p>';}).join('');
+  if(troopEraOpen()&&S.treasureLesson?.step==='done')h+='<button class="btn gray" id="repeatDrill">'+TL('ฝึกกับลินอีกครั้ง','Practice with Lin again')+'</button>';
   sheet('🏆 เกาะมหาสมบัติ',h);
+  if($('repeatDrill'))$('repeatDrill').onclick=()=>{S.treasureRehearsal??={step:'camp',troops:0};save();lessonSheet();};
   $('trArmory').onclick=armorySheet;
   if(troopEraOpen()){
-    $('trArmory').insertAdjacentHTML('beforebegin','<button class="btn" id="treasureCamp">'+(campSite()?'🪖 ฝึกทหาร':'⛺ สร้างค่ายฝึกทหาร')+'</button> ');
-    $('treasureCamp').onclick=()=>{if(campSite())return campSheet();buildPick.b1='camp';buildSheet(1);};
+    $('trArmory').insertAdjacentHTML('beforebegin','<button class="btn" id="treasureCamp">'+(campSite()?'🪖 ฝึกทหาร':'กลับไปสร้างค่ายฝึกทหาร')+'</button> ');
+    $('treasureCamp').onclick=()=>{if(campSite())return campSheet();returnFromTreasure();buildPick.b1='camp';buildSheet(1);};
   }
   $('sheet').querySelectorAll('[data-trview]').forEach(b=>b.onclick=()=>treasureIsland(b.dataset.trview));
   $('sheet').querySelectorAll('[data-trgo]').forEach(b=>b.onclick=()=>switchIsle(b.dataset.trgo));
@@ -5396,6 +5495,7 @@ function applySiege(siege,win,r=null){
   }else{
     const t=TREASURES.find(x=>x.id===id);
     if(win&&!trState(id)){(S.treasure??={})[id]={bank:now(),minerUntil:0,def:{},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};give({xp:80});}
+    if(win&&trState(id)){switchIsle(id,true);save();render();toast(TL('ยึดสำเร็จ · ','Island secured · ')+t.n);return;}
     save();render();
     modal('<div class="big">'+(win?t.i:'🏴‍☠️')+'</div><h2 style="margin:4px">'+t.n+'</h2><p><b>'+(win?'ยึดเกาะสำเร็จ!':'ยึดเกาะไม่สำเร็จ')+'</b> '+(win?'จ้างคนงานขุดแร่ ขายแร่ได้ 🪙 '+oreRate(t).toLocaleString('th-TH')+' ต่อนาที · มีโล่ 30 นาทีก่อนชาวพื้นเมืองกลับมาชิง':r?siegeTip(r):'')+'</p><button class="btn" onclick="closeModal();'+(win?'treasureIsland(\''+id+'\')':'treasureSheet()')+'">'+(win?'ดูเกาะ':'ตกลง')+'</button>');
   }
@@ -5470,16 +5570,56 @@ function resetIslandView(){
   $('world').dataset.isle=activeIsle();
   centerCam();render();updateIsleButton();
 }
-function switchIsle(id,force=false){
+function atTreasureDock(){return !!S.treasurePort&&!S.treasure?.[S.activeIsle];}
+function syncTreasureView(){
+  const bar=$('treasureActions');if(!bar)return;
+  const dock=atTreasureDock(),island=!!S.treasure?.[S.activeIsle];
+  const wasDock=document.body.classList.contains('treasure-dock');
+  document.body.classList.toggle('treasure-dock',dock);
+  bar.hidden=!dock&&!island;
+  if(dock&&!$('portSea').firstChild){
+    $('portSea').innerHTML='<img class="portShore" alt=""><img class="portShip" alt=""><h2>'+TL('น่านน้ำเกาะสมบัติ','Treasure waters')+'</h2>';
+    $('portSea').querySelector('.portShore').src=ART.terrain;
+    $('portSea').querySelector('.portShip').src=marineUrl('craft');
+  }
+  $('portMine').hidden=!island;
+  if(wasDock&&!dock)document.dispatchEvent(new Event('treasureworldresume'));
+}
+function enterTreasureWaters(){
+  if(!S.treasurePort){S.treasurePort=true;save();}
+  syncTreasureView();
+}
+function returnFromTreasure(){
+  closeSheet();closeIslePanel();S.treasurePort=false;
+  if(activeIsle()!=='main')switchIsle('main',true);
+  else{syncTreasureView();settleIslandWork();render();save();}
+}
+function leaveCapturedIsle(){
+  S.treasurePort=true;
+  switchIsle('main',true,true);
+}
+function initTreasureView(){
+  const sea=document.createElement('section');sea.id='portSea';
+  const bar=document.createElement('div');bar.id='treasureActions';bar.hidden=true;
+  bar.innerHTML='<button id="portMine">'+TL('เหมืองและแนวป้องกัน','Mine and defenses')+'</button><button id="portMap">'+TL('เลือกเกาะสมบัติ','Choose island')+'</button><button id="portHome">'+TL('กลับเกาะหลัก','Return home')+'</button>';
+  $('view').append(sea,bar);
+  for(const type of ['pointerdown','pointerup','click'])bar.addEventListener(type,e=>e.stopPropagation());
+  $('portMine').onclick=()=>treasureIsland(activeIsle());
+  $('portMap').onclick=treasureSheet;$('portHome').onclick=returnFromTreasure;
+  syncTreasureView();
+}
+function switchIsle(id,force=false,keepWaters=false){
   if(id===activeIsle()||!ownsIsle(id))return;
   if(force){placing=null;relocation=null;try{updateLandTools();}catch(e){}}
   if(placing||relocation)return toast('วางหรือย้ายให้เสร็จก่อนข้ามเกาะ');
+  S.treasurePort=keepWaters||!!S.treasure?.[id];
   closeSheet();editing=false;closeIslePanel();
   settleIslandWork();
   stashIsle();
   if(S.isles?.[id])loadIsle(id);else if(id!=='main'&&ISLE_LOOK[id])foundColony(id);else{loadIsle(activeIsle());return;}
   stroll=null;restUntil=now()+1200;roadUndo=[];
-  save();resetIslandView();
+  syncTreasureView();save();resetIslandView();
+  if(keepWaters)return;
   toast(isleIcon(id)+' '+isleName(id));
 }
 function updateIsleButton(){
@@ -5950,7 +6090,7 @@ async function netSync(){
     for(const e of res.inbox||[]){
       const t=TREASURES.find(x=>x.id===e.island);if(!t)continue;
       if(e.win&&trState(t.id)){
-        delete S.treasure[t.id];if(activeIsle()===t.id){try{switchIsle('main',true);}catch(err){}}if(S.isles)delete S.isles[t.id];
+        delete S.treasure[t.id];if(activeIsle()===t.id){try{leaveCapturedIsle();}catch(err){}}if(S.isles)delete S.isles[t.id];
         (S.trLog??=[]).unshift({id:t.id,t:Date.parse(e.at)||now(),win:false,by:e.by});
         modal('<div class="big">🏴‍☠️</div><h2 style="margin:4px">'+t.n+'</h2><p><b>'+e.by+'</b> บุกยึด'+t.n+'ของคุณไปแล้ว ทหารที่ประจำเกาะหายไปด้วย<br>ฝึกทหารรักษาเกาะเพิ่มแล้วไปยึดคืน</p><button class="btn" onclick="closeModal()">ตกลง</button>');
       }else if(!e.win)toast('🛡️ ป้องกัน'+t.n+'จาก '+e.by+' ได้');
@@ -5978,6 +6118,7 @@ function pvpTarget(o){
 async function pvpSheet(){
   if(treasureLessonNeeded())return lessonSheet();
   if(!troopEraOpen())return treasureSheet();
+  enterTreasureWaters();
   curSheet='pvp';
   sheet('🏝️ เกาะสมบัติของผู้เล่น','<p>กำลังค้นหาเกาะสมบัติของผู้เล่นคนอื่น…</p>');
   let list=[];
@@ -6013,7 +6154,9 @@ async function pvpSheet(){
     else if(!win)msg='ทหารของ '+siege.name+' ป้องกันเกาะไว้ได้';
     else if(!trState(t.id)){(S.treasure??={})[t.id]={bank:now(),minerUntil:0,def:{},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};give({xp:80});msg='ยึด'+t.n+'จาก '+siege.name+' ได้แล้ว! มีโล่ 2 ชั่วโมง';}
     else{give({coin:loot});msg='คุณมี'+t.n+'อยู่แล้ว เลยขนแร่กลับมา 🪙 '+loot.toLocaleString('th-TH');}
+    if(res.ok&&win&&S.treasurePort&&trState(t.id))switchIsle(t.id,true);
     save();render();netSync();
+    if(res.ok&&win){toast(msg,3500);return;}
     modal('<div class="big">'+(win&&res.ok?t.i:'🏴‍☠️')+'</div><h2 style="margin:4px">'+t.n+'</h2><p>'+msg+'</p><button class="btn" onclick="closeModal()">ตกลง</button>');
   }).catch(()=>{reporting=false;S.pendingSiege=siege;siege.win=!!win;save();toast('ต่อเซิร์ฟเวอร์ไม่ได้ · จะส่งผลการบุกอีกครั้งภายหลัง');setTimeout(()=>{if(S.pendingSiege===siege)applySiege(siege,win);},60000);});
 };}
@@ -6408,6 +6551,9 @@ function pointTutorial(){
   if(curSheet==='linTreasure'&&sheetOn()){
     hand.style.display=spot.style.display=coach.style.display='none';updateLessonClock();return;
   }
+  if(S.treasurePort||S.treasure?.[S.activeIsle]){
+    hand.style.display=spot.style.display=coach.style.display='none';return;
+  }
   let step=null;
   try{
     const modalOpen=$('modal').style.display==='flex';
@@ -6582,7 +6728,7 @@ function islandValue(kind,id){
   return Math.round(Object.entries(rate).reduce((n,[k,v])=>n+(k==='coin'?v:price(k)*v),0)*10+c.def*20*infl());
 }
 function dropIsland(kind,id){
-  if(activeIsle()===id){try{switchIsle('main',true);}catch(e){}}
+  if(activeIsle()===id){try{if(kind==='treasure')leaveCapturedIsle();else switchIsle('main',true);}catch(e){}}
   if(S.isles)delete S.isles[id];
   if(kind==='treasure')delete S.treasure[id];else delete S.colonies[id];
 }
@@ -6689,7 +6835,7 @@ function repairHome(){
       return true;
     }
     // An open island the player no longer owns sends them home.
-    if(S.activeIsle&&!ownsIsle(S.activeIsle)&&S.isles?.main){const lost=S.activeIsle;loadIsle('main');if(S.isles)delete S.isles[lost];save();resetIslandView();return true;}
+    if(S.activeIsle&&!ownsIsle(S.activeIsle)&&S.isles?.main){const lost=S.activeIsle;if(TREASURES.some(t=>t.id===lost))S.treasurePort=true;loadIsle('main');syncTreasureView();if(S.isles)delete S.isles[lost];save();resetIslandView();return true;}
   }catch(e){}
   return false;
 }
