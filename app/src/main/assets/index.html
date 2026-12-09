@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="137">
+<meta name="game-version" content="138">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <script>
@@ -315,7 +315,7 @@ const BB_DEF={
   grenade:{n:'บังเกอร์ระเบิดมือ',en:'Grenade bunker',art:'fortGrenade',scale:1.1,w:48,hp:170,hpS:40,range:62,dmg:20,dmgS:5,rate:2.2,splash:22,energy:3},
   mortar:{n:'บังเกอร์ปืนครก',en:'Mortar bunker',art:'fortMortar',scale:1.1,w:50,hp:210,hpS:50,range:150,min:30,dmg:30,dmgS:8,rate:3,splash:18,energy:4},
   tower:{n:'หอสังเกตการณ์',en:'Watchtower',art:'outpostTower',scale:.66,w:46,hp:150,hpS:35,range:130,dmg:9,dmgS:3,rate:1.3,energy:3},
-  pit:{n:'หลุมเพาะทหาร',en:'Garrison foxhole',art:'fortPit',scale:1.1,w:50,hp:230,hpS:55,range:78,energy:3},
+  pit:{n:'หลุมเพาะทหาร',en:'Garrison foxhole',art:'fortPit',scale:1,w:30,hp:110,hpS:25,range:78,energy:1},
   quarters:{n:'บ้านพัก',en:'Quarters',art:'fortQuarters',scale:1.02,w:58,hp:200,hpS:50,energy:2},
   hq:{n:'กระท่อมหัวหน้าเผ่า',en:'Chief’s hut',art:'hut',w:84,hp:420,hpS:200,energy:0}
 };
@@ -389,12 +389,12 @@ function bbSetup(o,seed,party){
   const rank=k=>Math.max(0,Math.min(DEF_MAX,Math.floor(Number(posted[k])||0)));
   // Player islands: exactly what the owner built. Bot islands: a bunker line that grows with the island.
   let plan;
-  if(o.pvp)plan=Object.keys(TREASURE_DEFENSES).filter(k=>rank(k)>0).map(k=>[k,rank(k)]);
+  if(o.pvp)plan=Object.keys(TREASURE_DEFENSES).filter(k=>k!=='pit'&&rank(k)>0).map(k=>[k,rank(k)]);
   else{
     const lv=Math.min(DEF_MAX,1+Math.floor(s/3));
     plan=[['tower',lv]];
     if(s>=1)plan.push(['mg',lv]);
-    if(s>=2)plan.push(['pit',lv],['quarters',Math.max(1,lv-1)]);
+    if(s>=2)plan.push(['quarters',Math.max(1,lv-1)]);
     if(s>=3)plan.push(['mortar',lv]);
     if(s>=4)plan.push(['grenade',lv]);
     if(s>=5)plan.push(['mg',lv]);
@@ -419,6 +419,18 @@ function bbSetup(o,seed,party){
     const p=anchor&&!defs.some(d=>d.kind===kind)?anchor:candidates.find(p=>defs.every(d=>dist(d.p,p)>=24));
     if(!p)return;
     const d=BB_DEF[kind];defs.push({kind,lv:level,mul:bbLevelHit(level),p:[...p],hp:Math.round((d.hp+d.hpS*s)*bbLevelHp(level)),ready:1+rng()});});
+  // Trench sections: the owner's own layout, or a short line facing the landing beach on bot islands.
+  const trenchLv=o.pvp?rank('pit'):s>=2?Math.min(DEF_MAX,1+Math.floor(s/3)):0;
+  if(trenchLv){
+    let anchors=o.pvp?(info.trench||[]).map(p=>[-130+660*p.x,-90+513*p.y]):[];
+    if(!anchors.length){
+      const n=o.pvp?1:1+trenchLv,base=spots.find(p=>defs.every(d=>dist(d.p,p)>=30))||[hq.p[0],hq.p[1]+40];
+      const vx=base[0]-hq.p[0],vy=base[1]-hq.p[1],l=Math.hypot(vx,vy)||1;
+      for(let k=0;k<n;k++){const off=(k-(n-1)/2)*15;anchors.push([base[0]-vy/l*off,base[1]+vx/l*off*.6]);}
+    }
+    const d=BB_DEF.pit;
+    for(const p of anchors.slice(0,trenchMax(trenchLv)))defs.push({kind:'pit',lv:trenchLv,mul:bbLevelHit(trenchLv),p:[...p],hp:Math.round((d.hp+d.hpS*s)*bbLevelHp(trenchLv)),ready:1});
+  }
   const mines=[];for(let k=0;k<(o.pvp?0:s+1);k++){const a=rng()*Math.PI*2,r=40+rng()*60;mines.push({p:[hq.p[0]+Math.cos(a)*r,hq.p[1]+Math.sin(a)*r*.6+20],armed:true});}
   const guards=[];const g=o.pvp?t.defenders.length:3+s*2;
   for(let k=0;k<g;k++){const a=k/g*Math.PI*2,r=26+(k%2)*14;guards.push({side:1,p:[hq.p[0]+Math.cos(a)*r,hq.p[1]+Math.sin(a)*r*.6+10],hp:40+8*s,max:40+8*s,dmg:5+s,range:70,rate:1.4,ready:rng()*1.4,weapon:'musket',walk:0,face:-1,mode:0});}
@@ -431,7 +443,7 @@ function bbSetup(o,seed,party){
   // Foxholes take posted guards first (bots fill theirs with islanders); quarters bunk fresh riflemen.
   for(const d of defs){
     if(d.kind==='pit'){
-      const room=pitRoom(d.lv);d.crew=[];
+      const room=PIT_SEATS;d.crew=[];
       if(o.pvp){
         for(const g of guards.filter(g=>GUARDS[g.unit]).slice(0,room)){guards.splice(guards.indexOf(g),1);d.crew.push({...g,ready:1+rng()});}
       }else for(let k=0;k<room;k++)d.crew.push({hp:40+8*s,max:40+8*s,dmg:5+s,range:s>=3?95:70,rate:1.4,ready:1+rng(),weapon:'musket'});
@@ -567,7 +579,7 @@ function bbStep(b){
   // nearest foxhole and fight from inside it; with no foxhole left they hold their post.
   const alarm=b.troops.some(u=>u.hp>0&&T>=u.release);
   for(const g of b.guards){g.mode=0;if(g.hp<=0){g.mode=5;continue;}
-    const hole=alarm?bbNearest(b.defs,g.p,d=>d.kind==='pit'&&(d.crew?.length||0)<pitRoom(d.lv)*2&&dist(d.p,g.p)<75):null;
+    const hole=alarm?bbNearest(b.defs,g.p,d=>d.kind==='pit'&&(d.crew?.length||0)<PIT_SEATS&&dist(d.p,g.p)<75):null;
     if(hole){
       g.prone=false;
       if(bbMove(g,hole.p,46)||dist(g.p,hole.p)<6){
@@ -882,7 +894,7 @@ function bbOpen(b,sent,tw){
         const img=d.kind!=='hq'&&k.art&&ART[k.art]?battleImage(k.art):null;
         if(img?.naturalWidth){const w=k.w*(k.scale||1),h=w*img.naturalHeight/img.naturalWidth;ctx.drawImage(img,d.p[0]+shake-w/2,d.p[1]-h+k.w*.14,w,h);}
         else ctx.drawImage(marineTile(d.kind,1),d.p[0]+shake-k.w*.57,d.p[1]-k.w*.54,k.w*1.14,k.w*.84);
-        if(d.kind==='pit'&&d.crew?.length){ctx.fillStyle='#fff3c8';ctx.font='bold 7px system-ui';ctx.textAlign='center';ctx.fillText('🪖'+d.crew.length,d.p[0],d.p[1]+9);}
+        if(d.kind==='pit'&&d.crew?.length){ctx.fillStyle='#fff3c8';ctx.font='bold 5px system-ui';ctx.textAlign='center';ctx.fillText('🪖'+d.crew.length,d.p[0],d.p[1]+9);}
         if(d.kind==='quarters'&&d.alarm&&d.bunk?.length&&!calm()){const a=(T*3)%1;ell(d.p[0]+12,d.p[1]-k.w*.7,2+a*2,2+a*2,'rgba(255,70,60,'+(1-a)+')');}
         hpBar(d.p[0],d.p[1]-k.w*.95,d.hp/d.max,d.kind==='hq'?'#ffd166':'#ee916a');}});}
     for(const m of b.mines)if(!m.armed&&m.blow)layers.push({z:m.p[1],draw:()=>ell(m.p[0],m.p[1],4,2,'#ff7043')});
@@ -1091,6 +1103,7 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 .outFort.ghost{pointer-events:auto;filter:drop-shadow(0 0 3px #2ee5bc);opacity:.85}
 .outFort.ghost:before{content:'';position:absolute;left:50%;top:83%;transform:translate(-50%,-50%);width:var(--coverage);height:calc(var(--coverage) / 1.18);border:2px solid #63e6c5;border-radius:50%;background:#36d7af25;pointer-events:none}
 #fortLayer{position:absolute;inset:0;pointer-events:none;z-index:1500}
+.outFort.trench{width:44px;height:46px}
 .treasure-outpost #view{overflow:clip}
 .treasure-outpost #sheet:not(.on){visibility:hidden}
 #sheet.outCard .btn.primary{background:linear-gradient(#ffe68c,#f7bb38);color:#163f40;border-color:#edc765;box-shadow:0 2px 0 #af7b25;width:100%}
@@ -3897,7 +3910,7 @@ function outpostCatalog(){
     closeSheet();placing='mine';updateLandTools();
   };
   $('buildHelipad').onclick=supplyLanding;
-  for(const k of Object.keys(TREASURE_DEFENSES))$('choose-'+k).onclick=()=>trState(id)?.def?.[k]?fortCard(k):startFortDraft(k);
+  for(const k of Object.keys(TREASURE_DEFENSES))$('choose-'+k).onclick=()=>trState(id)?.def?.[k]?fortCard(k,k==='pit'?0:null):startFortDraft(k);
 }
 function buildSheet(index=S.era){
   if(trState(S.activeIsle))return outpostCatalog();
@@ -5226,8 +5239,11 @@ const TREASURE_DEFENSES={
 const FORT_ALIAS={wall:'mg',cannon:'mortar'};
 function fortKey(k){return FORT_ALIAS[k]||k;}
 const FORT_RANGE={mg:90,grenade:62,mortar:150,tower:130,pit:78,quarters:10};
-const PIT_SEATS=2,QUARTERS_BEDS=2;
-function pitRoom(lv){return PIT_SEATS*(lv||0);}
+// Patch 138: the foxhole is a wall-like trench. Each section seats 2 soldiers; the trench level (1–4)
+// sets how many sections may be laid: 3 / 6 / 9 / 12 (24 soldiers, the most the command posts can hold).
+const PIT_SEATS=2,QUARTERS_BEDS=2,TRENCH_PER_LEVEL=3,TRENCH_SECTION={coin:300,plank:3,stone:3};
+function trenchMax(lv){return TRENCH_PER_LEVEL*(lv||0);}
+function pitRoom(lv,sections){return PIT_SEATS*(sections??trenchMax(lv));}
 const FORT_TIPS={
   mg:['ยิงรัวใส่ทหารที่ขึ้นหาด','Rapid fire on the beach'],
   grenade:['ขว้างระเบิดใส่กลุ่มทหาร ระยะใกล้','Short-range blasts on groups'],
@@ -5238,7 +5254,12 @@ const FORT_TIPS={
 };
 function migrateForts(){
   const move=o=>{if(!o)return;for(const [old,k] of Object.entries(FORT_ALIAS))if(old in o){if(!(k in o))o[k]=o[old];delete o[old];}};
-  for(const st of Object.values(S.treasure||{})){move(st.def);move(st.sectors);move(st.positions);}
+  for(const st of Object.values(S.treasure||{})){move(st.def);move(st.sectors);move(st.positions);
+    // Levels stop at 4. A single old foxhole becomes the first trench section.
+    for(const k of Object.keys(st.def||{}))if(st.def[k]>DEF_MAX)st.def[k]=DEF_MAX;
+    if(st.def?.pit&&!Array.isArray(st.trench))st.trench=st.positions?.pit?[{...st.positions.pit}]:[];
+    if(st.positions?.pit)delete st.positions.pit;
+  }
   if(S.treasureLesson&&S.treasureLesson.step!=='done')S.treasureLesson={step:'done'};
   delete S.treasureRehearsal;
 }
@@ -5247,7 +5268,7 @@ const TREASURE_WEAPONS={
   keg:{n:'ระเบิดดินดำ',i:'💥',power:35,cost:{coin:650,iron:4},use:'ระเบิดกลางแถวชาวพื้นเมืองตอนเริ่มรบ'},
   raider:{n:'เรือจู่โจมเร็ว',i:'🛶',power:45,cost:{coin:900,plank:12},use:'ส่งทหารขึ้นเกาะสมบัติเร็วขึ้น'}
 };
-const MINER_SHIFT=30*60000,TREASURE_SAIL=120000,TREASURE_SHIELD=30*60000,DEF_MAX=5;
+const MINER_SHIFT=30*60000,TREASURE_SAIL=120000,TREASURE_SHIELD=30*60000,DEF_MAX=4;
 const TREASURE_SCOUT_COST=20000;
 function gemRate(info){return [1,2,3].includes(info?.gemRate)?info.gemRate:1;}
 function gemIntel(info){return TL('ประมาณ '+gemRate(info)+' 💎/ชม.','About '+gemRate(info)+' 💎/hr');}
@@ -5800,8 +5821,18 @@ function fortLabel(k){
   return d?TL(d.n,d.en):k;
 }
 function fortTileFree(i,kind){
+  const st=trState(S.activeIsle);
   return Number.isInteger(i)&&i>=0&&i<N*N&&land(i)&&!S.grid[i]&&!wildAt(i)&&
-    !Object.entries(trState(S.activeIsle)?.positions||{}).some(([k,p])=>k!==kind&&p.i===i);
+    !Object.entries(st?.positions||{}).some(([k,p])=>k!==kind&&p.i===i)&&
+    !(st?.trench||[]).some((p,n)=>p.i===i&&!(kind==='pit'&&fortDraft?.seg===n));
+}
+// Free ground next to the last trench section, so a new section extends the line.
+function trenchTile(st){
+  const last=st.trench?.[st.trench.length-1];
+  if(!last)return nearestFortTile('pit',st.sectors?.pit);
+  let best=-1,score=Infinity;
+  for(let i=0;i<N*N;i++){if(!fortTileFree(i,'pit'))continue;const d=Math.hypot(isoX(i)-isoX(last.i),isoY(i)-isoY(last.i));if(d<score){best=i;score=d;}}
+  return best;
 }
 function nearestFortTile(k,sector){
   const offsets=[[0,-2],[2,0],[0,2],[-2,0]];
@@ -5823,19 +5854,25 @@ function drawOutForts(){
   const layer=$('fortLayer');if(!layer)return;
   layer.replaceChildren();
   const st=trState(S.activeIsle);if(!st)return;
-  const add=(k,i,ghost=false)=>{
+  let changed=false;
+  const add=(k,i,ghost=false,seg=null)=>{
     const node=document.createElement('button');
-    node.className='outFort'+(ghost?' ghost':'');node.dataset.kind=k;
+    node.className='outFort'+(ghost?' ghost':'')+(k==='pit'?' trench':'');node.dataset.kind=k;
     node.setAttribute('aria-label',fortLabel(k));node.style.left=isoX(i)+'px';node.style.top=isoY(i)+'px';
     node.innerHTML='<img alt="" draggable="false" src="'+outIcon(k)+'">';
     if(ghost){const range=FORT_RANGE[k]||10;
       node.style.setProperty('--coverage',2*range*(20*W/Math.SQRT2*(isleRing()+.74)/5)/660+'px');}
-    node.onclick=e=>{if(e.detail===0&&!ghost)fortCard(k);};
+    node.onclick=e=>{if(e.detail===0&&!ghost)fortCard(k,seg);};
     layer.appendChild(node);
   };
-  let changed=false;
+  // Trench sections, each its own tile.
+  if(st.def?.pit){
+    st.trench??=[];
+    if(!st.trench.length){const i=nearestFortTile('pit',st.sectors?.pit??4);if(i>=0){st.trench.push(fortPosition(i));changed=true;}}
+    st.trench.forEach((p,n)=>{if(!(fortDraft?.kind==='pit'&&fortDraft.seg===n))add('pit',p.i,false,n);});
+  }
   for(const key of Object.keys(TREASURE_DEFENSES)){
-    if(!st.def?.[key])continue;
+    if(!st.def?.[key]||key==='pit')continue;
     let i=st.positions?.[key]?.i;
     if(!fortTileFree(i,key)){
       i=nearestFortTile(key,(st.sectors||{})[key]??Object.keys(TREASURE_DEFENSES).indexOf(key));
@@ -5847,12 +5884,14 @@ function drawOutForts(){
   if(changed)save();
   if(fortDraft)add(fortDraft.kind,fortDraft.i,true);
 }
-function startFortDraft(kind){
+function startFortDraft(kind,seg=null){
   const st=trState(S.activeIsle);if(!st)return;
   closeSheet();setOutDrawer(false);
-  const i=st.positions?.[kind]?.i??nearestFortTile(kind,st.sectors?.[kind]);
-  if(i<0)return toast(TL('เคลียร์พื้นที่เพื่อวางป้อม','Clear ground for a defense'));
-  fortDraft={kind,i,id:activeIsle()};$('fortTools').hidden=false;
+  if(kind==='pit'&&seg===null)seg='new';
+  fortDraft={kind,i:-1,id:activeIsle(),seg};
+  const i=kind==='pit'?(seg==='new'?trenchTile(st):st.trench?.[seg]?.i):st.positions?.[kind]?.i??nearestFortTile(kind,st.sectors?.[kind]);
+  if(!(i>=0)){fortDraft=null;return toast(TL('เคลียร์พื้นที่เพื่อวางป้อม','Clear ground for a defense'));}
+  fortDraft.i=i;$('fortTools').hidden=false;
   showText('fortPrompt',TL('แตะจุดวาง','Tap to place'));
   cam.x=viewSize.width/2-isoX(i)*cam.s;cam.y=viewSize.height/2-isoY(i)*cam.s;clampCam();applyCam();drawOutForts();
 }
@@ -5860,7 +5899,18 @@ function endFortDraft(){fortDraft=null;$('fortTools').hidden=true;drawOutForts()
 function fortCost(k,lv){return scaleCost(Object.fromEntries(Object.entries(TREASURE_DEFENSES[k].cost).map(([r,v])=>[r,v*(lv+1)])));}
 function confirmFort(){
   const draft=fortDraft;if(!draft)return;
-  const {kind:k,id,i}=draft,st=trState(id),lv=st?.def?.[k]||0,cost=lv?{}:fortCost(k,0);
+  const {kind:k,id,i}=draft,st=trState(id),lv=st?.def?.[k]||0;
+  if(k==='pit'){
+    const adding=draft.seg==='new',cost=!lv?fortCost('pit',0):adding?scaleCost(TRENCH_SECTION):{};
+    if(adding&&lv&&(st.trench?.length||0)>=trenchMax(lv))return toast(TL('ช่องเต็ม · อัปเกรดหลุมเพื่อเพิ่มช่อง','All sections used · upgrade for more'));
+    return requestSpend(fortLabel(k),cost,()=>{
+      if(fortDraft!==draft||activeIsle()!==id||!st||trState(id)!==st||(st.def?.pit||0)!==lv||!fortTileFree(i,k)||!has(cost))return;
+      pay(cost);(st.def??={}).pit=lv||1;st.trench??=[];
+      if(adding)st.trench.push(fortPosition(i));else st.trench[draft.seg]=fortPosition(i);
+      endFortDraft();save();netSync();renderTop();sfx('build');
+    });
+  }
+  const cost=lv?{}:fortCost(k,0);
   const apply=()=>{
     if(fortDraft!==draft||activeIsle()!==id||!st||trState(id)!==st||(st.def?.[k]||0)!==lv||!fortTileFree(i,k)||!has(cost))return;
     pay(cost);(st.def??={})[k]=lv||1;
@@ -5870,20 +5920,22 @@ function confirmFort(){
   };
   requestSpend(fortLabel(k),cost,apply);
 }
-function fortCard(k){
+function fortCard(k,seg=null){
   const st=trState(S.activeIsle),lv=st?.def?.[k];if(!lv)return;
   curSheet='outFort';
   const cost=fortCost(k,lv),title=fortLabel(k)+' · '+lv+'/'+DEF_MAX;
-  const posted=Object.values(st.guard||{}).reduce((a,b)=>a+b,0);
-  const note=k==='pit'?'🪖 '+Math.min(posted,pitRoom(lv))+'/'+pitRoom(lv)+TL(' ในหลุม',' inside'):k==='quarters'?'🪖 '+QUARTERS_BEDS*lv+TL(' นาย',' soldiers'):TL(...FORT_TIPS[k]);
-  sheet(title,'<div class="outLine">'+note+'</div>'+(k==='pit'?'<button class="btn" id="pitPost">'+TL('ส่งทหารลงหลุม','Post guards')+'</button> ':'')+(lv<DEF_MAX?'<div class="outLine">'+costTxt(cost)+'</div><button class="btn primary" id="upFort">'+TL('อัปเกรด','Upgrade')+'</button> ':'')+
+  const posted=Object.values(st.guard||{}).reduce((a,b)=>a+b,0),sections=st.trench?.length||0;
+  const note=k==='pit'?TL('ช่อง ','Sections ')+sections+'/'+trenchMax(lv)+' · 🪖 '+Math.min(posted,pitRoom(lv,sections))+'/'+pitRoom(lv,sections):k==='quarters'?'🪖 '+QUARTERS_BEDS*lv+TL(' นาย',' soldiers'):TL(...FORT_TIPS[k]);
+  const more=k==='pit'&&sections<trenchMax(lv);
+  sheet(title,'<div class="outLine">'+note+'</div>'+(more?'<button class="btn" id="pitAdd">'+TL('วางช่องเพิ่ม','Add section')+' · '+costTxt(scaleCost(TRENCH_SECTION))+'</button> ':'')+(k==='pit'?'<button class="btn" id="pitPost">'+TL('ส่งทหารลงหลุม','Post guards')+'</button> ':'')+(lv<DEF_MAX?'<div class="outLine">'+costTxt(cost)+'</div><button class="btn primary" id="upFort">'+TL('อัปเกรด','Upgrade')+'</button> ':'')+
     '<button class="btn" id="moveFort">'+TL('ย้าย','Move')+'</button>');
-  useOutCard(st.positions?.[k]?.i);
-  $('moveFort').onclick=()=>startFortDraft(k);
-  if($('pitPost'))$('pitPost').onclick=()=>commandSheet('guard',()=>fortCard(k));
+  useOutCard(k==='pit'?st.trench?.[seg??0]?.i:st.positions?.[k]?.i);
+  $('moveFort').onclick=()=>startFortDraft(k,k==='pit'?(seg??0):null);
+  if($('pitAdd'))$('pitAdd').onclick=()=>startFortDraft('pit','new');
+  if($('pitPost'))$('pitPost').onclick=()=>commandSheet('guard',()=>fortCard(k,seg));
   if($('upFort'))$('upFort').onclick=()=>requestSpend(title,cost,()=>{
     if(trState(S.activeIsle)!==st||st.def[k]!==lv||!has(cost))return;
-    pay(cost);st.def[k]++;save();netSync();renderTop();sfx('build');fortCard(k);
+    pay(cost);st.def[k]++;save();netSync();renderTop();sfx('build');fortCard(k,seg);
   });
 }
 function initOutHud(){
@@ -6453,7 +6505,7 @@ function pvpTarget(o){
   t.id='pvp-'+x.id+'-'+x.island;t.forts=[];t.isle=x.island;t.natives=true;t.pvp=true;t.stage=0;t.workers=[];
   t.baseDef=t.def=info.def||60;t.loot={};t.owner=x.name;t.trait=(base?.n||'')+'ของผู้เล่น';
   // Two miners stand guard on every island; posted guards and walls make it harder.
-  const walls=Object.entries(outpostInfo(info).walls).reduce((n,[k,v])=>n+v*(TREASURE_DEFENSES[k]?.per||0),0),m=1+walls/300,ref=NATIVE_REF;
+  const walls=Object.entries(outpostInfo(info).walls).reduce((n,[k,v])=>n+v*(TREASURE_DEFENSES[k]?.per||0),0),m=1+walls/1000,ref=NATIVE_REF;
   const list=[{role:'owner',kind:null,mul:1.6},{role:'guard',kind:null,mul:1}];
   for(const [k,v] of Object.entries(info.guard||{}))for(let i=0;i<Math.min(v,20);i++)list.push({role:'guard',kind:k,mul:PVP_UNIT[k]||1});
   // Islanders living in the owner's homes come out to help, armed with stones.
@@ -7068,14 +7120,18 @@ function outpostInfo(info={}){
     const b=Array.isArray(info?.buildings)?info.buildings.find(x=>x?.k===k):null;
     if(b&&Number.isInteger(b.i)&&b.i>=0&&b.i<N*N)buildings.push({k,i:b.i,expansion:k==='mine'?expansionOf(b):0});
   }
-  return {walls,sectors,positions,buildings:Array.isArray(info?.buildings)?buildings:null};
+  const ok=p=>p&&Number.isInteger(p.i)&&p.i>=0&&p.i<N*N&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1;
+  let trench=Array.isArray(info?.trench)?info.trench.filter(ok).slice(0,trenchMax(walls.pit||0)).map(p=>({i:p.i,x:p.x,y:p.y})):[];
+  if(walls.pit&&!trench.length&&positions.pit)trench=[positions.pit];
+  delete positions.pit;
+  return {walls,sectors,positions,trench,buildings:Array.isArray(info?.buildings)?buildings:null};
 }
 function islandInfo(kind,id){
   if(kind==='treasure'){
     const st=trState(id),grid=isleGrid(id);
     const buildings=grid?Object.entries(grid).filter(([,b])=>outpostBuilding(b.k)&&!b.site)
       .map(([i,b])=>({k:b.k,i:+i,expansion:expansionOf(b)})):st.inheritedBuildings;
-    return {...outpostInfo({buildings,walls:st.def,sectors:st.sectors,positions:st.positions}),gemRate:gemRate(st),
+    return {...outpostInfo({buildings,walls:st.def,sectors:st.sectors,positions:st.positions,trench:st.trench}),gemRate:gemRate(st),
       def:trDefense(st),guard:{...st.guard},folk:residents(grid)};
   }
   const st=colonyState(id);return {lv:st.lv};
@@ -7097,7 +7153,7 @@ function dropIsland(kind,id){
 function giveIsland(kind,id,info){
   if(kind==='treasure'){
     const inherited=outpostInfo(info);
-    (S.treasure??={})[id]={privateMine:true,bank:now(),gemSince:now(),gemRate:gemRate(info),sectors:inherited.sectors,positions:inherited.positions,
+    (S.treasure??={})[id]={privateMine:true,bank:now(),gemSince:now(),gemRate:gemRate(info),sectors:inherited.sectors,positions:inherited.positions,trench:inherited.trench,
       inheritedBuildings:inherited.buildings,minerUntil:0,def:inherited.walls,guard:{...info.guard},nextAttack:now()+TREASURE_SHIELD+Math.random()*20*60000};
   }
   else (S.colonies??={})[id]={lv:Math.max(COLONY_START,info.lv||COLONY_START),since:now()};
