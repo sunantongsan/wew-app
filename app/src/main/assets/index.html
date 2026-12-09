@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="111">
+<meta name="game-version" content="112">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -430,6 +430,7 @@ let townIndex=null,trafficDirty=true;
 function buildingsChanged(){
   townIndex=null;
   trafficDirty=true;
+  sceneBounds=null;
 }
 function town(){
   if(townIndex?.grid===S.grid)return townIndex;
@@ -729,6 +730,7 @@ function settleFields(t=now()){
     const {h,sites,kind}=actor,at=h.next;
     if(RESOURCE_HANDS[kind]){
       if(resourceVisit(actor,at)){
+        sceneBounds=null;
         xp++;
         // Clearing one footprint can open a route for the other resource worker.
         for(const w of workers)w.noLocal=false;
@@ -1740,6 +1742,7 @@ function resourcePathBusy(i){
 function spawnTick(){
   let n=Math.min(5,Math.floor((now()-(S.lastSpawn||now()))/SPAWN_EVERY));if(n<=0)return;
   S.lastSpawn=now();
+  sceneBounds=null;
   if((S.rehousing||S.salvageStart&&S.home&&(!S.gear.axe||!S.gear.pick))){
     const entries=Object.values(S.grid);
     const needsWood=(S.inv.wood||0)<(S.rehousing?6:2)&&!entries.some(b=>b.o==='driftwood');
@@ -2236,6 +2239,7 @@ function paintWild(i){
 }
 // Keep a margin for tall sprites and a second margin for dragging without rebuilding the scene.
 let sceneBounds=null,sceneFrame=0;
+const visibleSites=[];
 function visibleWorld(){
   return {left:-cam.x/cam.s,right:(viewSize.width-cam.x)/cam.s,
     top:-cam.y/cam.s,bottom:(viewSize.height-cam.y)/cam.s};
@@ -2245,8 +2249,9 @@ function paintVisibleObjects(){
   const view=visibleWorld(),pad=88/cam.s;
   sceneBounds={left:view.left-pad,right:view.right+pad,top:view.top-pad,bottom:view.bottom+pad};
   const {left,right,top,bottom}=sceneBounds;
-  const seen={},index=town();let busySites=0;
-  const hint=(!S.home&&!S.work&&(S.inv.wood||0)<6)?driftSpots.map(([x,y])=>cell(x,y)).find(i=>S.grid[i]?.o==='driftwood'):null;
+  const seen={},hint=driftwoodHint();
+  let busySites=0;visibleSites.length=0;
+
   // Inverse isometric bounds: column-row controls screen X, column+row controls Y.
   const minDiff=Math.ceil((left-120-N*W/2-PAD)/(W/2)),maxDiff=Math.floor((right+120-N*W/2-PAD)/(W/2));
   const minSum=Math.ceil((top-80-PAD-W)/HALF_HEIGHT),maxSum=Math.floor((bottom+180-PAD-W)/HALF_HEIGHT);
@@ -2256,42 +2261,8 @@ function paintVisibleObjects(){
       const i=row*N+col,b=S.grid[i];
       if(!b){if(wildAt(i)){seen[i]=1;paintWild(i);}continue;}
       if(b.k==='road'&&!b.site)continue;
-      seen[i]=1;let e=els[i];
-      if(e?._wild){e.remove();delete els[i];e=null;}
-      if(e&&e._o!==(b.k==='o'?b.o:'')){e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;}
-      if(!e){
-        e=document.createElement('div');e.className='o';e.dataset.i=i;e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;
-        e.innerHTML='<div class="ground-shadow"></div><div class="visual"></div><span class="bd"></span>';
-        e.style.left=isoX(i)+'px';e.style.top=isoY(i)+'px';
-        objectRow((gx(i)+gy(i))*10+5).appendChild(e);els[i]=e;
-      }
-      updatePlaceSign(e);
-      const grown=b.k!=='o'&&b.k!=='road'&&b.k!=='bridge';
-      if(e._grown!==grown){e._grown=grown;e._k=null;e.classList.toggle('grown',grown);}
-      let name=bakedName(b,i);
-      const building=B[b.k],job=b.job||(b.k==='camp'?campJobAt(b):b.k==='dock'?yardJob(b):null);
-      const working=!!(building&&!b.site&&job&&!jobDone(job));
-      if(!b.site&&isPen(b))name=penArt(b);
-      if(working&&b.k==='mill'&&!calm())name='millTurning';
-      const buildingWork=S.work?.i===i&&now()>=S.work.arrive&&['build','home','upgrade'].includes(S.work.kind);
-      const effect=buildingWork?'mallet':!b.site&&(GUARD_FX[b.k]||(working?(b.k==='dock'?(expansionOf(b)>=2?'weld':'mallet'):WORK_FX[b.k]):null));
-      if(effect)busySites++;
-      const art=ART[name],step=expansionOf(b),animals=b.animals||1;
-      if(e._k!==name||e._step!==step||e._herd!==animals){
-        e._k=name;e._step=step;e._herd=animals;
-        paintBuilding(e.children[1],b,name,working,effect);
-      }else if(e._working!==working||e._effect!==effect){
-        if(isPen(b))e.children[1].classList.toggle('feeding',working);
-        if(e._effect!==effect)paintSiteEffect(e.children[1],b,name,effect);
-      }
-      e._working=working;e._effect=effect;
-      const bd=badgeOf(b,i,hint),sp=e.lastChild;
-      if(bd){
-        if(e._badge!==bd[0]){sp.className='bd '+bd[0];sp.style.display='';e._badge=bd[0];}
-        if(e._text!==bd[1]){sp.textContent=bd[1];e._text=bd[1];}
-        const top=(art.y*(grown?1.2:1)-(bd[0]==='rd'?20:13))+'px';if(sp.style.top!==top)sp.style.top=top;
-      }else if(e._badge!==null){sp.style.display='none';e._badge=null;}
-      e.classList.toggle('work',!!(b.k==='o'&&b.job&&!jobDone(b.job)));
+      seen[i]=1;visibleSites.push(i);
+      if(paintSite(i,b,hint))busySites++;
     }
   }
   $('objs').classList.toggle('busy-sites',busySites>=16);
@@ -2299,9 +2270,63 @@ function paintVisibleObjects(){
   for(const [depth,row] of objectRows)if(!row.firstChild){row.remove();objectRows.delete(depth);}
 }
 
+// Camera and layout changes rebuild this list. The one-second clock only updates mounted sites.
+function driftwoodHint(){
+  return (!S.home&&!S.work&&(S.inv.wood||0)<6)?driftSpots.map(([x,y])=>cell(x,y)).find(i=>S.grid[i]?.o==='driftwood'):null;
+}
+function refreshVisibleSites(){
+  const hint=driftwoodHint();
+  let busySites=0;
+  for(const i of visibleSites)if(paintSite(i,S.grid[i],hint))busySites++;
+  $('objs').classList.toggle('busy-sites',busySites>=16);
+}
+function paintSite(i,b,hint){
+  let e=els[i];
+  // An unchanged obstacle without a task, hint or badge has no visual clock.
+  if(b.k==='o'&&e?._o===b.o&&e._badge===null&&!b.job&&i!==hint&&
+      S.staff?.logger?.task?.id!==i&&S.staff?.breaker?.task?.id!==i)return false;
+  if(e?._wild){e.remove();delete els[i];e=null;}
+  if(e&&e._o!==(b.k==='o'?b.o:'')){e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;}
+  if(!e){
+    e=document.createElement('div');e.className='o';e.dataset.i=i;e._o=b.k==='o'?b.o:'';e.dataset.o=e._o;
+    e.innerHTML='<div class="ground-shadow"></div><div class="visual"></div><span class="bd"></span>';
+    e.style.left=isoX(i)+'px';e.style.top=isoY(i)+'px';
+    objectRow((gx(i)+gy(i))*10+5).appendChild(e);els[i]=e;
+  }
+  updatePlaceSign(e);
+  const grown=b.k!=='o'&&b.k!=='road'&&b.k!=='bridge';
+  if(e._grown!==grown){e._grown=grown;e._k=null;e.classList.toggle('grown',grown);}
+  let name=bakedName(b,i);
+  const building=B[b.k],job=b.job||(b.k==='camp'?campJobAt(b):b.k==='dock'?yardJob(b):null);
+  const working=!!(building&&!b.site&&job&&!jobDone(job));
+  if(!b.site&&isPen(b))name=penArt(b);
+  if(working&&b.k==='mill'&&!calm())name='millTurning';
+  const buildingWork=S.work?.i===i&&now()>=S.work.arrive&&['build','home','upgrade'].includes(S.work.kind);
+  const effect=buildingWork?'mallet':!b.site&&(GUARD_FX[b.k]||(working?(b.k==='dock'?(expansionOf(b)>=2?'weld':'mallet'):WORK_FX[b.k]):null));
+
+  const art=ART[name],step=expansionOf(b),animals=b.animals||1;
+  if(e._k!==name||e._step!==step||e._herd!==animals){
+    e._k=name;e._step=step;e._herd=animals;
+    paintBuilding(e.children[1],b,name,working,effect);
+  }else if(e._working!==working||e._effect!==effect){
+    if(isPen(b))e.children[1].classList.toggle('feeding',working);
+    if(e._effect!==effect)paintSiteEffect(e.children[1],b,name,effect);
+  }
+  e._working=working;e._effect=effect;
+  const bd=badgeOf(b,i,hint),sp=e.lastChild;
+  if(bd){
+    if(e._badge!==bd[0]){sp.className='bd '+bd[0];sp.style.display='';e._badge=bd[0];}
+    if(e._text!==bd[1]){sp.textContent=bd[1];e._text=bd[1];}
+    const top=(art.y*(grown?1.2:1)-(bd[0]==='rd'?20:13))+'px';if(sp.style.top!==top)sp.style.top=top;
+  }else if(e._badge!==null){sp.style.display='none';e._badge=null;}
+  e.classList.toggle('work',!!(b.k==='o'&&b.job&&!jobDone(b.job)));
+  return !!effect;
+}
+
 // ================= กล้อง (ลาก / ซูม) =================
-function renderObjs(){
+function renderObjs(clockOnly=false){
   syncTraffic();
+  if(clockOnly&&sceneBounds&&!sceneFrame){refreshVisibleSites();return;}
   if(sceneFrame)cancelAnimationFrame(sceneFrame);
   paintVisibleObjects();
 }
@@ -4184,6 +4209,7 @@ function finishWork(){
   const w=S.work;
   if(!w||now()<w.end)return false;
   const b=S.grid[w.i];
+  sceneBounds=null;
   S.workerCell=w.route[w.route.length-1];
   S.work=null;restUntil=now()+1700;
   switch(w.kind){
@@ -4364,7 +4390,7 @@ function bootGame(){
   for(const f of steps){try{f();}catch(e){window.__errs?.push('boot: '+String(e.message).slice(0,160));}}
 }
 setInterval(()=>{
-  settleIslandWork();if(S.salvageRun&&!S.work)gatherForHome();spawnTick();renderTop();if(!$('spendDialog').open){if(placing||relocation)drawBase();renderObjs();}
+  settleIslandWork();if(S.salvageRun&&!S.work)gatherForHome();spawnTick();renderTop();if(!$('spendDialog').open){if(placing||relocation)drawBase();renderObjs(true);}
   if(S.raid&&jobDone(S.raid)&&(battleSession||$('modal').style.display!=='flex')){closeSheet();raidResult();return;}
   if(curSheet==='dock'&&$('sheet').classList.contains('on'))updateDock();
   else if($('sheet').classList.contains('on')&&(curSheet==='camp'||(curSheet==='raid'&&S.raid))){const sc=$('sheet').scrollTop;openSheet(curSheet);$('sheet').scrollTop=sc;}
@@ -5013,7 +5039,7 @@ function resetIslandView(){
   $('terrain').style.filter=look?look.filter:'';
   paintOreRocks();
   $('world').dataset.isle=activeIsle();
-  render();centerCam();updateIsleButton();
+  centerCam();render();updateIsleButton();
 }
 function switchIsle(id,force=false){
   if(id===activeIsle()||!ownsIsle(id))return;
@@ -5830,6 +5856,7 @@ if(S&&S.tut>TUT_END)S.tut=TUT_END;
 @keyframes tutPop{0%{transform:scale(.8);opacity:0}100%{transform:scale(1);opacity:1}}`;document.head.appendChild(st);
   const s=document.createElement('div');s.id='tutSpot';document.body.appendChild(s);
   const c=document.createElement('div');c.id='tutCoach';c.innerHTML='<div class="face"></div><div class="bub"><div class="who">ลิน · ผู้นำทาง</div><div class="say"></div><button class="x" aria-label="ซ่อน">✕</button></div>';document.body.appendChild(c);
+  c.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
   c.querySelector('.x').onclick=()=>{if(String(tutStepKey).startsWith('u-')){const k=tutUnlockKey;if(k){(S.unlockSkip??=[]).push(k);S.unlockTips=S.unlockTips.filter(t=>t!==k);save();}tutStepKey=null;}else{tutMuted=tutStepKey;tutMutedAt=Date.now();}$('tutCoach').style.display='none';$('tutSpot').style.display='none';};
 }
 let tutUnlockKey=null,tutMuted=null,tutMutedAt=0,tutStepKey=null,tutPanned=null;
@@ -6001,7 +6028,8 @@ function pointTutorial(){
   if(step&&!muted){
     const text=chopIt?TL('กด <b>'+el.textContent.trim()+'</b> ให้ลินลงมือ','Press <b>'+el.textContent.trim()+'</b> and Lin gets to work')+'<br><small>'+step.say.replace(/^.*?<br>/,'')+'</small>':closeFirst?TL('ปิดหน้านี้ก่อน กด <b>✕</b><br><small>ต่อไป: ','Close this panel first: press <b>✕</b><br><small>Next: ')+step.say.replace(/<br>.*$/,'')+'</small>':step.say;
     const say=coach.querySelector('.say');if(say._h!==text){say.innerHTML=text;say._h=text;}
-    coach.querySelector('.who').textContent=TL('ลิน · ผู้นำทาง','Lin · Guide');coach.querySelector('.face').style.backgroundImage='url('+ART.portrait+')';
+    const who=coach.querySelector('.who'),label=TL('ลิน · ผู้นำทาง','Lin · Guide');
+    if(who.textContent!==label)who.textContent=label;
     const low=r&&!step.free?(r.top+r.height/2)<innerHeight*.5:false;
     coach.style.top=low?'':'calc(env(safe-area-inset-top,0px) + 66px)';coach.style.bottom=low?'calc(env(safe-area-inset-bottom,0px) + 86px)':'';
     if(sheetOn()&&r)coach.style.top='calc(env(safe-area-inset-top,0px) + 66px)',coach.style.bottom='';
