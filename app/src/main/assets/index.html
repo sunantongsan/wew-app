@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="129">
+<meta name="game-version" content="130">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <script>
@@ -339,6 +339,22 @@ const BB_SHORES={
   tidalMeadow:[[268,40],[404,220],[190,292],[-46,196]],
   coralBluff:[[246,-2],[366,260],[214,338],[-52,190]]
 };
+// Closed waterlines traced from the three coast sprites, in battle world coordinates.
+const BB_COASTLINE={
+  terrain:[[382,127],[409,153],[410,179],[411,207],[416,238],[406,266],[381,283],[350,293],[318,298],[292,303],[279,325],[258,334],[232,333],[211,339],[189,340],[167,334],[147,330],[128,321],[111,310],[96,296],[81,286],[70,272],[56,263],[41,256],[23,251],[2,246],[-18,237],[-39,226],[-58,212],[-66,192],[-52,167],[-24,144],[10,127],[34,116],[50,108],[57,100],[66,93],[74,88],[79,81],[83,74],[87,67],[91,58],[95,49],[100,39],[107,30],[113,14],[123,6],[134,-2],[147,-8],[161,-12],[176,-18],[190,-15],[203,-9],[216,-3],[230,2],[244,9],[258,16],[275,22],[296,28],[318,36],[334,50],[350,65],[360,85],[372,105]],
+  tidalMeadow:[[406,140],[414,162],[413,184],[416,207],[423,235],[420,261],[402,279],[378,291],[348,294],[320,294],[296,292],[276,294],[261,303],[242,300],[226,301],[210,305],[194,306],[178,305],[161,306],[144,306],[125,305],[107,302],[90,296],[70,291],[54,280],[35,271],[13,261],[-17,253],[-42,238],[-66,219],[-73,193],[-55,165],[-24,140],[11,122],[36,109],[51,97],[66,87],[78,78],[88,69],[97,60],[105,51],[116,45],[120,29],[135,30],[146,25],[159,26],[171,24],[182,19],[194,22],[205,25],[215,33],[226,34],[237,36],[249,37],[263,36],[280,35],[301,33],[323,34],[341,42],[359,52],[372,66],[381,83],[390,101],[396,120]],
+  coralBluff:[[360,104],[361,126],[359,147],[357,169],[362,195],[389,236],[392,271],[376,296],[349,311],[320,320],[296,334],[270,344],[245,353],[218,356],[191,351],[165,335],[142,318],[123,299],[108,276],[94,264],[80,255],[64,250],[46,247],[26,245],[4,242],[-18,235],[-42,227],[-64,214],[-78,195],[-69,168],[-29,138],[42,114],[65,104],[81,98],[90,94],[94,89],[97,85],[100,81],[102,77],[104,73],[106,68],[108,62],[110,57],[106,37],[113,33],[119,27],[126,22],[133,15],[142,6],[153,-3],[165,-13],[179,-19],[192,-16],[207,-17],[223,-17],[239,-14],[256,-10],[275,-5],[297,0],[322,8],[343,21],[355,39],[364,60],[365,82]]
+};
+function closestLanding(coast,p,tolerance){
+  let best=tolerance*tolerance,point=null;
+  for(let i=0;i<coast.length;i++){
+    const a=coast[i],b=coast[(i+1)%coast.length],dx=b[0]-a[0],dy=b[1]-a[1];
+    const fraction=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
+    const x=a[0]+fraction*dx,y=a[1]+fraction*dy,d=(x-p[0])**2+(y-p[1])**2;
+    if(d<=best){best=d;point=[x,y];}
+  }
+  return point;
+}
 function landingRoute(point,center){
   const length=dist(point,center),dx=(center[0]-point[0])/length,dy=(center[1]-point[1])/length;
   const along=distance=>[point[0]+dx*distance,point[1]+dy*distance];
@@ -561,21 +577,25 @@ function bbOpen(b,sent,tw){
   const tools=chooseBeach?'':'<span id="bbEnergy"></span>'+Object.entries(BB_ABILITY).map(([k,a])=>'<button class="btn" data-bb="'+k+'">'+a.i+' '+a.n+'<br><small></small></button>').join('');
   view.classList.toggle('auto-landing',chooseBeach);
   view.innerHTML='<canvas id="bbCanvas"></canvas><div id="bbTop"><b id="bbName"></b><span id="bbClock"></span><span id="bbArmy"></span><div id="bbHq"><i></i></div></div>'+
-    '<div id="bbTip"></div><div id="bbLand"></div><div id="bbBar">'+tools+'<button class="btn gray" id="bbQuit">ถอยทัพ</button></div>';
+    '<div id="bbTip"></div><div id="bbZoom"><button aria-label="'+TL('ขยาย','Zoom in')+'">+</button><button aria-label="'+TL('ย่อ','Zoom out')+'">−</button></div><div id="bbBar">'+tools+'<button class="btn gray" id="bbQuit">ถอยทัพ</button></div>';
   document.body.appendChild(view);
   const cv=$('bbCanvas'),ctx=cv.getContext('2d');let pick=null,cam={x:0,y:0,z:1},drag=null,moved=0;
   $('bbName').textContent=b.o.name;
   const scene=b.scene;let coast;
   let scouting=chooseBeach;
-  const scale=practice?0.64:1;
-  const coastPoint=([x,y])=>[scene.hx+(x-scene.hx)*scale,scene.hy+(y-scene.hy)*scale];
-  const routes=(chooseBeach?BB_SHORES[scene.h.coast]:[scene.berth]).map(p=>landingRoute(coastPoint(p),[scene.hx,scene.hy]));
-  if(practice)scene.props=scene.props.map(([k,x,y,w])=>[k,...coastPoint([x,y]),w*scale]);
+  const shoreline=BB_COASTLINE[scene.h.coast];
+  const xs=shoreline.map(p=>p[0]),ys=shoreline.map(p=>p[1]);
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
   const seats=SHIPS[shipType].landingSeats;
   const boats=chooseBeach?landingBoats(b.troops,seats):[],boatCount=boats.length;
   let launched=0,wideZoom=1;
   if(chooseBeach)for(const u of b.troops)u.release=Infinity;
-  const landBar=$('bbLand');
+  let finger=null;
+  if(practice&&!S.opt?.noHand){
+    finger=document.createElement('span');finger.id='bbShoreFinger';finger.textContent='👆';view.appendChild(finger);
+  }
+  function hideFinger(){finger?.remove();finger=null;}
+
   function launchBoat(route){
     if(launched>=boatCount||b.over)return;
     const boat=boats[launched++];boat.route=route;boat.start=b.time;
@@ -587,63 +607,52 @@ function bbOpen(b,sent,tw){
       u.boat=boat;u.seat=i;u.release=boat.start+sailingTime+i*.16;
     });
     if(scouting){scouting=false;last=performance.now();acc=0;sfx('sail');}
-    landBar.hidden=launched===boatCount;if(practice&&landBar.hidden)dismissTapGuide(view);paintBar();
+    hideFinger();paintBar();
   }
-  if(chooseBeach)routes.forEach((route,i)=>{
-    const button=document.createElement('button'),name=TL(...BB_DIRECTIONS[i]);
-    button.className='landing-point'+(practice?' practice-beach':'');button.dataset.beach=i;button.textContent='⚑ '+(i+1);
-    button.setAttribute('aria-label',TL('ยกพลขึ้นหาด','Land at beach ')+name);
-    button.onclick=e=>{if(e.detail===0)launchBoat(route);};landBar.appendChild(button);
-  });
-  landBar.hidden=!chooseBeach;
-  function positionBeaches(){
-    if(landBar.hidden)return;
-    routes.forEach(({beach:[x,y]},i)=>{const node=landBar.children[i];
-      node.style.left=(50+(x-cam.x)*cam.z/cv.width*100)+'%';
-      node.style.top=(50+(y-cam.y)*cam.z/cv.height*100)+'%';
-    });
-    if(practice)view.tapGuide?.schedule();
-  }
+  let fitted=false;
   function fit(){
-    const dpr=Math.min(2,devicePixelRatio||1);cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
-    const points=[...routes.map(r=>r.beach),...b.defs.map(d=>d.p)];
-    const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
-    const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-    const head=$('bbTop').offsetHeight+(chooseBeach?66:36),foot=$('bbBar').offsetHeight+52;
-    const available=Math.max(50,cv.clientHeight-head-foot);
-    cam.z=Math.min(Math.max(100,cv.clientWidth-90)*dpr/Math.max(1,right-left),available*dpr/Math.max(1,bottom-top));
-    wideZoom=cam.z;
+    const dpr=Math.min(2,devicePixelRatio||1),previous=wideZoom;
+    cv.width=Math.round(cv.clientWidth*dpr);cv.height=Math.round(cv.clientHeight*dpr);
+    const head=$('bbTop').offsetHeight+18,foot=$('bbBar').offsetHeight+34;
+    const visible=Math.max(90,cv.clientHeight-head-foot);
+    wideZoom=Math.min(cv.width/(right-left+36),visible*dpr/(bottom-top+36));
+    if(fitted){cam.z=cam.z/previous*wideZoom;limitPan();return;}
+    fitted=true;
+    // Start at playable troop scale. The full island remains one pinch away.
+    cam.z=Math.min(wideZoom*2.75,Math.max(wideZoom*1.35,visible*dpr*.94/(bottom-top)));
     cam.x=(left+right)/2;cam.y=(top+bottom)/2+(foot-head)*dpr/(2*cam.z);
-    positionBeaches();
   }
   fit();
-  if(practice)showTapGuide(view,landBar.children,$('bbTip'));
   addEventListener('resize',fit,{signal:events.signal});
   const world=(cx,cy)=>{const r=cv.getBoundingClientRect(),dpr=cv.width/r.width;return [(cx-r.left)*dpr/cam.z-cv.width/2/cam.z+cam.x,(cy-r.top)*dpr/cam.z-cv.height/2/cam.z+cam.y];};
-  let held=0,pinch=null;
+  let pinch=null;
   const fingers=new Map();
-  const isMap=e=>e.target===cv||e.target.closest?.('.landing-point');
+  const isMap=e=>e.target===cv;
   function limitPan(){
-    cam.x=Math.max(-110,Math.min(490,cam.x));cam.y=Math.max(-80,Math.min(425,cam.y));positionBeaches();
+    cam.x=Math.max(left-30,Math.min(right+30,cam.x));cam.y=Math.max(top-30,Math.min(bottom+30,cam.y));
   }
   function zoomAround(cx,cy,anchor,zoom){
-    cam.z=Math.max(wideZoom*.7,Math.min(wideZoom*3,zoom));
+    cam.z=Math.max(wideZoom*.85,Math.min(wideZoom*6,zoom));
     const after=world(cx,cy);cam.x+=anchor[0]-after[0];cam.y+=anchor[1]-after[1];limitPan();
   }
+  $('bbZoom').querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{
+    const rect=cv.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2;
+    hideFinger();zoomAround(x,y,world(x,y),cam.z*(i?1/1.35:1.35));
+  });
   function pinchPoints(){
     const [a,b]=fingers.values();
     return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.max(1,dist(a,b))];
   }
   view.onpointerdown=e=>{
     if(!isMap(e)||fingers.size>=2||b.over)return;
-    fingers.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId);held=performance.now()+4000;
+    fingers.set(e.pointerId,[e.clientX,e.clientY]);cv.setPointerCapture(e.pointerId);hideFinger();
     if(fingers.size===2){const [x,y,d]=pinchPoints();pinch={anchor:world(x,y),z:cam.z,d};drag=null;return;}
-    drag=[e.clientX,e.clientY,cam.x,cam.y,e.target.closest?.('.landing-point')?.dataset.beach];moved=0;
+    drag=[e.clientX,e.clientY,cam.x,cam.y];moved=0;
   };
   view.onpointermove=e=>{
     if(!fingers.has(e.pointerId))return;
     fingers.set(e.pointerId,[e.clientX,e.clientY]);
-    if(pinch&&fingers.size===2){const [x,y,d]=pinchPoints();zoomAround(x,y,pinch.anchor,pinch.z*d/pinch.d);held=performance.now()+5000;return;}
+    if(pinch&&fingers.size===2){const [x,y,d]=pinchPoints();zoomAround(x,y,pinch.anchor,pinch.z*d/pinch.d);return;}
     if(!drag)return;
     const dpr=cv.width/cv.clientWidth;
     moved=Math.max(moved,Math.hypot(e.clientX-drag[0],e.clientY-drag[1]));if(moved<7)return;
@@ -651,7 +660,7 @@ function bbOpen(b,sent,tw){
   };
   view.onpointercancel=e=>{fingers.delete(e.pointerId);drag=null;if(!fingers.size)pinch=null;};
   view.onwheel=e=>{
-    if(!isMap(e))return;e.preventDefault();held=performance.now()+5000;
+    if(!isMap(e))return;e.preventDefault();
     zoomAround(e.clientX,e.clientY,world(e.clientX,e.clientY),cam.z*(e.deltaY<0?1.15:1/1.15));
   };
   view.onpointerup=e=>{
@@ -661,17 +670,9 @@ function bbOpen(b,sent,tw){
     if(!was||moved>=7||b.over)return;
     const p=world(e.clientX,e.clientY);
     if(chooseBeach&&launched<boatCount){
-      if(was[4]!=null){launchBoat(routes[Number(was[4])]);return;}
-      // A tap on the marked sand picks the actual position along that beach.
-      for(const r of routes){
-        const x=p[0]-r.beach[0],y=p[1]-r.beach[1];
-        const along=-x*r.dy+y*r.dx,inward=x*r.dx+y*r.dy;
-        const touchRadius=22*cv.width/cv.clientWidth/cam.z;
-        if(Math.abs(along)>Math.max(34,touchRadius)||Math.abs(inward)>Math.max(15,touchRadius))continue;
-        const offset=Math.max(-34,Math.min(34,along));
-        const point=[r.beach[0]-r.dy*offset,r.beach[1]+r.dx*offset];
-        launchBoat(Math.abs(offset)<1.5?r:landingRoute(point,[scene.hx,scene.hy]));return;
-      }
+      const tolerance=Math.max(18,Math.min(32,22*cv.width/cv.clientWidth/cam.z));
+      const point=closestLanding(shoreline,p,tolerance);
+      if(point){launchBoat(landingRoute(point,[scene.hx,scene.hy]));return;}
     }
     if(practice)return;
     if(!pick){
@@ -694,12 +695,12 @@ function bbOpen(b,sent,tw){
     if(chooseBeach){
       const next=boats[launched];
       if(practice){
-        $('bbTip').textContent=next?TL('ลิน · แตะธงบนหาดเพื่อส่งทหาร','Lin · Tap a beach flag to land troops'):TL('ทหารกำลังมุ่งหน้าเข้าฐาน','Troops advancing on the base');
+        $('bbTip').textContent=next?TL('ลิน · แตะชายฝั่งที่ต้องการส่งทหาร','Lin · Tap anywhere along the shore to land troops'):TL('ทหารกำลังมุ่งหน้าเข้าฐาน','Troops advancing on the base');
         return;
       }
       if(b.focus?.hp>0){$('bbTip').textContent=TL('เป้าหมาย · ','Target · ')+BB_DEF[b.focus.kind].n+(next?TL(' · แตะหาดส่งเรือ',' · Tap shore to deploy'):'');return;}
       $('bbTip').textContent=next
-        ?TL('แตะธงบนหาดเพื่อส่งทหาร','Tap a beach flag to land troops')
+        ?TL('แตะชายฝั่งที่ต้องการส่งทหาร','Tap anywhere along the shore to land troops')
         :TL('แตะป้อมหรือฐานเพื่อชี้เป้า','Tap a defense or HQ to focus fire');
       return;
     }
@@ -740,35 +741,19 @@ function bbOpen(b,sent,tw){
     if(!scouting)acc+=Math.min(.25,(now-last)/1000);
     last=now;
     while(acc>=BB_STEP&&!b.over){bbStep(b);acc-=BB_STEP;}
-    if(b.over&&!ended){ended=true;landBar.hidden=true;dismissTapGuide(view);events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
+    if(b.over&&!ended){ended=true;hideFinger();dismissTapGuide(view);events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
     const T=b.time,W=cv.width,H=cv.height;
-    // The camera follows the landing party unless the player has just panned.
-    if(!scouting&&(launched===boatCount)&&!drag&&now>held){const live=b.troops.filter(u=>u.hp>0&&T>=u.release);
-      const lastRoute=boats[launched-1]?.route;
-      if(live.length&&!calm())cam.z+=(wideZoom*1.65-cam.z)*.035;
-      const goal=live.length?[live.reduce((n,u)=>n+u.p[0],0)/live.length,live.reduce((n,u)=>n+u.p[1],0)/live.length-30]:b.over?.win?[b.defs[0].p[0],b.defs[0].p[1]-20]:lastRoute?lastRoute.dock:[scene.berth[0],scene.berth[1]-40];
-      cam.x+=(goal[0]-cam.x)*.04;cam.y+=(goal[1]-cam.y)*.04;}
+    if(finger){
+      const r=shoreline[16];
+      finger.style.left=(50+(r[0]-cam.x)*cam.z/W*100)+'%';
+      finger.style.top=(50+(r[1]-cam.y)*cam.z/H*100)+'%';
+    }
     ctx.setTransform(1,0,0,1,0,0);
     const sea=ctx.createLinearGradient(0,0,0,H);sea.addColorStop(0,'#18566d');sea.addColorStop(.5,'#3aaca8');sea.addColorStop(1,'#174e69');ctx.fillStyle=sea;ctx.fillRect(0,0,W,H);
     ctx.setTransform(cam.z,0,0,cam.z,W/2-cam.x*cam.z,H/2-cam.y*cam.z);
     if(!coast?.naturalWidth)coast=scene.look?tinted(scene.h.coast,scene.look):battleImage(scene.h.coast);
-    if(coast.naturalWidth)ctx.drawImage(coast,scene.hx+(-130-scene.hx)*scale,scene.hy+(-90-scene.hy)*scale,660*scale,513*scale);
-    if(chooseBeach){
-      for(const r of routes){
-        if(launched>=boatCount)continue;
-        const [bx,by]=r.beach;
-        for(const side of [-1,1]){
-          const x=bx-r.dx*8+r.dy*side*25,y=by-r.dy*8-r.dx*side*25;
-          ell(x,y,3.4,1.7,'#b3ece5');line([[x,y],[x,y-5]],'#145963',2.6);ell(x,y-5,1.8,1.8,'#e6ffe7');
-        }
-        const wave=calm()?0:Math.sin(now*.004)*2;
-        for(const d of [-5,2]){
-          const x=bx+r.dx*(d+wave),y=by+r.dy*(d+wave);
-          line([[x-r.dy*5-r.dx*4,y+r.dx*5-r.dy*4],[x,y]],'#ebfff0',2);
-          line([[x+r.dy*5-r.dx*4,y-r.dx*5-r.dy*4],[x,y]],'#ebfff0',2);
-        }
-      }
-    }else line([scene.road[0],scene.road[scene.road.length-1]],'#deca94',6);
+    if(coast.naturalWidth)ctx.drawImage(coast,-130,-90,660,513);
+    if(!chooseBeach)line([scene.road[0],scene.road[scene.road.length-1]],'#deca94',6);
     const layers=[];
     for(const [key,x,y,w] of scene.props){if((key==='hut'||key==='mine')&&dist([x,y],[scene.hx,scene.hy])<4)continue;
       if(key==='hut'||key==='field3'||key==='mill'){
@@ -875,15 +860,16 @@ body.landing-battle #app,body.landing-battle #tutCoach,body.landing-battle #tutH
 body.landing-battle #world *,body.landing-battle #waves{animation-play-state:paused!important}
 .drillBoard{height:105px;position:relative;overflow:hidden;border-radius:12px;background:#68b9bf}.drillBoard img{position:absolute;object-fit:contain}.drillCoast{left:14%;top:-19%;width:72%;height:140%}.drillHut,.drillCamp{left:41%;bottom:24%;width:18%;height:52%}.drillCamp{left:32%;bottom:8%;height:84%;width:36%}.drillFlag{position:absolute;top:8%;left:55%;font-size:25px}.drillFort{width:13%;height:39%;left:54%;bottom:17%}.drillInvader{width:16%;height:40%;bottom:4%;animation:drillApproach 3s ease-out both}.drillImpact{position:absolute;bottom:17%;left:50%;opacity:0;animation:drillHit 1s 1.2s 3}@keyframes drillHit{40%{opacity:1;transform:scale(1.2)}}@keyframes drillApproach{from{left:0%}to{left:35%}}@media(prefers-reduced-motion:reduce){.drillInvader{animation:none;left:35%}.drillImpact{animation:none}}
 .drillStatus{text-align:center;font-weight:700}.drillCoach{display:flex;gap:12px;align-items:center}.drillCoach p{margin:4px 0}.drillLin{width:55px;height:55px;border-radius:50%;background-size:cover;flex:none}.drillActions{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
-#bbLand{position:absolute;inset:0;pointer-events:none}
-.landing-point{position:absolute;transform:translate(-50%,calc(-100% - 6px));pointer-events:auto;border:2px solid #fff2cc;background:#196258;color:white;font:bold 14px system-ui;border-radius:20px;min-height:44px;min-width:44px;white-space:nowrap;padding:0 6px}
 #bbCanvas{position:absolute;inset:0;width:100%;height:100%}
-#bbTop{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#153e39e6;color:#fff3d4;border-radius:14px;padding:6px 10px;font:600 13px system-ui}
+#bbTop{position:absolute;left:8px;right:8px;top:calc(var(--game-top) + 6px);display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#153e39e6;color:#fff3d4;border-radius:14px;padding:6px 10px;font:600 13px system-ui}
 #bbTop b{flex:1 1 100%}#bbHq{flex:1;height:8px;background:#0006;border-radius:4px;overflow:hidden}#bbHq i{display:block;height:100%;background:#ffd166;width:100%}
 #bbTip{pointer-events:none;position:absolute;left:8px;right:8px;bottom:96px;text-align:center;color:#fff;font:600 12px system-ui;text-shadow:0 1px 2px #000}
 #bbBar{position:absolute;left:6px;right:6px;bottom:10px;display:flex;gap:6px;align-items:stretch}
 #bbBar .btn{flex:1;font-size:12px;padding:6px 2px;line-height:1.2}#bbBar .btn.on{outline:3px solid #ffd54a}
-.auto-landing #bbBar{left:auto}.auto-landing #bbBar .btn{padding:9px 14px}.auto-landing #bbTip{bottom:62px}
+.auto-landing #bbBar{left:auto;bottom:calc(var(--game-bottom) + 8px)}.auto-landing #bbBar .btn{padding:9px 14px}.auto-landing #bbTip{bottom:calc(var(--game-bottom) + 14px);right:100px;text-align:left;padding:4px 8px}
+#bbZoom{position:absolute;right:8px;top:calc(var(--game-top) + 92px);display:grid;gap:3px}
+#bbZoom button{width:42px;height:42px;border:0;border-radius:12px;background:#123f49d9;color:white;font:700 23px system-ui}
+#bbShoreFinger{position:absolute;pointer-events:none;font-size:24px}
 #bbEnergy{display:flex;align-items:center;background:#153e39e6;color:#ffe9a8;font:700 15px system-ui;border-radius:12px;padding:0 10px}
 #portSea{display:none}.treasure-dock #view>:not(#portSea):not(#treasureActions){visibility:hidden;pointer-events:none}.treasure-dock #goal,.treasure-dock #nav{display:none}.treasure-dock #world *{animation-play-state:paused!important}
 .treasure-dock #portSea{display:block;position:absolute;inset:0;overflow:hidden;background:radial-gradient(ellipse at 64% 49%,#6cd7c2,#197f91 57%,#0b3d57)}.portShore{position:absolute;left:10%;width:100%;top:48%;transform:translateY(-50%)}.portShip{position:absolute;left:14%;top:57%;width:32%}#portSea h2{position:absolute;left:6%;top:6%;font:750 clamp(21px,5vw,32px) system-ui;color:white;text-shadow:0 2px 8px #19454a}
@@ -894,13 +880,12 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 #sheet:has(.drillScene){background:#112e3a;color:#f7fcfa;border:1px solid #436672;max-height:90dvh;box-sizing:border-box}#sheet:has(.drillScene) h3{color:#fff;margin:0 0 8px}#sheet:has(.drillScene) .x{color:white;background:#325362}
 .drillScene{isolation:isolate;height:clamp(195px,44dvh,375px);border-radius:14px;background:radial-gradient(ellipse at 52% 60%,#7ecbbb,#268a98 55%,#144c65);overflow:hidden}
 .drillScene .drillCoast{left:0;top:12%;width:100%;height:92%}.drillScene .drillBase{left:39%;top:37%;width:20%;height:28%}.drillScene .drillCoach{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:7px;align-items:center;pointer-events:none;padding:5px 9px 5px 5px;border:1px solid #719b9e;background:#092b39e8;border-radius:24px;font-size:14px}.drillScene .drillLin{width:32px;height:32px;background-color:#87c4b7}.drillStatus{margin:8px 0 0;color:#c1e5de;font-size:13px}.drillTarget{position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);min-height:48px;min-width:56px;width:24%;padding:0;border:0;background:transparent;color:white;font:700 13px system-ui;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
-.drillTarget img{position:static;width:100%;height:clamp(40px,8vh,65px);object-fit:contain}.drillTarget span{position:relative;white-space:nowrap;border-radius:18px;padding:4px 10px;background:#0a4553;border:1px solid #92f4dc}.guideTarget span:after,.practice-beach:first-child:after{content:'';position:absolute;inset:-4px;border:2px solid #bbffe9;border-radius:24px;pointer-events:none;animation:tapBeacon 1.6s ease-out infinite}
+.drillTarget img{position:static;width:100%;height:clamp(40px,8vh,65px);object-fit:contain}.drillTarget span{position:relative;white-space:nowrap;border-radius:18px;padding:4px 10px;background:#0a4553;border:1px solid #92f4dc}.guideTarget span:after{content:'';position:absolute;inset:-4px;border:2px solid #bbffe9;border-radius:24px;pointer-events:none;animation:tapBeacon 1.6s ease-out infinite}
 @keyframes tapBeacon{from{transform:scale(.87);opacity:1}to{transform:scale(1.32);opacity:0}}
 .drillBanner{position:absolute;left:52%;top:37%;width:2px;height:12%;background:#e9f0d4}.drillBanner:after{content:'';position:absolute;width:15px;height:9px;background:#ff8b69;clip-path:polygon(0 0,100% 0,72% 50%,100% 100%,0 100%)}.drillBanner.ours:after{background:#49f1b7}.drillScene .builtDefense{width:25%;height:25%;top:42%}.builtDefense.wall{left:14%}.builtDefense.tower{left:61%}.drillScene .drillInvader{width:30%;bottom:12%}.counterFire{position:absolute;left:41%;top:63%;height:2px;width:12%;background:#fff38c;transform:rotate(-27deg);animation:fireBeat .6s steps(1) infinite}@keyframes fireBeat{45%{opacity:0}}
 .drillRecruit{position:absolute;width:40px;height:40px;top:60%;left:42%;background-size:320px auto;background-position:0 -320px;animation:recruitWalk .85s steps(8) infinite}.recruit2{left:51%;animation-delay:-.4s}@keyframes recruitWalk{to{background-position:-320px -320px}}
 #bbTop{background:linear-gradient(105deg,#0a2539f5,#153d4eea);border:1px solid #669b9f;color:white;box-shadow:0 3px 12px #13344145;padding:9px 12px;letter-spacing:.02em}#bbName{font:750 16px system-ui}#bbHq{height:5px}#bbHq i{background:#ffa373}#bbClock{font-variant-numeric:tabular-nums;color:#c1ede7}#bbTip{margin:auto;width:fit-content;max-width:90%;padding:6px 12px;background:#0a293be8;color:#e9fcf7;border-radius:16px;text-shadow:none}#bbBar #bbQuit{border:1px solid #92aeb4;background:#102d3b;color:white;border-radius:12px;box-shadow:none}
-#bbLand .landing-point{border:1px solid #9bfbe2;border-radius:16px;background:#093847e8;color:white;font:650 12px system-ui;box-shadow:0 3px 7px #07354544}.landing-point:before{content:'';display:inline-block;width:6px;height:6px;margin-right:4px;transform:rotate(45deg);background:#63efcb}.landing-point:active,.drillTarget:active span{background:#177567}
-@media(prefers-reduced-motion:reduce){.guideTarget span:after,.practice-beach:first-child:after,.drillRecruit,.counterFire{animation:none}}
+@media(prefers-reduced-motion:reduce){.guideTarget span:after,.drillRecruit,.counterFire{animation:none}}
 
 #sheet.on:has(.drillScene){top:max(5px,env(safe-area-inset-top));bottom:0;display:flex;flex-direction:column;max-height:none;padding:10px;border-radius:20px 20px 0 0;z-index:8}
 #sheet.on .drillScene{flex:1;min-height:165px;height:auto}
@@ -934,12 +919,9 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 .chartTools{flex-wrap:wrap;overflow:visible}
 #treasureActions{width:max-content;max-width:calc(100% - 12px);justify-content:center;flex-wrap:wrap}
 #treasureActions button{white-space:normal}
-#bbLand .landing-point{width:44px;height:44px;min-width:0;min-height:0;transform:translate(-50%,-50%);border:0;padding:0;border-radius:50%;background:transparent;box-shadow:none;touch-action:none}
-#bbLand .landing-point{background:#124a50e8;color:#fff4bb;border:2px solid #ffda77;font:bold 15px system-ui;box-shadow:0 2px 5px #002e3e88}
 #raidPrimary{flex:none;width:100%;min-height:46px;background:#ffda77;color:#203c38;font-weight:800;margin-bottom:6px}
 #scoutTreasure{flex:none;margin-top:6px}
 .raidOptions{flex:none;margin:6px 0}.raidOptions summary{cursor:pointer;font-size:13px}
-#bbLand .landing-point:before,#bbLand .landing-point:after{display:none}.landing-point:focus-visible{outline:2px solid white!important}
 #bbView.auto-landing #bbArmy{display:flex;gap:5px;align-items:center}#bbArmy img{height:30px;width:28px;object-fit:contain}.auto-landing #bbTip{background:#092c39cf}
 .drillScene .drillRecruit{background-size:320px 40px;background-position:0 0;animation-name:novaRecruitWalk}@keyframes novaRecruitWalk{to{background-position:-320px 0}}
 @media(prefers-reduced-motion:reduce){.drillScene .drillRecruit{animation:none}}
@@ -6769,7 +6751,7 @@ function workerHubHtml(){
 @keyframes guidePress{0%,100%{transform:translate(3px,4px)}45%{transform:translate(-3px,-4px)}}
 #sheet:has(.tap-guide) h3,#sheet:has(.tap-guide) .drillStatus{position:relative;z-index:7}
 #bbView:has(.tap-guide) #bbBar{z-index:7}
-#sheet:has(.tap-guide) .guideTarget span:after,#bbView:has(.tap-guide) .practice-beach:after{display:none}
+#sheet:has(.tap-guide) .guideTarget span:after{display:none}
 @media(prefers-reduced-motion:reduce){.tap-finger,#tutHand,#tutSpot::after{animation:none!important}#tutSpot{transition:none!important}}
 
 #tutHand{position:fixed;z-index:9000;pointer-events:none;animation:guidePress 1.15s ease-in-out infinite;display:none}
