@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="119">
+<meta name="game-version" content="120">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -564,7 +564,7 @@ function bbOpen(b,sent,tw){
       u.boat=boat;u.seat=i;u.release=boat.start+sailingTime+i*.16;
     });
     if(scouting){scouting=false;last=performance.now();acc=0;}
-    landBar.hidden=launched===boatCount;paintBar();
+    landBar.hidden=launched===boatCount;if(practice&&landBar.hidden)dismissTapGuide(view);paintBar();
   }
   if(chooseBeach)routes.forEach((route,i)=>{
     const button=document.createElement('button'),name=TL(...BB_DIRECTIONS[i]);
@@ -579,6 +579,7 @@ function bbOpen(b,sent,tw){
       node.style.left=(50+(x-cam.x)*cam.z/cv.width*100)+'%';
       node.style.top=(50+(y-cam.y)*cam.z/cv.height*100)+'%';
     });
+    if(practice)view.tapGuide?.schedule();
   }
   function fit(){
     const dpr=Math.min(2,devicePixelRatio||1);cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
@@ -592,7 +593,9 @@ function bbOpen(b,sent,tw){
     cam.x=(left+right)/2;cam.y=(top+bottom)/2+(foot-head)*dpr/(2*cam.z);
     positionBeaches();
   }
-  fit();addEventListener('resize',fit,{signal:events.signal});
+  fit();
+  if(practice)showTapGuide(view,landBar.children,$('bbTip'));
+  addEventListener('resize',fit,{signal:events.signal});
   const world=(cx,cy)=>{const r=cv.getBoundingClientRect(),dpr=cv.width/r.width;return [(cx-r.left)*dpr/cam.z-cv.width/2/cam.z+cam.x,(cy-r.top)*dpr/cam.z-cv.height/2/cam.z+cam.y];};
   let held=0;
   cv.onpointerdown=e=>{drag=[e.clientX,e.clientY,cam.x,cam.y];moved=0;held=performance.now()+4000;cv.setPointerCapture(e.pointerId);};
@@ -664,7 +667,7 @@ function bbOpen(b,sent,tw){
     if(!scouting)acc+=Math.min(.25,(now-last)/1000);
     last=now;
     while(acc>=BB_STEP&&!b.over){bbStep(b);acc-=BB_STEP;}
-    if(b.over&&!ended){ended=true;landBar.hidden=true;events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
+    if(b.over&&!ended){ended=true;landBar.hidden=true;dismissTapGuide(view);events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
     const T=b.time,W=cv.width,H=cv.height;
     // The camera follows the landing party unless the player has just panned.
     if(!scouting&&(launched===boatCount)&&!drag&&now>held){const live=b.troops.filter(u=>u.hp>0&&T>=u.release);
@@ -756,7 +759,7 @@ function bbOpen(b,sent,tw){
 }
 function bbFinish(b,sent,view){
   if(bbLive!==b)return;
-  view.remove();bbLive=null;document.body.classList.remove('landing-battle');$('app').inert=false;
+  dismissTapGuide(view);view.remove();bbLive=null;document.body.classList.remove('landing-battle');$('app').inert=false;
   document.dispatchEvent(new Event('landingbattleend'));
   const o=b.o,win=!!b.over.win;
   if(o.kind==='practice'){
@@ -3333,13 +3336,64 @@ function operateTile(i,b){
 }
 
 // ================= แผ่นเมนู =================
+// A guide lives with the lesson panel or the practice battle that owns its targets.
+function dismissTapGuide(host){
+  if(host.tapGuide){host.tapGuide.destroy();delete host.tapGuide;}
+}
+function showTapGuide(host,buttons,caption){
+  dismissTapGuide(host);
+  if(!buttons.length||S.opt?.noHand)return;
+  const layer=document.createElement('div');layer.className='tap-guide';layer.setAttribute('aria-hidden','true');
+  const maskId='lessonWindows-'+host.id;
+  layer.innerHTML='<svg width="100%" height="100%" focusable="false"><defs><mask id="'+maskId+'" maskUnits="userSpaceOnUse" x="0" y="0" width="100%" height="100%"><rect width="100%" height="100%" fill="white"/></mask></defs><rect width="100%" height="100%" fill="#03131c" fill-opacity=".69" mask="url(#'+maskId+')"/></svg><i class="tap-finger"></i>';
+  host.appendChild(layer);
+  const mask=layer.querySelector('mask'),svg=layer.firstChild,finger=layer.lastChild;
+  const entries=[...buttons,...(caption?[caption]:[])].map((node,index)=>{
+    const hole=document.createElementNS(svg.namespaceURI,'rect');hole.setAttribute('fill','black');mask.appendChild(hole);
+    const ring=index<buttons.length?hole.cloneNode():null;
+    if(ring){ring.setAttribute('fill','none');ring.setAttribute('stroke','#b6ffdf');ring.setAttribute('stroke-width','2');svg.appendChild(ring);}
+    return {node,hole,ring};
+  });
+  let frame=0;
+  function layout(){
+    frame=0;
+    const box=layer.getBoundingClientRect();
+    if(!box.width||!box.height)return;
+    const rects=entries.map(({node})=>node.getBoundingClientRect());
+    let pointer=null;
+    entries.forEach(({hole,ring},i)=>{
+      const r=rects[i],pad=ring?5:2;
+      const left=r.left-box.left-pad,top=r.top-box.top-pad;
+      for(const shape of ring?[hole,ring]:[hole]){
+        shape.setAttribute('x',left);shape.setAttribute('y',top);shape.setAttribute('rx',ring?16:22);
+        shape.setAttribute('width',r.width+2*pad);shape.setAttribute('height',r.height+2*pad);
+      }
+      if(!pointer&&ring&&r.width&&r.height&&r.left+r.width/2>=box.left&&r.left+r.width/2<=box.right&&r.top+r.height/2>=box.top&&r.top+r.height/2<=box.bottom)pointer=r;
+    });
+    finger.hidden=!pointer;
+    if(pointer){
+      const x=pointer.right-box.left-Math.min(15,pointer.width*.2),y=pointer.bottom-box.top-7;
+      finger.style.left=Math.max(0,Math.min(box.width-43,x))+'px';
+      finger.style.top=Math.max(0,Math.min(box.height-49,y))+'px';
+    }
+  }
+  function schedule(){if(!frame)frame=requestAnimationFrame(layout);}
+  const resize=new ResizeObserver(schedule);resize.observe(host);entries.forEach(({node})=>resize.observe(node));
+  host.addEventListener('scroll',schedule,{passive:true});
+  host.tapGuide={schedule,destroy(){
+    resize.disconnect();host.removeEventListener('scroll',schedule);cancelAnimationFrame(frame);layer.remove();
+  }};
+  layout();
+}
+
 let curSheet=null;
 function sheet(title,html){
-  const panel=$('sheet');panel.innerHTML=`<h3>${title}<button class="x" onclick="closeSheet()">✕</button></h3>${html}`;
+  const panel=$('sheet');dismissTapGuide(panel);panel.innerHTML=`<h3>${title}<button class="x" onclick="closeSheet()">✕</button></h3>${html}`;
   for(const image of panel.querySelectorAll('img[data-art]'))image.src=ART[image.dataset.art].src;
   panel.classList.add('on');
 }
 function closeSheet(keepDrill=false){
+  dismissTapGuide($('sheet'));
   if(curSheet==='linTreasure'&&S.treasureRehearsal&&keepDrill!==true){delete S.treasureRehearsal;save();}
   $('sheet').classList.remove('on');curSheet=null;
 }
@@ -4621,6 +4675,7 @@ function storyIntro(){
   modal(`<div class="portrait" aria-hidden="true"></div><h2>ลิน กับเกาะหลังพายุ</h2><p>พายุซัดลินขึ้นฝั่ง เมื่อฟื้นขึ้นมา เธอเห็นไม้จากซากเรือเกยหาดอยู่ใกล้ ๆ คืนนี้เธอต้องหาที่หลบลม</p><p>ช่วยลินเก็บไม้ 6 ท่อน แล้วเลือกที่แห้ง ๆ สักแห่งเพื่อสร้างเพิงหลังแรก</p><button class="btn" id="landfall">ขึ้นฝั่ง</button>`);
   const portrait=$('mbox').querySelector('.portrait');
   portrait.style.backgroundImage='url('+ART.portrait+')';
+  $('landfall').classList.toggle('guide-start',!S.opt?.noHand);
   $('landfall').onclick=()=>{S.seenStory=true;save();closeModal();};
 }
 function gatherForHome(){
@@ -5328,9 +5383,10 @@ function lessonSheet(){
   if(!labels[step])return;
   const hot=(key,label,x,y,art,primary=true)=>'<button class="drillTarget'+(primary?' guideTarget':'')+'" style="--x:'+x+'%;--y:'+y+'%" data-lesson="'+key+'">'+(art?'<img src="'+art+'" alt="">':'')+'<span>'+label+'</span></button>';
   const soldier=i=>'<i class="drillRecruit recruit'+i+'" style="background-image:url('+ART.fighters+')"></i>';
-  let scene='<img class="drillCoast" alt=""><img class="drillBase" src="'+(training?ART.camp.src:marineUrl('hq'))+'" alt="">';
+  let scene='<img class="drillCoast" alt="">';
+  if(step!=='camp')scene+='<img class="drillBase" src="'+(training?ART.camp.src:marineUrl('hq'))+'" alt="">';
   if(!training)scene+='<i class="drillBanner '+(owned?'ours':'theirs')+'"></i>';
-  if(step==='camp')scene+=hot('train',TL('ฝึก 2 นาย','Train 2'),48,51,null);
+  if(step==='camp')scene+=hot('train',TL('ฝึก 2 นาย','Train 2'),48,51,ART.camp.src);
   if(step==='training'||step==='sail')scene+=soldier(1)+soldier(2);
   if(step==='sail')scene+=hot('sail',TL('ลงเรือ','Board'),66,76,marineUrl('craft'));
   if(step==='defend'){
@@ -5357,6 +5413,7 @@ function lessonSheet(){
     save();lessonSheet();
   });
   if(timer)updateLessonClock();
+  else showTapGuide($('sheet'),$('sheet').querySelectorAll('[data-lesson]'),$('sheet').querySelector('.drillCoach'));
 }
 function updateLessonClock(){
   const l=currentTreasureLesson(),el=$('drillTime');if(!el)return;
@@ -6246,10 +6303,23 @@ function workerHubHtml(){
 .unlock-grid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:6px 0}
 .unlock-card{width:74px;background:#fff7e6;border-radius:12px;padding:4px;box-shadow:0 1px 3px #0002;font-size:11px;line-height:1.2}
 .unlock-card img{width:58px;height:52px;object-fit:contain;display:block;margin:0 auto}
-#tutHand{position:fixed;z-index:9000;pointer-events:none;font-size:42px;filter:drop-shadow(0 3px 3px #0006);transform:translate(-30%,0);animation:tutBob .9s ease-in-out infinite;display:none}
-@keyframes tutBob{0%,100%{margin-top:0}50%{margin-top:-14px}}
+
+:root{--guide-finger:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2048%2054%22%3E%3Cpath%20d%3D%22M18%2044c-3-3-5-7-8-12l-4-7c-2-4%202-7%205-4l5%205L5%208c-3-5%202-8%205-4l13%2016-4-7c-2-4%203-6%205-3l6%208-3-5c-1-3%203-5%205-2l5%206c1-2%203-2%205%201l3%206c2%204%202%209-1%2014l-3%206-15%206z%22%20fill%3D%22%23ffdfa9%22%20stroke%3D%22%23493934%22%20stroke-width%3D%222.3%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m19%2044%2020-9%204%209-20%209z%22%20fill%3D%22%2355bbae%22%20stroke%3D%22%23294b4c%22%20stroke-width%3D%222.3%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22m7%206%206%208%22%20fill%3D%22none%22%20stroke%3D%22%23fff2d6%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E")}
+.tap-guide{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}.tap-guide *{pointer-events:none}.tap-guide>svg{position:absolute;inset:0}
+.tap-finger,#tutHand{display:block;width:43px;height:49px;background:var(--guide-finger) center/contain no-repeat;filter:drop-shadow(0 2px 2px #00182099)}
+.tap-finger{position:absolute;animation:guidePress 1.15s ease-in-out infinite}.tap-finger[hidden]{display:none}
+@keyframes guidePress{0%,100%{transform:translate(3px,4px)}45%{transform:translate(-3px,-4px)}}
+#sheet:has(.tap-guide) h3,#sheet:has(.tap-guide) .drillStatus{position:relative;z-index:7}
+#bbView:has(.tap-guide) #bbBar{z-index:7}
+#sheet:has(.tap-guide) .guideTarget span:after,#bbView:has(.tap-guide) .practice-beach:after{display:none}
+@media(prefers-reduced-motion:reduce){.tap-finger,#tutHand,#tutSpot::after{animation:none!important}#tutSpot{transition:none!important}}
+
+#tutHand{position:fixed;z-index:9000;pointer-events:none;animation:guidePress 1.15s ease-in-out infinite;display:none}
+#landfall.guide-start{position:relative;outline:2px solid #b6ffdf;outline-offset:2px}
+#landfall.guide-start:after{content:'';position:absolute;pointer-events:none;left:78%;top:60%;width:43px;height:49px;background:var(--guide-finger) center/contain no-repeat;filter:drop-shadow(0 2px 2px #00182099);animation:guidePress 1.15s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){#landfall.guide-start:after{animation:none}}
 .tut-glow{box-shadow:0 0 0 3px #ffd54a,0 0 14px 4px #ffcf3a !important;border-radius:12px}`;document.head.appendChild(st);
-  const hand=document.createElement('div');hand.id='tutHand';hand.textContent='👆';document.body.appendChild(hand);}
+  const hand=document.createElement('div');hand.id='tutHand';hand.setAttribute('aria-hidden','true');document.body.appendChild(hand);}
 // Clash-style pointing finger: each guided goal says which button, card or object to tap next.
 const nav=p=>document.querySelector('[data-p="'+p+'"]');
 function sheetOn(){return $('sheet').classList.contains('on');}
@@ -6613,7 +6683,7 @@ function pointTutorial(){
   if(step?.glow&&!muted){const g=step.glow;if(tutLit!==g){tutLit?.classList.remove('tut-glow');g.classList.add('tut-glow');tutLit=g;}}
   const pad=8;spot.style.display=step?.free?'none':'block';
   spot.style.left=(r.left-pad)+'px';spot.style.top=(r.top-pad)+'px';spot.style.width=(r.width+pad*2)+'px';spot.style.height=(r.height+pad*2)+'px';
-  hand.style.display='block';hand.style.left=(r.left+r.width/2)+'px';hand.style.top=(r.top+r.height*.55)+'px';
+  hand.style.display='block';hand.style.left=Math.max(0,Math.min(innerWidth-43,r.left+r.width*.64))+'px';hand.style.top=Math.max(0,Math.min(innerHeight-49,r.top+r.height*.64))+'px';
   if(el?.classList&&el.tagName!=='IMG'&&!el.classList.contains('o')){el.classList.add('tut-glow');tutLit=el;}
 }
 setInterval(()=>{if(!document.hidden)pointTutorial();},400);
