@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="139">
+<meta name="game-version" content="140">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <script>
@@ -319,7 +319,18 @@ const BB_DEF={
   quarters:{n:'บ้านพัก',en:'Quarters',art:'fortQuarters',scale:1.02,w:58,hp:200,hpS:50,energy:2},
   hq:{n:'กระท่อมหัวหน้าเผ่า',en:'Chief’s hut',art:'hut',w:84,hp:420,hpS:200,energy:0}
 };
-const BB_CRAWL=13,BB_NADE=30;
+const BB_CRAWL=17,BB_NADE=34;
+// Keep soldiers on the island: a point in the sea is pulled back toward the middle until it is on land.
+function bbInside(poly,p){let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const a=poly[i],q=poly[j];
+  if((a[1]>p[1])!==(q[1]>p[1])&&p[0]<(q[0]-a[0])*(p[1]-a[1])/(q[1]-a[1])+a[0])c=!c;}return c;}
+function bbLand(b,p){
+  const poly=BB_COASTLINE[b.scene.h.coast];if(!poly)return p;
+  const c=[b.scene.hx,b.scene.hy];let q=[...p];
+  for(let k=0;k<30&&!bbInside(poly,q);k++){q[0]+=(c[0]-q[0])*.12;q[1]+=(c[1]-q[1])*.12;}
+  // Stay a few steps inside the waterline, not on it.
+  for(let k=0;k<3;k++){const r=[q[0]+(c[0]-q[0])*.06,q[1]+(c[1]-q[1])*.06];if(!bbInside(poly,[q[0]*2-r[0],q[1]*2-r[1]]))q=r;}
+  return q;
+}
 const bbLevelHp=lv=>1+.35*((lv||1)-1),bbLevelHit=lv=>1+.25*((lv||1)-1);
 // A soldier posted to a foxhole or bunking in the quarters, ready to become a ground guard.
 function bbSoldier(b,p,spec){
@@ -529,27 +540,30 @@ function bbStep(b){
       const hurt=bbNearest(b.troops,u.p,m=>m!==u&&m.hp<m.max*.85&&T>=m.release);
       const lead=hurt||bbNearest(b.troops,u.p,m=>m!==u&&T>=m.release&&m.weapon!=='heal');
       if(hurt&&dist(hurt.p,u.p)<=w.range){if(T>=u.ready){u.shotAt=T;u.face=hurt.p[0]>=u.p[0]?1:-1;u.dir=novaDirection(hurt.p[0]-u.p[0],hurt.p[1]-u.p[1]);b.shots.push({heal:Math.max(2,Math.round(hurt.max*.3)),to:hurt,from:[...u.p],at:[...hurt.p],start:T,hit:T+.4,weapon:'heal'});u.ready=T+w.rate;u.mode=3;}}
-      else if(lead&&dist(lead.p,u.p)>24){u.prone=true;bbMove(u,lead.p,BB_CRAWL);}
+      else if(lead&&dist(lead.p,u.p)>24){u.prone=true;bbMove(u,bbLand(b,lead.p),BB_CRAWL);}
     }else{
       let target=null;
       if(b.flare&&dist(u.p,b.flare.p)>22&&!u.atFlare){u.prone=true;bbMove(u,b.flare.p,BB_CRAWL*1.3);}
       else{
         if(b.flare)u.atFlare=true;
         const from=b.flare?b.flare.p:u.p;
-        target=b.focus?.hp>0?b.focus:bbNearest(b.guards,u.p,g=>dist(g.p,u.p)<w.range*1.1)
-          ||bbNearest(b.defs,from,d=>b.auto||d.kind!=='hq')||hq;
-        if(target.hp<=0)target=hq;
-        // Patch 137: nobody runs on the beach. Troops crawl on their bellies in a spread line, firing as they go,
-        // and those who live to reach a bunker lob grenades into it.
+        // Patch 140, Clash of Clans style: lock on to the nearest building and keep at it until it falls.
+        if(b.focus?.hp>0)u.goal=b.focus;
+        else if(!u.goal||u.goal.hp<=0||b.flare&&!u.flareGoal)u.goal=bbNearest(b.defs,from,d=>b.auto||d.kind!=='hq')||hq;
+        u.flareGoal=!!b.flare;
+        const goal=u.goal.hp>0?u.goal:hq;
+        // Shoot a defender who is closer than the building; otherwise shoot the building itself.
+        const near=bbNearest(b.guards,u.p,g=>dist(g.p,u.p)<w.range);
+        target=near&&dist(near.p,u.p)<dist(goal.p,u.p)?near:goal;
         u.prone=true;
-        const reach=target.kind?BB_DEF[target.kind].w*.25:0,d=dist(u.p,target.p)-reach;
-        const stand=(target.kind?BB_NADE*.75:w.range*.85)+reach+(target.kind?0:(u.rank||0));
-        if(d+reach>stand+2){
-          const vx=u.p[0]-target.p[0],vy=u.p[1]-target.p[1],l=Math.hypot(vx,vy)||1,lane=(u.lane||0)*(target.kind?.45:1);
-          bbMove(u,[target.p[0]+vx/l*stand-vy/l*lane,target.p[1]+vy/l*stand+vx/l*lane*.6],BB_CRAWL);
+        const reach=BB_DEF[goal.kind].w*.25,gd=dist(u.p,goal.p)-reach,stand=BB_NADE*.7+reach;
+        if(gd+reach>stand+2){
+          const vx=u.p[0]-goal.p[0],vy=u.p[1]-goal.p[1],l=Math.hypot(vx,vy)||1,lane=(u.lane||0)*.25;
+          bbMove(u,bbLand(b,[goal.p[0]+vx/l*stand-vy/l*lane,goal.p[1]+vy/l*stand+vx/l*lane*.6]),BB_CRAWL);
         }
-        if(target.kind&&d<=BB_NADE&&(u.nades??2)>0&&T>=(u.nadeAt||0)){
-          u.nades=(u.nades??2)-1;u.nadeAt=T+2.4+b.rng();u.shotAt=T;u.face=target.p[0]>=u.p[0]?1:-1;
+        const reachT=target.kind?BB_DEF[target.kind].w*.25:0,d=dist(u.p,target.p)-reachT;
+        if(target.kind&&d<=BB_NADE&&(u.nades??3)>0&&T>=(u.nadeAt||0)){
+          u.nades=(u.nades??3)-1;u.nadeAt=T+2.4+b.rng();u.shotAt=T;u.face=target.p[0]>=u.p[0]?1:-1;
           const at=[target.p[0]+(b.rng()-.5)*8,target.p[1]+(b.rng()-.5)*5];
           b.shots.push({side:0,to:target,mount:[u.p[0],u.p[1]-6],from:[...u.p],at,start:T,hit:T+.55+dist(u.p,at)/140,
             dmg:Math.max(6,Math.round(u.hit*(u.role==='grenadier'?5:3))),weapon:'grenade',splash:14});
@@ -566,6 +580,7 @@ function bbStep(b){
       }
       if(!b.flare)u.atFlare=false;
     }
+    if(!u.ramp&&!u.entry){const q=bbLand(b,u.p);u.p[0]=q[0];u.p[1]=q[1];}
     const mx=u.p[0]-before[0],my=u.p[1]-before[1];if(Math.hypot(mx,my)>.1)u.mode=1;
     // Mines go off under the first boots that step close.
     for(const m of b.mines)if(m.armed&&dist(m.p,u.p)<14){m.armed=false;m.blow=T+.3;}
@@ -1123,7 +1138,7 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 .raidOptions{flex:none;margin:6px 0}.raidOptions summary{cursor:pointer;font-size:13px}
 #bbView.auto-landing #bbArmy{display:flex;gap:5px;align-items:center}#bbArmy img{height:30px;width:28px;object-fit:contain}.auto-landing #bbTip{background:#092c39cf}
 `;document.head.appendChild(st);}
-return {launch:bbLaunch,practice:bbPractice,get active(){return !!bbLive;},debug:{setup:bbSetup,open:bbOpen,step:bbStep,party:bbParty}};
+return {launch:bbLaunch,practice:bbPractice,get active(){return !!bbLive;},debug:{setup:bbSetup,open:bbOpen,step:bbStep,party:bbParty,land:(b,p)=>bbInside(BB_COASTLINE[b.scene.h.coast],p)}};
 }
 </script>
 <script>
