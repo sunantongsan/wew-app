@@ -1,0 +1,4 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/island_sea"/>
+    <foreground android:drawable="@drawable/island_icon_layer"/>
+</adaptive-icon>

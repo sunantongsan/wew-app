@@ -1,0 +1,34 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/island_sea"
+    android:clickable="true" android:focusable="true">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent"
+        android:scaleType="centerCrop" android:src="@drawable/welcome_island" android:importantForAccessibility="no"/>
+    <LinearLayout android:id="@+id/welcome_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:gravity="center" android:paddingTop="16dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/welcome_title" android:textSize="36sp" android:fontFamily="serif" android:textStyle="bold"
+            android:textColor="@color/island_gold" android:shadowColor="#174756" android:shadowRadius="4" android:shadowDy="2"/>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/app_name" android:textSize="19sp" android:textStyle="bold" android:textColor="#FFFFFF"
+            android:shadowColor="#174756" android:shadowRadius="3" android:shadowDy="1"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+            android:paddingTop="4dp" android:text="@string/welcome_greeting" android:textSize="14sp"
+            android:textColor="#FFFFFF" android:shadowColor="#174756" android:shadowRadius="4" android:shadowDy="1"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/welcome_footer" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_gravity="bottom" android:orientation="vertical" android:paddingLeft="24dp" android:paddingRight="24dp"
+        android:paddingTop="18dp" android:paddingBottom="12dp" android:background="@drawable/welcome_shade">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+            <TextView android:id="@+id/welcome_status" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:text="@string/check_patch" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/welcome_amount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="@color/island_gold" android:textStyle="bold" android:textSize="17sp"/>
+        </LinearLayout>
+        <ProgressBar android:id="@+id/welcome_progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="8dp" android:layout_marginTop="6dp"
+            android:max="100" android:indeterminate="true" android:indeterminateTint="@color/island_gold" android:progressTint="@color/island_gold"/>
+        <Button android:id="@+id/welcome_play" style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:layout_gravity="end"
+            android:text="@string/play_now" android:textAllCaps="false" android:textColor="#FFFFFF"/>
+    </LinearLayout>
+</FrameLayout>

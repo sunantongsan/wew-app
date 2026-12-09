@@ -1,1 +1,9 @@
-<resources><string name="app_name">อาณาจักรเกาะ</string></resources>
+<resources>
+    <string name="app_name">อาณาจักรเกาะ</string>
+    <string name="welcome_title">Island Kingdom</string>
+    <string name="welcome_greeting">Welcome to the island! · ยินดีต้อนรับสู่เกาะ!</string>
+    <string name="check_patch">Checking for updates\nกำลังตรวจสอบแพตช์</string>
+    <string name="download_patch">Downloading update\nกำลังดาวน์โหลดแพตช์</string>
+    <string name="open_game">Opening island\nกำลังเข้าเกาะ</string>
+    <string name="play_now">Play now · เข้าเกมเลย</string>
+</resources>

@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -33,7 +37,13 @@ public class MainActivity extends Activity {
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private WebView web;
-    private int currentVersion = 0;
+    private static final int HEADER_BYTES = 4096;
+    private static final Object PATCH_LOCK = new Object();
+    private View welcome;
+    private TextView status, amount;
+    private ProgressBar progress;
+    private boolean checking, entered;
+    private volatile int currentVersion;
     private long lastCheck = 0;
     private String pendingToast = null;
 
@@ -49,6 +59,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (entered) welcome.setVisibility(View.GONE);
                 // Tell the game when this app was first installed, so players of the earlier game on this listing get the pioneer gift.
                 try {
                     long first = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime;
@@ -60,8 +71,25 @@ public class MainActivity extends Activity {
                 }
             }
         });
-        setContentView(web);
-        loadBest();
+        FrameLayout root = new FrameLayout(this);
+        root.addView(web);
+        welcome = getLayoutInflater().inflate(R.layout.island_welcome, root, false);
+        root.addView(welcome);
+        status = welcome.findViewById(R.id.welcome_status);
+        amount = welcome.findViewById(R.id.welcome_amount);
+        progress = welcome.findViewById(R.id.welcome_progress);
+        welcome.findViewById(R.id.welcome_play).setOnClickListener(v -> enterGame());
+        View title = welcome.findViewById(R.id.welcome_title);
+        View footer = welcome.findViewById(R.id.welcome_footer);
+        int top = title.getPaddingTop(), bottom = footer.getPaddingBottom();
+        welcome.setOnApplyWindowInsetsListener((v, insets) -> {
+            title.setPadding(0, top + insets.getSystemWindowInsetTop(), 0, 0);
+            footer.setPadding(footer.getPaddingLeft(), footer.getPaddingTop(), footer.getPaddingRight(),
+                    bottom + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        setContentView(root);
+        checkPatch();
     }
 
     @Override
@@ -90,33 +118,130 @@ public class MainActivity extends Activity {
         web.loadDataWithBaseURL(BASE_URL, html, "text/html", "utf-8", null);
     }
 
+    private void enterGame() {
+        if (entered || isFinishing() || isDestroyed()) return;
+        entered = true;
+        welcome.findViewById(R.id.welcome_play).setVisibility(View.INVISIBLE);
+        status.setText(R.string.open_game);
+        amount.setText("");
+        progress.setIndeterminate(true);
+        loadBest();
+    }
+
     private void checkPatch() {
+        if (checking) return;
+        checking = true;
+        final boolean startup = !entered;
         lastCheck = System.currentTimeMillis();
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    String html = download(PATCH_URL + "?t=" + System.currentTimeMillis());
-                    if (html == null || !html.contains("</html>")) return;
-                    final int v = version(html);
-                    if (v <= currentVersion || appMin(html) > appVersion()) return;
-                    File tmp = new File(getFilesDir(), "patch-game.tmp");
-                    FileOutputStream out = new FileOutputStream(tmp);
-                    out.write(html.getBytes(UTF8));
-                    out.close();
-                    if (!tmp.renameTo(patchFile())) return;
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            web.evaluateJavascript("typeof save==='function'&&save()", null);
-                            pendingToast = "🔄 อัปเดตเกมเป็นเวอร์ชัน " + v + " แล้ว";
-                            loadBest();
-                        }
-                    });
-                } catch (Exception ignored) {
+        new Thread(() -> {
+            int installed = 0;
+            try {
+                int minimum = appVersion();
+                int local;
+                try (InputStream asset = getAssets().open("index.html")) {
+                    local = version(new String(readHeader(asset), UTF8));
                 }
+                local = Math.max(local, cachedVersion(minimum));
+                installed = downloadNewer(local, minimum);
+            } catch (Exception ignored) {
+                // Use the bundled game or the last complete, compatible patch offline.
             }
-        }).start();
+            final int updated = installed;
+            runOnUiThread(() -> {
+                checking = false;
+                if (isFinishing() || isDestroyed()) return;
+                if (startup) {
+                    // Play now may already have opened the island. A late download is ready next launch.
+                    if (!entered) enterGame();
+                } else if (updated > currentVersion) {
+                    web.evaluateJavascript("typeof save==='function'&&save()", saved -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        pendingToast = "🔄 อัปเดตเกมเป็นเวอร์ชัน " + updated + " แล้ว";
+                        loadBest();
+                    });
+                }
+            });
+        }, "island-patch").start();
+    }
+
+    private int cachedVersion(int minimum) {
+        try (InputStream in = new FileInputStream(patchFile())) {
+            String header = new String(readHeader(in), UTF8);
+            return appMin(header) <= minimum ? version(header) : 0;
+        } catch (Exception e) { return 0; }
+    }
+
+    private static byte[] readHeader(InputStream in) throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(HEADER_BYTES);
+        byte[] buf = new byte[HEADER_BYTES];
+        while (out.size() < HEADER_BYTES) {
+            int n = in.read(buf, 0, HEADER_BYTES - out.size());
+            if (n < 0) break;
+            out.write(buf, 0, n);
+        }
+        return out.toByteArray();
+    }
+
+    private void showDownload(long received, long total) {
+        runOnUiThread(() -> {
+            if (entered || isFinishing() || isDestroyed()) return;
+            status.setText(R.string.download_patch);
+            progress.setIndeterminate(total <= 0);
+            if (total > 0) {
+                int percent = (int)Math.min(100, 100 * received / total);
+                progress.setProgress(percent);
+                amount.setText(percent + "%");
+            } else {
+                amount.setText((received / 1024) + " KB");
+            }
+        });
+    }
+
+    private int downloadNewer(int local, int minimum) throws Exception {
+        HttpURLConnection connection = (HttpURLConnection)new URL(PATCH_URL + "?t=" + lastCheck).openConnection();
+        connection.setConnectTimeout(8000);
+        connection.setReadTimeout(15000);
+        connection.setUseCaches(false);
+        connection.setRequestProperty("Accept-Encoding", "identity");
+        File tmp = null;
+        try {
+            if (connection.getResponseCode() != 200) return 0;
+            try (InputStream in = connection.getInputStream()) {
+                byte[] header = readHeader(in);
+                String meta = new String(header, UTF8);
+                int next = version(meta);
+                if (next <= local || appMin(meta) > minimum) return 0;
+                long total = connection.getContentLengthLong(), received = header.length;
+                tmp = File.createTempFile("island-patch-", ".tmp", getFilesDir());
+                showDownload(received, total);
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    out.write(header);
+                    long lastPaint = android.os.SystemClock.elapsedRealtime();
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        out.write(buf, 0, n);
+                        received += n;
+                        long time = android.os.SystemClock.elapsedRealtime();
+                        if (time - lastPaint >= 120) {
+                            showDownload(received, total);
+                            lastPaint = time;
+                        }
+                    }
+                }
+                if (total > 0 && received != total) return 0;
+                String complete = readFile(tmp);
+                if (complete == null || !complete.trim().endsWith("</html>")) return 0;
+                synchronized (PATCH_LOCK) {
+                    if (cachedVersion(minimum) >= next || !tmp.renameTo(patchFile())) return 0;
+                }
+                showDownload(received, total);
+                return next;
+            }
+        } finally {
+            if (tmp != null && tmp.exists()) tmp.delete();
+            connection.disconnect();
+        }
     }
 
     private static int meta(String html, String name) {
@@ -152,19 +277,6 @@ public class MainActivity extends Activity {
             return new String(readAll(new FileInputStream(f)), UTF8);
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    private static String download(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(15000);
-        c.setUseCaches(false);
-        try {
-            if (c.getResponseCode() != 200) return null;
-            return new String(readAll(c.getInputStream()), UTF8);
-        } finally {
-            c.disconnect();
         }
     }
 
