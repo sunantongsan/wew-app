@@ -14,7 +14,7 @@ sys.path.insert(0,str(here))
 exec(compile((here/'waterfront.py').read_text().split('# Close-set')[0],'waterfront.py','exec'))
 from crew_cast import FIGHT as BASE, TILE, FOCUS, SCALE
 # Patch 136: soldiers drop flat on the sand to fire.
-FIGHT=BASE+('prone','prone-back')
+FIGHT=BASE+('prone','prone-back','crawl','crawl-back')
 
 _flat=material
 def material(color):
@@ -163,8 +163,8 @@ def pose(rig,name,action,i):
     back=action=='away' or action.endswith('-back')
     move=action.replace('-back','')
     walk=move in ('walk','away');strike=move=='strike';flinch=move=='flinch'
-    if move=='prone':
-        return pose_prone(rig,name,i,back)
+    if move in ('prone','crawl'):
+        return pose_prone(rig,name,i,back,move=='crawl')
     p=math.tau*i/8;wave=math.sin(p)
     recoil=(0,1,.6,.3,.1,0,0,0)[i] if strike else 0
     knock=(0,.45,1,.9,.6,.35,.15,0)[i] if flinch else 0
@@ -209,9 +209,10 @@ def pose(rig,name,action,i):
     if tools['flash'] is not None:
         tools['flash'].hide_render=not (strike and i in (1,2) and name!='grenadier')
 
-def pose_prone(rig,name,i,back):
+def pose_prone(rig,name,i,back,crawl=False):
     root,body,head,arms,legs,tools=rig
-    kick=(0,1,.5,.2,0,0,0,0)[i]
+    kick=0 if crawl else (0,1,.5,.2,0,0,0,0)[i]
+    wave=math.sin(math.tau*i/8) if crawl else 0
     root.rotation_euler.z=math.radians(165 if back else 78)
     # Lying face down: the body's up axis points forward (-y), legs trail behind.
     body.location=(0,.18+.04*kick,.3)
@@ -219,15 +220,17 @@ def pose_prone(rig,name,i,back):
     head.rotation_euler=(-1.35+.05*kick,0,0)
     for j,((arm,elbow,hand),(leg,knee)) in enumerate(zip(arms,legs)):
         sign=2*j-1
-        arm.rotation_euler=(-2.85,0,-sign*.45)
-        elbow.rotation_euler=(-.35,0,0)
+        # Crawling: elbows and knees work in turn, the body rolls a little.
+        arm.rotation_euler=(-2.85+.35*sign*wave,0,-sign*.45)
+        elbow.rotation_euler=(-.35-.3*max(0,sign*wave),0,0)
         hand.rotation_euler=(0,0,0)
-        leg.rotation_euler=(.05,0,sign*.18)
-        knee.rotation_euler=(.15 if j else 0,0,0)
+        leg.rotation_euler=(.05,0,sign*(.18+.3*max(0,-sign*wave)))
+        knee.rotation_euler=((.15 if j else 0)+.6*max(0,-sign*wave),0,0)
+    body.rotation_euler=(1.5,.08*wave,.06*wave)
     gun=tools['gun']
     gun.location=(.05,.03,.95-.05*kick)
     gun.rotation_euler=(-1.5,0,.08)
-    if tools['flash'] is not None:tools['flash'].hide_render=not (i in (1,2) and name not in ('grenadier','medic'))
+    if tools['flash'] is not None:tools['flash'].hide_render=crawl or not (i in (1,2) and name not in ('grenadier','medic'))
 
 def bake(output):
     from mathutils import Vector
