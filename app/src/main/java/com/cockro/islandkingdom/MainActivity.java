@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(Color.rgb(29, 95, 147));
         web = new WebView(this);
         WebSettings s = web.getSettings();
+        s.setUserAgentString(s.getUserAgentString() + " IslandSafeViewport");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setBackgroundColor(Color.rgb(43, 143, 214));
@@ -82,11 +83,20 @@ public class MainActivity extends Activity {
         View title = welcome.findViewById(R.id.welcome_title);
         View footer = welcome.findViewById(R.id.welcome_footer);
         int top = title.getPaddingTop(), bottom = footer.getPaddingBottom();
-        welcome.setOnApplyWindowInsetsListener((v, insets) -> {
+        root.setBackgroundColor(Color.rgb(22, 79, 84));
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int left = insets.getSystemWindowInsetLeft(), right = insets.getSystemWindowInsetRight();
+            int upper = insets.getSystemWindowInsetTop(), lower = insets.getSystemWindowInsetBottom();
+            FrameLayout.LayoutParams bounds = (FrameLayout.LayoutParams) web.getLayoutParams();
+            if (bounds.leftMargin != left || bounds.rightMargin != right ||
+                    bounds.topMargin != upper || bounds.bottomMargin != lower) {
+                bounds.setMargins(left, upper, right, lower);
+                web.setLayoutParams(bounds);
+            }
             title.setPadding(0, top + insets.getSystemWindowInsetTop(), 0, 0);
             footer.setPadding(footer.getPaddingLeft(), footer.getPaddingTop(), footer.getPaddingRight(),
                     bottom + insets.getSystemWindowInsetBottom());
-            return insets;
+            return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
         checkPatch();

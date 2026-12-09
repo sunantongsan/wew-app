@@ -3,9 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="127">
+<meta name="game-version" content="128">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
+<script>
+/* Older edge-to-edge Android shells can expose the entire screen with zero CSS insets. */
+if(location.hostname==='island.game' && /Android/i.test(navigator.userAgent) &&
+    !navigator.userAgent.includes('IslandSafeViewport')){
+  const fitLegacyScreen=()=>document.documentElement.classList.toggle('legacy-edge',
+    Math.abs(screen.height-innerHeight)<20);
+  fitLegacyScreen();addEventListener('resize',fitLegacyScreen);
+}
+</script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans Thai",sans-serif;background:#2b8fd6;color:#2a1d10;touch-action:none}
@@ -259,6 +268,11 @@ html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,"Noto Sans 
 #showcase[data-kind=era] header{background:linear-gradient(135deg,#473252,#714124,#8d672a)}
 .goal-button,.source-button{font:inherit;color:#155b50;background:#e7f3dc;border:1px solid #91b596;border-radius:8px;padding:5px 9px;min-height:32px}.goal-button{flex:1;text-align:left}.source-button{margin:2px 4px 2px 0}.pin-progress{float:right}
 body.lite #showcase *,body.lite #showcase .rays{animation:none!important}
+:root{--game-top:env(safe-area-inset-top,0px);--game-bottom:env(safe-area-inset-bottom,0px)}
+:root.legacy-edge{--game-top:max(28px,env(safe-area-inset-top,0px));--game-bottom:max(50px,env(safe-area-inset-bottom,0px))}
+#app{top:var(--game-top);bottom:var(--game-bottom)}
+#app #nav{padding-bottom:0}
+#sheet{bottom:var(--game-bottom);padding-bottom:16px}
 @media(prefers-reduced-motion:reduce){#showcase *{animation:none!important}}
 </style>
 </head>
@@ -909,6 +923,18 @@ body.landing-battle #world *,body.landing-battle #waves{animation-play-state:pau
 .seaSector{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(103px,1fr);gap:0 5%;padding:5px 4% 20px;min-height:min(95%,calc(var(--rows)*170px));box-sizing:border-box}
 .chartIsle{min-width:0;position:relative;align-self:center;height:clamp(100px,17vh,165px);display:flex;align-items:center;justify-content:center;flex-direction:column;padding:0;border:0;border-radius:25%;background:transparent;color:white;font:600 13px system-ui;cursor:pointer;-webkit-tap-highlight-color:transparent}.chartIsle:nth-child(even){transform:translateY(18%)}.chartIsle:nth-child(4n+1){left:6%}.chartIsle:nth-child(4n){left:-4%}
 .chartIsle img{height:77%;max-width:100%;object-fit:contain;filter:drop-shadow(0 3px 3px #175869)}.chartIsle:active img{transform:scale(.95)}.chartIsle:disabled img{filter:saturate(.35);opacity:.73}.chartIsle:disabled{cursor:default}.isleCaption{margin-top:-6px;position:relative;border-radius:9px;background:#0a3547ed;border:1px solid #508c93;padding:2px 8px;text-align:center;max-width:100%;line-height:1.25}.isleCaption b{font-size:13px}.isleCaption small{display:block;color:#d3e9e4;font-size:10px}.friendly .isleCaption{border-color:#81f0bb}.chartTools{display:flex;align-items:center;gap:5px;overflow-x:auto;padding:6px 0 0;flex-shrink:0}.chartTools .btn{background:#214d5c;color:white;flex-shrink:0;font:600 12px system-ui;border:1px solid #4b7480;border-radius:12px;box-shadow:none}.chartIntel{margin:0 0 5px;font-size:12px;color:#d3eee5}.chartLog{max-height:70px;overflow:auto;font-size:12px}
+#sheet.on:has(.fleetChart),#sheet.on:has(.drillScene){
+  top:calc(var(--game-top) + 5px);bottom:var(--game-bottom)
+}
+#sheet.on:has(.fleetChart){
+  bottom:auto;max-height:calc(100% - var(--game-top) - var(--game-bottom) - 10px)
+}
+.fleetChart{flex:0 1 auto;min-height:min(140px,28vh)}
+.seaSector:has(>.chartIsle:only-child){grid-template-columns:1fr;justify-items:center}
+.seaSector>.chartIsle:only-child{left:0;max-width:85%}
+.chartTools{flex-wrap:wrap;overflow:visible}
+#treasureActions{width:max-content;max-width:calc(100% - 12px);justify-content:center;flex-wrap:wrap}
+#treasureActions button{white-space:normal}
 #bbLand .landing-point{width:44px;height:44px;min-width:0;min-height:0;transform:translate(-50%,-50%);border:0;padding:0;border-radius:50%;background:transparent;box-shadow:none;touch-action:none}
 #bbLand .landing-point:before,#bbLand .landing-point:after{display:none}.landing-point:focus-visible{outline:2px solid white!important}
 #bbView.auto-landing #bbArmy{display:flex;gap:5px;align-items:center}#bbArmy img{height:30px;width:28px;object-fit:contain}.auto-landing #bbTip{background:#092c39cf}
@@ -2075,12 +2101,16 @@ function homeFirst(){
       delete d.inv;
     }
     const main=S.isles?.main;
-    // Captured treasure islands resume in place. Older colony saves still return home.
-    if(main&&!(S.activeIsle&&S.treasure?.[S.activeIsle]&&S.grid)){
-      if(S.activeIsle&&S.activeIsle!=='main'&&!S.isles[S.activeIsle]&&(S.colonies?.[S.activeIsle]||!S.treasurePort)){const d={};for(const k of keys)d[k]=S[k];S.isles[S.activeIsle]=d;}
-      for(const k of keys)S[k]=main[k];
-      delete S.isles.main;delete S.activeIsle;
+    if(main){
+      const id=S.activeIsle;
+      if(id&&id!=='main'&&S.grid&&(S.treasure?.[id]||S.colonies?.[id])){
+        const current={};
+        for(const key of keys)current[key]=S[key];
+        S.isles[id]=current;
+      }
+      loadIsle('main');
     }
+    S.treasurePort=false;
     if(!STAGES[S.stage])S.stage=Math.max(0,Math.min(STAGES.length-1,S.stage|0));
   }catch(e){}
 }
