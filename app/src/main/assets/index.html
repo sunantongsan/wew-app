@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="113">
+<meta name="game-version" content="114">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -466,6 +466,8 @@ function bbLaunch(o){
   requestSpend('บุก'+o.name,cost,()=>{
     if(S.raid||S.bbActive||bbLive||!has(cost))return;
     if(S.pendingSiege)return toast(TL('รอผลการบุกครั้งก่อน','Waiting for the previous raid result'));
+    settleIslandWork();
+    if(!has(cost))return toast('ต้องมีอาหารกระป๋อง 2 กระป๋องเป็นเสบียง');
     const party=siegeParty(power);
     const battle=bbSetup(o,(Math.random()*4294967296)>>>0,bbParty(party));
     pay(cost);
@@ -796,16 +798,19 @@ function restoreEra(){
   }
 }
 let townIndex=null,trafficDirty=true;
-function buildingsChanged(){
+const parkedTowns=new WeakMap();
+function buildingsChanged(island=S){
+  if(island!==S){parkedTowns.delete(island.grid);return;}
   townIndex=null;
   trafficDirty=true;
   sceneBounds=null;
 }
-function town(){
-  if(townIndex?.grid===S.grid)return townIndex;
+function town(island=S){
+  const cached=island===S?townIndex:parkedTowns.get(island.grid);
+  if(cached?.grid===island.grid)return cached;
   const byKind=new Map(),all=[],totals={},ids=new Map();
   let businesses=0;
-  for(const entry of Object.entries(S.grid)){
+  for(const entry of Object.entries(island.grid)){
     const [id,b]=entry;
     if(!B[b.k])continue;
     totals[b.k]=(totals[b.k]||0)+1;
@@ -815,10 +820,12 @@ function town(){
     byKind.get(b.k).push(entry);
     if(b.k!=='flower'&&!isLink(b.k))businesses++;
   }
-  trafficDirty=true;
-  return townIndex={grid:S.grid,byKind,all,totals,ids,businesses};
+  const index={grid:island.grid,byKind,all,totals,ids,businesses};
+  if(island===S){townIndex=index;trafficDirty=true;}
+  else parkedTowns.set(island.grid,index);
+  return index;
 }
-function sitesOf(kind){return town().byKind.get(kind)||[];}
+function sitesOf(kind,island=S){return town(island).byKind.get(kind)||[];}
 function limitedBuilding(k){return !['field','road','bridge','hut'].includes(k);}
 function buildBlock(k){
   if(FORTS[k])return 'ตั้งแนวป้องกันที่เกาะสมบัติ';
@@ -840,7 +847,7 @@ const CONTRACTS=[{minutes:15,coin:20},{minutes:60,coin:65},{minutes:240,coin:210
 // Long shifts are a convenience bought with gems; captured islands pay double like every wage there.
 function gemShift(c){return c.gem*(S.activeIsle?2:1);}
 function shiftName(m){return m>=60?(m/60)+' ชั่วโมง':m+' นาที';}
-function cropSeconds(key){return Math.ceil(CROPS[key].t*(count('ailab')?0.75:1));}
+function cropSeconds(key,island=S){return Math.ceil(CROPS[key].t*(sitesOf('ailab',island).length?0.75:1));}
 function boostDuration(seconds,start){
   const before=Math.max(0,Math.min(seconds,((S.boostFrom||0)-start)/1000));
   const begin=start+before*1000;
@@ -911,15 +918,15 @@ function resourceClaim(i){
   return null;
 }
 // Find the closest reachable working face, without walking through a building.
-function resourceTask(kind,h,at){
-  const from=h.cell??S.homeCell??S.workerCell??landing;
+function resourceTask(kind,h,at,island){
+  const from=h.cell??island.homeCell??island.workerCell??landing;
   const queue=[from],prev=new Map([[from,null]]);
   for(let head=0;head<queue.length;head++){
     const here=queue[head];
     for(const id of neighbours(here)){
-      if(!land(id))continue;
-      const b=S.grid[id];
-      if(b?.k==='o'&&!b.job&&S.work?.i!==id&&OBS[b.o]?.tool===RESOURCE_HANDS[kind].tool){
+      if(!landOn(island,id))continue;
+      const b=island.grid[id];
+      if(b?.k==='o'&&!b.job&&island.work?.i!==id&&OBS[b.o]?.tool===RESOURCE_HANDS[kind].tool){
         const route=[];
         for(let i=here;i!==null;i=prev.get(i))route.push(i);
         route.reverse();
@@ -933,22 +940,22 @@ function resourceTask(kind,h,at){
   return null;
 }
 function resourceVisit(worker,at){
-  const {kind,h}=worker,task=h.task;
+  const {kind,h,island}=worker,task=h.task;
   let cleared=false;
   if(task){
     delete h.task;
     if(task.reserve){
-      give(RESERVES[kind].out);
+      give(RESERVES[kind].out,island===S);
     }else{
-      const b=S.grid[task.id];
+      const b=island.grid[task.id];
       h.cell=task.route[task.route.length-1];
-      if(b?.k==='o'&&b.o===task.o&&!b.job&&S.work?.i!==task.id){
-        delete S.grid[task.id];S.cleared[task.id]=true;give(OBS[b.o].out);cleared=true;
+      if(b?.k==='o'&&b.o===task.o&&!b.job&&island.work?.i!==task.id){
+        delete island.grid[task.id];island.cleared[task.id]=true;give(OBS[b.o].out,island===S);cleared=true;
       }
     }
   }
   if(at<h.until){
-    const local=(S.reserveOnly?.[kind]||worker.noLocal)?null:resourceTask(kind,h,at);
+    const local=(island.reserveOnly?.[kind]||worker.noLocal)?null:resourceTask(kind,h,at,island);
     worker.noLocal=!local;
     if(local)h.task=local;
     else{
@@ -1046,23 +1053,23 @@ function alreadyOrdered(key){
   const matches=j=>j&&(j.design===key||key==='ship'+j.to);
   return matches(S.shipJob)||Object.values(S.grid).some(b=>matches(b.launchJob));
 }
-function cropJob(b,key,start,duration){
-  return {s:start,d:boostDuration(truckTime(b,duration),start),crop:key,out:scaleItems(CROPS[key].out,efficiency(b))};
+function cropJob(b,key,start,duration,island=S){
+  return {s:start,d:boostDuration(truckTime(b,duration,island),start),crop:key,out:scaleItems(CROPS[key].out,efficiency(b))};
 }
 
 function batchFor(b){
   const d=B[b.k],herd=b.animals||1;
   return {input:scaleItems(d.in,herd),output:scaleItems(d.out,herd*efficiency(b))};
 }
-function beginBatch(b,batch,time){
+function beginBatch(b,batch,time,island=S){
   if(b.job||!has(batch.input))return false;
   pay(batch.input);
-  b.job={s:time,d:boostDuration(truckTime(b,B[b.k].t),time),out:batch.output};
+  b.job={s:time,d:boostDuration(truckTime(b,B[b.k].t,island),time),out:batch.output};
   return true;
 }
-function collectBatch(b){
+function collectBatch(b,visible=true){
   const out=b.job.out||B[b.k].out;
-  give(out);
+  give(out,visible);
   if(out.chip||out.core){
     S.produced=S.produced||{};
     if(out.chip)S.produced.chip=true;
@@ -1072,17 +1079,28 @@ function collectBatch(b){
   b.job=null;
   return out;
 }
-function settleFields(t=now()){
+// Only saved jobs are advanced on islands off screen. All visits draw from one inventory.
+function productionIslands(){
+  return ownedIsles().map(id=>id===activeIsle()?S:S.isles?.[id]).filter(island=>island?.grid);
+}
+function settleFields(t=now(),islands=productionIslands()){
   hiresMigrate();
-  const roles=Object.entries(S.staff||{});
-  for(const[c,h]of Object.entries(S.hires))roles.unshift(['field:'+c,h]);
-  if(!roles.some(([,h])=>h.next<=t||h.until<=t))return;
-  const workers=roles.map(([kind,h])=>({kind,h,sites:[],index:0}));
+  const workers=[];
+  for(const island of islands){
+    for(const [kind,h] of Object.entries(island.hires||{})){
+      if(h.next<=t||h.until<=t)workers.push({island,kind:'field:'+kind,h,sites:[],index:0});
+    }
+    for(const [kind,h] of Object.entries(island.staff||{})){
+      if(h.next<=t||h.until<=t)workers.push({island,kind,h,sites:[],index:0});
+    }
+  }
+  if(!workers.length){settleColonyGoods(t);return;}
+  let nextGoods=0;
   for(const w of workers){
     if(RESOURCE_HANDS[w.kind])continue;
     const crop=w.kind.startsWith('field:')?w.kind.slice(6):null;
-    for(const [id,b] of sitesOf(crop?'field':w.kind)){
-      if(S.work?.i!==+id&&(!crop||plotOf(b)===crop))w.sites.push({id:+id,b,batch:crop?null:batchFor(b)});
+    for(const [id,b] of sitesOf(crop?'field':w.kind,w.island)){
+      if(w.island.work?.i!==+id&&(!crop||plotOf(b)===crop))w.sites.push({id:+id,b,batch:crop?null:batchFor(b)});
     }
     const i=w.sites.findIndex(site=>site.id>w.h.cursor);
     w.index=Math.max(0,i);
@@ -1097,18 +1115,19 @@ function settleFields(t=now()){
       if(w.h.next<=Math.min(t,w.h.until)&&(!actor||w.h.next<actor.h.next))actor=w;
     }
     if(!actor)break;
-    const {h,sites,kind}=actor,at=h.next;
+    const {h,sites,kind,island}=actor,at=h.next;
+    if(at>=nextGoods)nextGoods=settleColonyGoods(at);
     if(RESOURCE_HANDS[kind]){
       if(resourceVisit(actor,at)){
-        sceneBounds=null;
+        if(island===S)sceneBounds=null;
         xp++;
         // Clearing one footprint can open a route for the other resource worker.
-        for(const w of workers)w.noLocal=false;
+        for(const w of workers)if(w.island===island)w.noLocal=false;
       }
       continue;
     }
     let wake=Infinity,worked=false;
-    const isField=kind.startsWith('field'),crop=isField&&CROPS[h.crop],grow=isField&&cropSeconds(h.crop);
+    const isField=kind.startsWith('field'),key=isField&&kind.slice(6),crop=isField&&CROPS[key],grow=isField&&cropSeconds(key,island);
     for(let n=0;n<sites.length;n++){
       const {id,b,batch}=sites[actor.index];
       actor.index=(actor.index+1)%sites.length;
@@ -1116,24 +1135,25 @@ function settleFields(t=now()){
         const ready=b.job.s+b.job.d*1000;
         if(ready>at){wake=Math.min(wake,ready);continue;}
         if(isField){
-          const ripe=CROPS[b.job.crop||'rice'];give(b.job.out||ripe.out);xp+=ripe.xp;b.job=null;h.action='harvest';
-        }else{collectBatch(b);xp+=B[kind].xp;h.action='gather';}
+          const ripe=CROPS[b.job.crop||'rice'];give(b.job.out||ripe.out,island===S);xp+=ripe.xp;b.job=null;h.action='harvest';
+        }else{collectBatch(b,island===S);xp+=B[kind].xp;h.action='gather';}
       }else if(isField){
         if(crop.seed&&!has({[crop.seed]:1}))continue;
         if(crop.seed)pay({[crop.seed]:1});
-        b.job=cropJob(b,h.crop,at,grow);h.action='sow';
+        b.job=cropJob(b,key,at,grow,island);h.action='sow';
       }else{
-        if(!beginBatch(b,batch,at))continue;
+        if(!beginBatch(b,batch,at,island))continue;
         h.action=kind==='coop'||kind==='cow'?'gather':'craft';
       }
       h.from=h.cursor<0?id:h.cursor;h.cursor=id;h.at=at;worked=true;break;
     }
     h.next=at+(h.robot?ROBOT_MS:VISIT_MS);
-    if(!worked&&workers.length===1)h.next=Math.max(h.next,Math.min(wake,t+1000));
+    if(!worked&&workers.length===1)h.next=Math.max(h.next,Math.min(wake,nextGoods,t+1000));
   }
-  for(const {kind,h} of workers)if(h.until<=t){
-    if(kind.startsWith('field:'))delete S.hires[kind.slice(6)];else delete S.staff[kind];
+  for(const {island,kind,h} of workers)if(h.until<=t){
+    if(kind.startsWith('field:'))delete island.hires[kind.slice(6)];else delete island.staff[kind];
   }
+  settleColonyGoods(t);
   if(xp)addXp(xp);
 }
 function roleMenu(kind){
@@ -1196,13 +1216,14 @@ function resourceStatus(h){
   el.textContent=task?(now()<task.arrive?'กำลังเดินไปหา':'กำลังทำงานที่')+OBS[task.o].n+' · '+fmt((task.end-now())/1000):'กำลังรอทรัพยากรที่เดินถึง';
 }
 function settleIslandWork(){
-  finishShip();
-  const t=now();
-  if(S.work&&S.work.end<=t){
-    settleFields(S.work.end);
-    finishWork();
+  const t=now(),islands=productionIslands();
+  for(const island of islands)finishShip(island);
+  const completed=islands.filter(island=>island.work?.end<=t).sort((a,b)=>a.work.end-b.work.end);
+  for(const island of completed){
+    settleFields(island.work.end,islands);
+    finishWork(island);
   }
-  settleFields(t);
+  settleFields(t,islands);
 }
 function eligibleCrop(key){
   const c=CROPS[key];return c&&(!c.seed||S.lv>=GOODS[c.seed].lv);
@@ -1482,12 +1503,12 @@ const GOODS={
   pumpkinSeed:{n:'เมล็ดฟักทอง',i:'🎃',lv:3,price:20,qty:2,desc:'ปลูกบนแปลงนา ได้ฟักทอง 2 ลูกต่อเมล็ด'},
   dairyCow:{n:'แม่วัว',i:'🐄',lv:4,price:95,pen:'cow',desc:'วัว 1 ตัวกินข้าว 2 หน่วย ให้นม 1–5 ขวดต่อรอบตามขั้นคอก'},
 };
-function openPen(kind){
-  return sitesOf(kind).find(([,b])=>(b.animals||1)<penCapacity(b))?.[1];
+function openPen(kind,island=S){
+  return sitesOf(kind,island).find(([,b])=>(b.animals||1)<penCapacity(b))?.[1];
 }
-function settleAnimals(kind){
+function settleAnimals(kind,island=S){
   let pen;
-  while((S.boarded?.[kind]||0)>0&&(pen=openPen(kind))){
+  while((S.boarded?.[kind]||0)>0&&(pen=openPen(kind,island))){
     const moved=Math.min(penCapacity(pen)-(pen.animals||1),S.boarded[kind]);
     pen.animals=(pen.animals||1)+moved;
     S.boarded[kind]-=moved;
@@ -1792,9 +1813,15 @@ function migrate(s){
   return restoreBuildPrices(s);
 }
 // Start on the home island every time, before anything is drawn.
+const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky','reserveOnly','rehousing','salvageRun'];
 function homeFirst(){
   try{
-    const keys=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky'];
+    const keys=ISLE_KEYS;
+    // Older saves kept a separate inventory on each parked island.
+    for(const d of Object.values(S.isles||{}))if(d.inv){
+      for(const [k,v] of Object.entries(d.inv))S.inv[k]=(S.inv[k]||0)+v;
+      delete d.inv;
+    }
     const main=S.isles?.main;
     // The game always opens on the home island; the island that was open is put back in storage first.
     if(main){
@@ -1889,8 +1916,9 @@ function closeModal(){$('modal').style.display='none';}
 const gx=i=>i%N,gy=i=>Math.floor(i/N);
 const ring=i=>Math.max(Math.abs(gx(i)-C),Math.abs(gy(i)-C));
 // Ore islands taken in battle are smaller than the home island (ringScale).
-function isleRing(){const st=STAGES[Math.max(0,Math.min(STAGES.length-1,S.stage|0))];return S.ringScale?Math.max(5,Math.round(st.ring*S.ringScale)):st.ring;}
-const land=i=>within(i,isleRing())&&!S.harborWater?.[i];
+function isleRing(island=S){const st=STAGES[Math.max(0,Math.min(STAGES.length-1,island.stage|0))];return island.ringScale?Math.max(5,Math.round(st.ring*island.ringScale)):st.ring;}
+const landOn=(island,i)=>within(i,isleRing(island))&&!island.harborWater?.[i];
+const land=i=>landOn(S,i);
 function isLink(k){return k==='road'||k==='bridge'||k==='pier';}
 function offshore(k){return k==='bridge'||k==='pier'||k==='dock';}
 const placementHelp={
@@ -1917,9 +1945,9 @@ function islandNetwork(grid=S.grid,home=S.homeCell){
   }
   return connectedRoads(grid,home);
 }
-function connectedRoads(grid,home){
+function connectedRoads(grid,home,hasHome=S.home){
   const reached=new Set();
-  if(!S.home||grid[home]?.k!=='hut')return reached;
+  if(!hasHome||grid[home]?.k!=='hut')return reached;
   const queue=[home];reached.add(home);
   for(let at=0;at<queue.length;at++){
     const i=queue[at];
@@ -2074,12 +2102,12 @@ function pickObs(){
   const pool=Object.entries(OBS).filter(([k,o])=>o.w>0&&(!o.lv||S.lv>=o.lv));let tot=pool.reduce((a,[k,o])=>a+o.w,0),r=Math.random()*tot;
   for(const[k,o]of pool){if((r-=o.w)<0)return k;}return 'bush';
 }
-function fillObstacles(eligible){
+function fillObstacles(eligible,island=S){
   for(let i=0;i<N*N;i++){
-    if(!land(i)||!eligible(i)||S.grid[i]||S.cleared[i])continue;
+    if(!landOn(island,i)||!eligible(i)||island.grid[i]||island.cleared[i])continue;
     const x=gx(i)-C,y=gy(i)-C;
     const grove=Math.sin(x*1.3+y*.65)+Math.cos(y*1.21-x*.34);
-    if(Math.random()<(grove>.35?.53:.17))S.grid[i]={k:'o',o:pickObs()};
+    if(Math.random()<(grove>.35?.53:.17))island.grid[i]={k:'o',o:pickObs()};
   }
 }
 function obsCount(){return Object.values(S.grid).filter(b=>b.k==='o').length;}
@@ -2239,7 +2267,7 @@ function truckKind(b){
 }
 function truckName(kind){return kind==='hut'?'งานก่อสร้าง':kind==='field'?'งานนา':B[kind].n;}
 function truckOwned(b){return S.trucks?.[truckKind(b)];}
-function truckTime(b,seconds){return truckOwned(b)?seconds/vehicleBoost(b):seconds;}
+function truckTime(b,seconds,island=S){return island.trucks?.[truckKind(b)]?seconds/vehicleBoost(b,island):seconds;}
 function truckPrice(b){
   const type=B[truckKind(b)],level=type.lv||1;
   return {coin:3000+500*(level-1)+500*Math.ceil((type.cost?.coin||60)/100)};
@@ -2277,10 +2305,10 @@ function accelerateTruckJobs(kind,t){
     if(w.end>start&&best>1)w.end=start+(w.end-start)/best;
   }
 }
-function loadingRoads(i,b,network){
+function loadingRoads(i,b,network,grid=S.grid){
   if(b.k==='pier')return network.has(i)?[i]:[];
   const kind=b.k==='dock'?'pier':'road';
-  return neighbours(i).filter(j=>network.has(j)&&S.grid[j]?.k===kind);
+  return neighbours(i).filter(j=>network.has(j)&&grid[j]?.k===kind);
 }
 function truckPanel(i,b){
   if(S.grid[i]!==b||!truckEligible(b))return;
@@ -3249,9 +3277,17 @@ function prodSheet(i){
     closeSheet();save();render();
   };
 }
+function homeBuildMultiplier(){
+  if(S.activeIsle||S.lv<10)return 1;
+  if(S.lv<15)return 1.5;
+  return S.lv<20?2:3;
+}
+function homeConstructionCost(cost){
+  return cost.coin?{...cost,coin:Math.ceil(cost.coin*homeBuildMultiplier())}:cost;
+}
 function buildCost(k){
   const base=k==='field'&&!count('field')?{wood:1}:scaleCost(B[k].cost);
-  return freight(base);
+  return freight(homeConstructionCost(base));
 }
 // Everything built on a captured island is shipped across the sea: four times the price, unlabelled.
 const SEA_FREIGHT=4;
@@ -3269,6 +3305,7 @@ function buildSheet(index=S.era){
   // Short notes only: what's locked and the shortcuts. Rules about roads are taught in play.
   if(index>S.era)h+='<p class="cost">🔒 ยุค'+era.n+' ยังไม่เปิด · ต้องมี '+[...(index>S.era+1?['ยุค'+ERAS[index-1].n]:[]),...eraMissing(index)].join(' · ')+'</p>';
   h+='<div class="chipbar">'+(trState(activeIsle())?'<button class="btn gray" id="fortCatalog">🛡️ ป้องกันเกาะสมบัติ</button>':'')+(index===3?'<button class="btn" id="colonyMapBtn">🧭 แผนที่อาณานิคม</button>':'')+(index===0?'<button class="btn gray" id="buildCraft">🔧 ทำเครื่องมือ</button><button class="btn gray" id="farmCrew">🧑‍🌾 คนงานเกษตร</button>':'')+'</div>';
+  if(homeBuildMultiplier()>1)h+='<p class="cost">'+TL('ค่าสร้างเกาะหลัก ×','Home construction ×')+homeBuildMultiplier()+TL(' เฉพาะเหรียญ · ขายแร่เกาะสมบัติช่วยจ่ายได้',' coins · Treasure ore sales can help fund building')+'</p>';
   const list=BUILD_GROUPS[index];
   const pickKey='b'+index;
   if(!list.includes(buildPick[pickKey]))buildPick[pickKey]=list.find(k=>!buildBlock(k))||list[0];
@@ -3450,10 +3487,10 @@ function freeBerths(){
   return Math.max(0,shipCapacity()-S.crew-(S.mercs||0)-(S.raid?.crew||0)-(S.raid?.mercs||0)-(S.campJob?.n||0));
 }
 function hasYard(){return yardPort()!==null;}
-function finishShip(){
+function finishShip(island=S){
   const completed=[];
-  if(jobDone(S.shipJob)){completed.push(S.shipJob);S.shipJob=null;}
-  for(const [,b] of sitesOf('dock'))if(jobDone(b.launchJob)){completed.push(b.launchJob);delete b.launchJob;}
+  if(island===S&&jobDone(S.shipJob)){completed.push(S.shipJob);S.shipJob=null;}
+  for(const [,b] of sitesOf('dock',island))if(jobDone(b.launchJob)){completed.push(b.launchJob);delete b.launchJob;}
   if(!completed.length)return;
   for(const j of completed)acceptShip(j);
   save();
@@ -4514,47 +4551,48 @@ function startWork(kind,i,action,seconds,cost={},item=null){
   if(placing&&(kind==='build'||kind==='home'))stopPlace();else render();
   return true;
 }
-function finishWork(){
-  const w=S.work;
+function finishWork(island=S){
+  const w=island.work;
   if(!w||now()<w.end)return false;
-  const b=S.grid[w.i];
-  sceneBounds=null;
-  S.workerCell=w.route[w.route.length-1];
-  S.work=null;restUntil=now()+1700;
+  const b=island.grid[w.i];
+  if(island===S){sceneBounds=null;restUntil=now()+1700;}
+  island.workerCell=w.route[w.route.length-1];
+  island.work=null;
+  const award=items=>give(items,island===S);
   switch(w.kind){
-    case 'reserve':give(RESERVES[w.item].out);break;
+    case 'reserve':award(RESERVES[w.item].out);break;
     case 'gather':
-      if(b?.o==='driftwood'||b?.o==='pebbles'){delete S.grid[w.i];S.cleared[w.i]=true;give(OBS[b.o].out);give({xp:1});}
-      if(b?.o==='toolcrate'){delete S.grid[w.i];S.cleared[w.i]=true;S.gear.crate=true;give({xp:2});w.crate=true;}
+      if(b?.o==='driftwood'||b?.o==='pebbles'){delete island.grid[w.i];island.cleared[w.i]=true;award(OBS[b.o].out);award({xp:1});}
+      if(b?.o==='toolcrate'){delete island.grid[w.i];island.cleared[w.i]=true;S.gear.crate=true;award({xp:2});w.crate=true;}
       break;
     case 'clear':
       // Keep the prototype's tap-to-collect resource drop.
-      if(w.collect&&b?.k==='o'){delete S.grid[w.i];S.cleared[w.i]=true;give(OBS[b.o].out);give({xp:1});}
+      if(w.collect&&b?.k==='o'){delete island.grid[w.i];island.cleared[w.i]=true;award(OBS[b.o].out);award({xp:1});}
       else if(b?.job)b.job.s=Math.min(b.job.s,now()-b.job.d*1000);
       break;
     case 'plant': {
       const crop=w.item||'rice';
-      b.job=cropJob(b,crop,w.end,cropSeconds(crop));break;
+      b.job=cropJob(b,crop,w.end,cropSeconds(crop,island),island);break;
     }
     case 'harvest': {
       const crop=CROPS[b.job.crop||'rice'];
-      give(b.job.out||crop.out);b.job=null;give({xp:crop.xp});break;
+      award(b.job.out||crop.out);b.job=null;award({xp:crop.xp});break;
     }
     case 'craft':
-      S.gear[w.item]=true;give({xp:2});break;
+      S.gear[w.item]=true;award({xp:2});break;
     case 'build':
-      delete b.site;if(b.k==='field')b.plot??='rice';buildingsChanged();settleAnimals(w.item);give({xp:B[w.item].xp||1});break;
+      delete b.site;if(b.k==='field')b.plot??='rice';buildingsChanged(island);settleAnimals(w.item,island);award({xp:B[w.item].xp||1});break;
     case 'home':
-      delete b.site;buildingsChanged();S.homeCell=w.i;S.home=true;if(!S.rehousing)give({xp:8});delete S.rehousing;break;
+      delete b.site;buildingsChanged(island);island.homeCell=w.i;island.home=true;if(!island.rehousing)award({xp:8});delete island.rehousing;break;
     case 'upgrade': {
-      const prior=isleRing();
-      S.stage++;
-      fillObstacles(i=>!within(i,prior));
-      baseKey='';give({xp:20*S.stage});break;
+      const prior=isleRing(island);
+      island.stage++;
+      fillObstacles(i=>!within(i,prior),island);
+      if(island===S)baseKey='';award({xp:20*island.stage});break;
     }
   }
   save();
-  if(!document.hidden)toast(w.kind==='reserve'?'ลินนำ '+namedItems(RESERVES[w.item].out)+' เข้าคลังแล้ว':w.kind==='clear'?(w.collect?'เก็บทรัพยากรเข้าคลังแล้ว':'แตะ ✓ เพื่อเก็บทรัพยากร'):w.kind==='craft'?'ทำ'+RECIPES[w.item].name+'เสร็จแล้ว':w.crate?'🧰 ลินได้ขวานกับอีเต้อจากซากเรือ! ตัดไม้และทุบหินได้แล้ว':WORK_NAMES[w.kind]+'เสร็จแล้ว');
+  if(island===S&&!document.hidden&&!landingBattle?.active)toast(w.kind==='reserve'?'ลินนำ '+namedItems(RESERVES[w.item].out)+' เข้าคลังแล้ว':w.kind==='clear'?(w.collect?'เก็บทรัพยากรเข้าคลังแล้ว':'แตะ ✓ เพื่อเก็บทรัพยากร'):w.kind==='craft'?'ทำ'+RECIPES[w.item].name+'เสร็จแล้ว':w.crate?'🧰 ลินได้ขวานกับอีเต้อจากซากเรือ! ตัดไม้และทุบหินได้แล้ว':WORK_NAMES[w.kind]+'เสร็จแล้ว');
   return true;
 }
 function craftSheet(){
@@ -4735,9 +4773,9 @@ setInterval(()=>{
   if(curSheet==='dock'&&$('sheet').classList.contains('on'))updateDock();
   else if($('sheet').classList.contains('on')&&(curSheet==='camp'||(curSheet==='raid'&&S.raid))){const sc=$('sheet').scrollTop;openSheet(curSheet);$('sheet').scrollTop=sc;}
 },1000);
-setInterval(save,5000);
+setInterval(()=>{if(!landingBattle?.active)save();},5000);
 window.addEventListener('resize',()=>{clampCam();applyCam();});
-document.addEventListener('visibilitychange',()=>{settleIslandWork();if(document.hidden)save();else render();});
+document.addEventListener('visibilitychange',()=>{if(landingBattle?.active)return;settleIslandWork();if(document.hidden)save();else render();});
 // ================= เสียง (สังเคราะห์ ไม่ต้องใช้ไฟล์) =================
 const AU={ctx:null,sfx:null,mus:null,nb:null,next:0,step:0,timer:null,waves:null};
 function opt(){S.opt=S.opt||{sfx:1,mus:1};return S.opt;}
@@ -4846,11 +4884,11 @@ function queueFly(c){
   }
   if(!FLY.timer&&FLY.pend.size)FLY.timer=setTimeout(flushFly,140);
 }
-{const _give=give;give=function(c){_give(c);try{queueFly(c);}catch(e){}};}
+{const _give=give;give=function(c,visible=true){_give(c);try{if(visible&&!landingBattle?.active)queueFly(c);}catch(e){}};}
 
 {const _toast=toast;toast=function(t,ms){if(/ไม่พอ|ไม่ได้|ไม่มี|ยังไม่/.test(t))sfx('err');return _toast(t,ms);};}
 {const _os=openSheet;openSheet=function(p){if(curSheet!==p)sfx('open');return _os.apply(this,arguments);};}
-{const _fw=finishWork;finishWork=function(){const k=S.work&&S.work.kind;FLY.lin++;let r;try{r=_fw.apply(this,arguments);}finally{FLY.lin--;}if(r&&(k==='build'||k==='home'||k==='stage'||k==='upgrade'))sfx('build');return r;};}
+{const _fw=finishWork;finishWork=function(island=S){if(island!==S)return _fw(island);const k=S.work&&S.work.kind;FLY.lin++;let r;try{r=_fw.apply(this,arguments);}finally{FLY.lin--;}if(r&&(k==='build'||k==='home'||k==='stage'||k==='upgrade'))sfx('build');return r;};}
 {const _ad=watchAd;watchAd=function(cb){const a=[...arguments];if(typeof cb==='function')a[0]=function(){sfx('win');return cb.apply(this,arguments);};return _ad.apply(this,a);};}
 // เสียงตอนลินทำงาน: ขวาน ค้อน จอบ
 setInterval(()=>{const w=$('worker');if(!w||document.hidden||landingBattle?.active)return;const a=w.dataset.action;
@@ -4906,29 +4944,29 @@ function migrateGems(){if(S.gemScale>=2)return;S.gem=Math.round((S.gem||0)*2);S.
 // Roads from earlier patches have no tier and stay asphalt.
 function roadTier(b){return b?.k==='road'?Math.max(0,Math.min(2,b.tier??2)):2;}
 // Roads a delivery vehicle may use: connected to the main house through roads of at least this tier.
-function freightNet(min){
-  const t=town();t.freight??={};
+function freightNet(min,island=S){
+  const t=town(island);t.freight??={};
   if(t.freight[min])return t.freight[min];
-  return t.freight[min]=routeNetwork(min,null,0);
+  return t.freight[min]=routeNetwork(min,null,0,island);
 }
-function routeNetwork(min,changed,tier){
-  const net=islandNetwork(),out=new Set(),home=S.homeCell;
+function routeNetwork(min,changed,tier,island=S){
+  const home=island.homeCell,net=island===S?islandNetwork():connectedRoads(island.grid,home,island.home),out=new Set();
   if(net.has(home)){
     const queue=[home];out.add(home);
     for(let a=0;a<queue.length;a++)for(const j of neighbours(queue[a])){
-      const effective=changed?.has(j)?Math.max(tier,roadTier(S.grid[j])):roadTier(S.grid[j]);
+      const effective=changed?.has(j)?Math.max(tier,roadTier(island.grid[j])):roadTier(island.grid[j]);
       if(!net.has(j)||out.has(j)||effective<min)continue;
       out.add(j);queue.push(j);
     }
   }
   return out;
 }
-function vehicleTier(b){
-  const i=town().ids.get(b);
+function vehicleTier(b,island=S){
+  const i=town(island).ids.get(b);
   if(i===undefined)return 0;
-  return loadingRoads(i,b,freightNet(2)).length?2:loadingRoads(i,b,freightNet(1)).length?1:loadingRoads(i,b,freightNet(0)).length?0:-1;
+  return loadingRoads(i,b,freightNet(2,island),island.grid).length?2:loadingRoads(i,b,freightNet(1,island),island.grid).length?1:loadingRoads(i,b,freightNet(0,island),island.grid).length?0:-1;
 }
-function vehicleBoost(b){const t=vehicleTier(b);return t<0?1:ROAD_TIERS[t].boost||1;}
+function vehicleBoost(b,island=S){const t=vehicleTier(b,island);return t<0?1:ROAD_TIERS[t].boost||1;}
 function roadCost(tier,cells){
   const c=ROAD_TIERS[tier].cost,f=infl();
   return freight(Object.fromEntries(Object.entries(c).map(([k,v])=>[k,Math.ceil(v*cells*(k==='coin'?f:1))])));
@@ -5028,10 +5066,25 @@ function colonyState(id){return S.colonies?.[id];}
 function colonyOpen(){return S.era>=1;}
 function colonyPower(){return raidPower(2,0)+(S.crew||0)*10+(S.mercs||0)*12+Math.min(5,Math.floor(S.inv.cannon||0))*5;}
 function colonyRate(c,st){const f=1+(st.lv-1)*.35;return Object.fromEntries(Object.entries(c.out).map(([k,v])=>[k,Math.round(v*f)]));}
-// Goods pile up for up to COLONY_HOLD hours, then the colony waits for you to ship them home.
-function colonyStock(c,st){
-  const hours=Math.min(COLONY_HOLD,Math.max(0,(now()-st.since)/3600000)),rate=colonyRate(c,st);
-  return Object.fromEntries(Object.entries(rate).map(([k,v])=>[k,Math.floor(v*hours)]));
+function settleColonyGoods(at=now()){
+  if(!S.colonies)return Infinity;
+  let next=Infinity;
+  const earliest=now()-COLONY_HOLD*3600000;
+  for(const c of COLONIES){
+    const st=colonyState(c.id);if(!st)continue;
+    const since=Math.max(st.since??at,earliest);
+    const elapsed=Math.max(0,at-since);
+    const rate=colonyRate(c,st),carry=st.carry??={},goods={};
+    for(const [k,perHour] of Object.entries(rate)){
+      const units=perHour*elapsed+(carry[k]||0);
+      carry[k]=units%3600000;
+      next=Math.min(next,Math.max(at,since)+Math.ceil((3600000-carry[k])/perHour));
+      if(units>=3600000)goods[k]=Math.floor(units/3600000);
+    }
+    st.since=Math.max(since,at);
+    if(Object.keys(goods).length)give(goods,false);
+  }
+  return next;
 }
 function colonyUpgradeCost(c,st){const f=Math.pow(1.6,st.lv-COLONY_START);return Object.fromEntries(Object.entries(c.up).map(([k,v])=>[k,Math.ceil(v*f*(k==='coin'?infl():1))]));}
 function settleColonyVoyage(){
@@ -5047,7 +5100,7 @@ function settleColonyVoyage(){
   }
 }
 function colonySheet(){
-  settleColonyVoyage();
+  settleColonyVoyage();settleColonyGoods();
   curSheet='colonies';
   const power=colonyPower(),v=S.colonyVoyage;
   let h='<p>'+(colonyOpen()?'กำลังกองเรือ ⚔️ '+power+' · ใช้ 🥫 2 ต่อการออกเรือ · ใช้เวลา '+fmt(COLONY_SAIL):'เปิดยุคล่าอาณานิคมก่อน · '+eraMissing(3).join(' · '))+'</p>';
@@ -5055,9 +5108,8 @@ function colonySheet(){
     const st=colonyState(c.id);
     h+='<div class="row colony"><img class="object-preview" data-art="'+c.art+'" alt=""><div class="tx"><b>'+c.i+' '+c.n+'</b>';
     if(st){
-      const stock=colonyStock(c,st),rate=colonyRate(c,st),full=(now()-st.since)/3600000>=COLONY_HOLD;
-      h+=' · ระดับ '+st.lv+'/'+COLONY_MAX+'<br><span class="cost">ผลิต '+outTxt(rate)+' ต่อชั่วโมง · เก็บได้ '+COLONY_HOLD+' ชม.</span><br>ในโกดัง '+(outTxt(stock)||'ยังว่าง')+(full?' · <b>เต็มแล้ว</b>':'')+'</div>';
-      h+='<div class="colony-btns"><button class="btn" data-ship="'+c.id+'" '+(outTxt(stock)?'':'disabled')+'>⛵ ขนกลับ</button>';
+      const rate=colonyRate(c,st);
+      h+=' · ระดับ '+st.lv+'/'+COLONY_MAX+'<br><span class="cost">'+TL('เข้าคลังร่วมต่อชั่วโมง ','Shared storage per hour ')+outTxt(rate)+'</span></div><div class="colony-btns">';
       if(st.lv<COLONY_MAX){const cost=colonyUpgradeCost(c,st);h+='<button class="btn gray" data-cup="'+c.id+'">อัปเกรด<br>'+costTxt(cost)+'</button>';}
       h+='</div></div>';
     }else{
@@ -5071,7 +5123,6 @@ function colonySheet(){
   sheet('🧭 แผนที่อาณานิคม',h);
   $('sheet').querySelectorAll('[data-take]').forEach(b=>b.onclick=()=>takeColony(b.dataset.take));
   if($('openTreasure'))$('openTreasure').onclick=treasureSheet;
-  $('sheet').querySelectorAll('[data-ship]').forEach(b=>b.onclick=()=>shipColony(b.dataset.ship));
   $('sheet').querySelectorAll('[data-cup]').forEach(b=>b.onclick=()=>upgradeColony(b.dataset.cup));
 }
 function colonyChance(c){return siegeChance({kind:'colony',id:c.id,name:c.n,def:c.def,forts:COLONY_FORTS[c.id],lv:Math.max(8,S.lv)},colonyPower());}
@@ -5080,18 +5131,13 @@ function takeColony(id){
   if(!c||colonyState(id)||!colonyOpen())return;
   launchSiege({kind:'colony',id,name:c.n,def:c.def,forts:COLONY_FORTS[id],lv:Math.max(8,S.lv)});
 }
-function shipColony(id){
-  const c=COLONIES.find(x=>x.id===id),st=colonyState(id);if(!c||!st)return;
-  const stock=colonyStock(c,st);if(!outTxt(stock))return;
-  give(stock);st.since=now();save();renderTop();colonySheet();toast('⛵ ขนของจาก'+c.n+'แล้ว · '+outTxt(stock));
-}
 function upgradeColony(id){
   const c=COLONIES.find(x=>x.id===id),st=colonyState(id);if(!c||!st||st.lv>=COLONY_MAX)return;
   const cost=colonyUpgradeCost(c,st);if(!has(cost))return toast('ของไม่พอ · ต้องมี '+outTxt(cost));
   requestSpend('อัปเกรด'+c.n+'เป็นระดับ '+(st.lv+1),cost,()=>{
     if(!has(cost))return;
     // Bank what was made at the old rate before the new level applies.
-    const stock=colonyStock(c,st);give(stock);st.since=now();
+    settleColonyGoods();
     pay(cost);st.lv++;save();renderTop();colonySheet();toast(c.i+' '+c.n+' ระดับ '+st.lv);
   });
 }
@@ -5329,7 +5375,7 @@ function siegeTip(r){
 // Each captured colony has its own land, roads and buildings.
 // Only the island on screen is drawn: switching stores this island's land in S.isles and loads the other.
 // Storage, coins, level and crew are shared across the kingdom.
-const ISLE_KEYS=['grid','homeCell','home','stage','cleared','workerCell','work','staff','hires','trucks','harborWater','lastSpawn','waterfront','ringScale','rocky'];
+
 const ORE_ROCK={
   lime:'grayscale(.7) brightness(1.45)',copper:'sepia(.9) saturate(2.4) hue-rotate(-28deg) brightness(.95)',
   blackiron:'grayscale(.6) brightness(.5) contrast(1.2)',silver:'grayscale(1) brightness(1.35) contrast(1.15)',
@@ -5347,7 +5393,7 @@ function isleName(id){return id==='main'?'เกาะหลัก':(COLONIES.fi
 function isleIcon(id){return id==='main'?'🏰':(COLONIES.find(c=>c.id===id)||TREASURES.find(t=>t.id===id))?.i||'🏝️';}
 function ownsIsle(id){return id==='main'||!!colonyState(id)||!!trState(id);}
 function ownedIsles(){return ['main',...COLONIES.filter(c=>colonyState(c.id)).map(c=>c.id),...TREASURES.filter(t=>trState(t.id)).map(t=>t.id)];}
-function stashIsle(){const d={};for(const k of ISLE_KEYS)d[k]=S[k];(S.isles??={})[activeIsle()]=d;}
+function stashIsle(){parkedTowns.delete(S.grid);const d={};for(const k of ISLE_KEYS)d[k]=S[k];(S.isles??={})[activeIsle()]=d;}
 function loadIsle(id){
   const d=S.isles[id];for(const k of ISLE_KEYS)S[k]=d[k];
   delete S.isles[id];S.activeIsle=id==='main'?undefined:id;
@@ -5356,7 +5402,7 @@ function loadIsle(id){
 function foundColony(id){
   const look=ISLE_LOOK[id];
   // A taken island has no house: the player pioneers it from the beach. Only the islanders' workshops still stand.
-  Object.assign(S,{grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:false,homeCell:null,stage:0,lastSpawn:now(),ringScale:undefined,rocky:undefined});
+  Object.assign(S,{reserveOnly:{},rehousing:false,salvageRun:false,grid:{},cleared:{},staff:{},hires:{},trucks:{},harborWater:{},work:null,waterfront:0,home:false,homeCell:null,stage:0,lastSpawn:now(),ringScale:undefined,rocky:undefined});
   S.stage=S.isles?.main?.stage??0;
   if(look.ore){S.ringScale=.6;S.rocky=true;}
   S.activeIsle=id;
@@ -5386,9 +5432,10 @@ function switchIsle(id,force=false){
   if(force){placing=null;relocation=null;try{updateLandTools();}catch(e){}}
   if(placing||relocation)return toast('วางหรือย้ายให้เสร็จก่อนข้ามเกาะ');
   closeSheet();editing=false;closeIslePanel();
-  try{settleIslandWork();}catch(e){}
+  settleIslandWork();
   stashIsle();
   if(S.isles?.[id])loadIsle(id);else if(id!=='main'&&ISLE_LOOK[id])foundColony(id);else{loadIsle(activeIsle());return;}
+  stroll=null;restUntil=now()+1200;roadUndo=[];
   save();resetIslandView();
   toast(isleIcon(id)+' '+isleName(id));
 }
@@ -5407,8 +5454,9 @@ function closeIslePanel(){$('islePanel')?.classList.remove('open');}
 function openIslePanel(){
   const p=$('islePanel');
   p.innerHTML='<b>เกาะของฉัน</b>'+ownedIsles().map(id=>{
-    const look=ISLE_LOOK[id],active=id===activeIsle();
-    return '<button class="isle-card'+(active?' on':'')+'" data-isle="'+id+'"><img src="'+ART.terrain+'" alt="" style="filter:'+(look?look.filter:'none')+(look?.ore?';transform:scale(.6)':'')+'"><span>'+isleIcon(id)+' '+isleName(id)+(active?'<small>อยู่ที่นี่</small>':'')+'</span></button>';
+    const look=ISLE_LOOK[id],active=id===activeIsle(),colony=COLONIES.find(c=>c.id===id);
+    const goods=id==='main'?'ฟาร์มและโรงงาน':colony?Object.keys(colony.out).map(k=>k==='coin'?'เหรียญ':ITEMS[k][1]).join(' · '):isleName(id).replace('เกาะ','เหมือง');
+    return '<button class="isle-card'+(active?' on':'')+'" data-isle="'+id+'"><img src="'+ART.terrain+'" alt="" style="filter:'+(look?look.filter:'none')+(look?.ore?';transform:scale(.6)':'')+'"><span>'+isleIcon(id)+' '+isleName(id)+'<small>'+goods+(active?' · อยู่ที่นี่':'')+'</small></span></button>';
   }).join('')+'<button class="btn gray" id="isleMap">🧭 แผนที่อาณานิคม</button>';
   p.querySelectorAll('[data-isle]').forEach(b=>b.onclick=()=>{closeIslePanel();switchIsle(b.dataset.isle);});
   $('isleMap').onclick=()=>{closeIslePanel();colonySheet();};
@@ -5420,10 +5468,6 @@ function openIslePanel(){
   const panel=document.createElement('div');panel.id='islePanel';panel.className='isle-panel';
   $('view').append(tab,panel);
   if(S.activeIsle&&ISLE_LOOK[S.activeIsle]){$('terrain').style.filter=ISLE_LOOK[S.activeIsle].filter;paintOreRocks();}
-  // Patch 52 split storage per island by mistake. Pour every island's goods back into the one kingdom storage.
-  if(S.isles){let merged=false;
-    for(const d of Object.values(S.isles))if(d.inv){for(const [k,v] of Object.entries(d.inv))S.inv[k]=(S.inv[k]||0)+v;delete d.inv;merged=true;}
-    if(merged){save();renderTop();}}
   updateIsleButton();
 }
 // A newly captured colony appears in the island list right away.
@@ -5713,6 +5757,7 @@ const ISLE_WAGE=2;
   $('view').appendChild(pill);
   let shown=-1;
   setInterval(()=>{try{
+    if(landingBattle?.active||document.hidden)return;
     if(!S.treasure||!Object.keys(S.treasure).length){pill.hidden=true;return;}
     const before=S.coin;settleTreasure();if(S.coin!==before)renderTop();
     const working=TREASURES.filter(t=>trState(t.id)?.minerUntil>now());
@@ -5974,7 +6019,7 @@ function houseUpkeep(){
 }
 {let last=Date.now(),owed=0;
   setInterval(()=>{const t=Date.now(),dt=Math.min(30000,t-last);last=t;
-    if(document.hidden)return;
+    if(document.hidden||landingBattle?.active)return;
     try{owed+=houseUpkeep()*dt/60000;const c=Math.floor(owed);if(c>0){owed-=c;S.coin=Math.max(0,S.coin-c);renderTop();}}catch(e){}
   },5000);
   document.addEventListener('visibilitychange',()=>{last=Date.now();});
@@ -6785,6 +6830,7 @@ function renewRole(key,minutes,coin){
 // ติดตามคนงาน: แจ้งเมื่อใกล้หมดกะและเมื่อหมดกะ
 let secBusy=false;
 function secWatch(){
+  if(landingBattle?.active)return;
   if(!S||!secUnlocked())return paintSec();
   const s=sec(),t=now(),active=new Set();
   for(const r of roleList()){if(r.h.robot){delete s.known[r.key];continue;}if(r.h.until<=t)continue;active.add(r.key);const k=s.known[r.key]||(s.known[r.key]={min:60});k.until=r.h.until;
@@ -6807,6 +6853,7 @@ function paintSec(){
 }
 // ขายของส่วนเกินและส่งออร์เดอร์ให้อัตโนมัติ (หักค่านายหน้า 10%)
 function secWork(){
+  if(landingBattle?.active)return;
   if(!S||!secOn())return;const s=sec();let got=0,list=[];
   for(const[k,on]of Object.entries(s.sell)){if(!on)continue;const keep=s.keep[k]??20,have=Math.floor(S.inv[k]||0);if(have>keep){const q=have-keep,c=Math.floor(price(k)*q*.9);S.inv[k]-=q;S.coin+=c;got+=c;list.push(ITEMS[k][0]+q);}}
   if(s.orders&&S.home){while(S.orders.length<3)S.orders.push(newOrder());
@@ -6892,7 +6939,7 @@ function buyWorkerRobot(reopen){
 function robotOffer(){
   return '<div class="row robot-row"><div class="ic">🤖</div><div class="tx"><b>หุ่นคนงานส่วนตัว</b><br>มี '+(S.workerRobots||0)+' ตัว · ว่าง '+robotCount()+' ตัว<br><span class="cost">ย้ายงานได้ · ใช้ชิป 1 ชิ้นต่อกะ 2 ชั่วโมง</span></div></div>';
 }
-function robotsWorking(){return [...Object.values(S.hires||{}),...Object.values(S.staff||{})].filter(h=>h.robot).length;}
+function robotsWorking(){return productionIslands().reduce((n,d)=>n+[...Object.values(d.hires||{}),...Object.values(d.staff||{})].filter(h=>h.robot).length,0);}
 function deployRobot(key){
   settleFields();hiresMigrate();
   if(robotCount()<1)return toast('ยังไม่มีหุ่นคนงานว่าง');
@@ -6914,8 +6961,8 @@ function recallRobot(key){
 }
 // ชาร์จหุ่นอัตโนมัติด้วยชิปก่อนหมดแบต
 function chargeRobots(){
-  if(!S)return;const t=now();
-  for(const h of [...Object.values(S.hires||{}),...Object.values(S.staff||{})]){
+  if(!S||landingBattle?.active)return;const t=now();
+  for(const d of productionIslands())for(const h of [...Object.values(d.hires||{}),...Object.values(d.staff||{})]){
     if(!h.robot)continue;
     if(h.until>t&&h.until-t<60000&&has({chip:1})){pay({chip:1});h.until+=ROBOT_SHIFT;}
   }
@@ -7018,7 +7065,7 @@ function airportSpot(u0,v0){
   return {ok:!blocked&&!far,blocked,far,frac,cost:airportCost(frac)};
 }
 function airportCost(frac){
-  const c={...AIRPORT.cost};
+  const c=homeConstructionCost(AIRPORT.cost);
   // Reclaiming the sea: sand, rock fill and a seawall for every tile of the pad that sits on water.
   if(frac>0){c.coin+=Math.round(7000*frac);c.stone+=Math.round(160*frac);c.iron+=Math.round(20*frac);}
   return c;
@@ -7118,7 +7165,7 @@ function planeTick(){
 }
 let planeAnim=0;
 function planeLoop(){planeAnim=0;if(document.hidden)return;if(planeTick())planeAnim=requestAnimationFrame(planeLoop);}
-setInterval(()=>{if(!planeAnim&&airportBuilt()&&!S.activeIsle&&flights().some(moving))planeLoop();},400);
+setInterval(()=>{if(!landingBattle?.active&&!planeAnim&&airportBuilt()&&!S.activeIsle&&flights().some(moving))planeLoop();},400);
 // Saves from patches 86-87 had one plane with the airport and a single trip slot.
 {
   if(S.airport?.built){S.airport.lv??=1;S.airport.planes??=1;}
@@ -7151,7 +7198,7 @@ function exportHtml(){
   let h='<h4 style="margin:14px 0 4px">🌍 ส่งออกต่างประเทศ</h4><p class="cost" style="margin:0 0 6px">🚢 ส่งทางเรือ ได้เงินเต็ม แต่รอเรือถึงปลายทาง 20 นาที · ✈️ ส่งทางอากาศ ได้เงินทันที หักค่าระวาง 15% (เครื่องบินไม่ว่าง 4 นาที)</p>';
   h+='<button class="btn" id="openMarket" style="width:100%;margin-bottom:6px">🌍 ตลาดส่งออก · ขายสินค้าและแร่ทางเรือหรือทางอากาศ</button>';
   for(const t of [['🚢',S.seaExport],...flights().map(f=>['✈️',f])])if(t[1])h+='<div class="row"><div class="ic">'+t[0]+'</div><div class="tx">'+(t[1].paid?'เครื่องบินไปส่ง '+t[1].to+' · กลับใน '+tripLeft(t[1])+'<br>รับเงินแล้ว 🪙'+t[1].coin:'กำลังส่งไป '+t[1].to+' · ถึงใน '+tripLeft(t[1])+'<br>ได้เมื่อถึง 🪙'+t[1].coin+' ⭐'+t[1].xp)+'</div></div>';
-  if(!airportBuilt())h+='<div class="row"><img class="object-preview" src="'+ART.airport.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินขนส่ง</b><br>รันเวย์ยาว 15 ช่อง เลือกสร้างบนเกาะหรือถมทะเลก็ได้ · ถมทะเลค่าสร้างเพิ่มตามพื้นที่น้ำ<br>บนเกาะ '+costTxt(AIRPORT.cost)+'</div><button class="btn" id="buildAirport">เลือกที่ตั้ง</button></div>';
+  if(!airportBuilt())h+='<div class="row"><img class="object-preview" src="'+ART.airport.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินขนส่ง</b><br>รันเวย์ยาว 15 ช่อง เลือกสร้างบนเกาะหรือถมทะเลก็ได้ · ถมทะเลค่าสร้างเพิ่มตามพื้นที่น้ำ<br>บนเกาะ '+costTxt(airportCost(0))+'</div><button class="btn" id="buildAirport">เลือกที่ตั้ง</button></div>';
   const sea=seaRoute(),air=airRoute();
   if(airportBuilt())h+='<div class="row"><img class="object-preview" src="'+ART.cargoPlane.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินเลเวล '+airportLv()+'</b> · เครื่องบิน '+planesOwned()+'/'+airportLv()+' ลำ · ว่าง '+Math.max(0,freePlanes())+'</div><button class="btn" id="openAirport">จัดการ</button></div>';
   if(yardPort()===null)h+='<div class="row"><div class="ic">⚓</div><div class="tx"><b>ท่าเรือสินค้า</b> · ส่งทางเรือต้องมีท่าเรือในทะเลรองรับเรือสินค้า<br>ต่อ 🌉 สะพานจากถนนริมฝั่งลงทะเล แล้ววางท่าเรือที่ปลายสะพาน</div><button class="btn" id="buildPort">สร้าง</button></div>';
@@ -7354,7 +7401,7 @@ setInterval(()=>{try{
   if(typeof index!=='number'||index<1||!$('sheet').classList.contains('on'))return out;
   const built=airportBuilt(),locked=S.lv<AIRPORT.lv;
   const row='<div class="row" id="airportCard"><img class="object-preview" src="'+ART.airport.src+'" alt="" style="object-fit:contain"><div class="tx"><b>✈️ สนามบินขนส่ง</b>'+(built?' · เลเวล '+airportLv()+' · เครื่องบิน '+planesOwned()+'/'+airportLv():' · 0/1')+'<br>'+
-    (built?'ส่งสินค้าทางอากาศ ได้เงินทันที':costTxt(AIRPORT.cost))+
+    (built?'ส่งสินค้าทางอากาศ ได้เงินทันที':costTxt(airportCost(0)))+
     (locked?'<br><span class="cost">🔒 เลเวล '+AIRPORT.lv+'</span>':'')+'</div><button class="btn '+(locked||S.activeIsle&&!built?'gray':'')+'" id="airportCardBtn">'+(built?'จัดการ':'สร้าง')+'</button></div>';
   const first=$('sheet').querySelector('.pick-detail')||$('sheet').querySelector('[data-card]');
   if(first)first.insertAdjacentHTML('beforebegin','<div class="pick-detail" style="border-color:#b9cbe6">'+row+'</div>');else $('sheet').insertAdjacentHTML('beforeend',row);
