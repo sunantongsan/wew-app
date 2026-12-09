@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="114">
+<meta name="game-version" content="115">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -321,6 +321,18 @@ const BB_ABILITY={
   barrage:{i:'💥',n:'ปืนใหญ่เรือ',cost:3,grow:1},
   medkit:{i:'➕',n:'ชุดพยาบาล',cost:4,grow:1}
 };
+// World positions on the sand of each baked coastline, clockwise from the north.
+const BB_SHORES={
+  terrain:[[266,24],[390,224],[182,318],[-44,194]],
+  tidalMeadow:[[268,40],[404,220],[190,292],[-46,196]],
+  coralBluff:[[246,-2],[366,260],[214,338],[-52,190]]
+};
+const BB_DIRECTIONS=[['เหนือ','North'],['ตะวันออก','East'],['ใต้','South'],['ตะวันตก','West']];
+function landingRoute(point,center){
+  const length=dist(point,center),dx=(center[0]-point[0])/length,dy=(center[1]-point[1])/length;
+  const along=distance=>[point[0]+dx*distance,point[1]+dy*distance];
+  return {beach:point,water:along(-54),dock:along(-13),inland:along(32),dx,dy};
+}
 function bbStrength(o){
   if(o.kind==='treasure')return TREASURES.findIndex(t=>t.id===o.id);
   return ({pine:0,ore:1,coral:2})[o.id]??1;
@@ -372,7 +384,7 @@ function bbHit(b,target,dmg,from){
 }
 function bbSplash(b,p,r,dmg,side){
   const list=side===0?[...b.troops]:[...b.guards,...b.defs];
-  for(const e of list)if(e.hp>0){const d=dist(e.p,p);if(d<=r)bbHit(b,e,Math.round(dmg*(d<r*.4?1:.6)));}
+  for(const e of list)if(e.hp>0&&(side!==0||e.release<=b.time)){const d=dist(e.p,p);if(d<=r)bbHit(b,e,Math.round(dmg*(d<r*.4?1:.6)));}
 }
 function bbMove(e,goal,speed){const d=dist(e.p,goal);if(d<.5)return true;const s=Math.min(d,speed*BB_STEP);e.p[0]+=(goal[0]-e.p[0])*s/d;e.p[1]+=(goal[1]-e.p[1])*s/d;e.walk+=s;
   if(Math.abs(goal[0]-e.p[0])>.3)e.face=goal[0]>=e.p[0]?1:-1;e.away=goal[1]<e.p[1]?1:0;return d<=s+.1;}
@@ -394,7 +406,9 @@ function bbStep(b){
     const before=[...u.p];
     for(const h of b.heals)if(T<h.until&&dist(h.p,u.p)<32)u.hp=Math.min(u.max,u.hp+u.max*.12*BB_STEP);
     const w=BB_W[u.weapon];
-    if(u.weapon==='heal'){
+    if(u.entry){
+      if(bbMove(u,u.entry,44))u.entry=null;
+    }else if(u.weapon==='heal'){
       const hurt=bbNearest(b.troops,u.p,m=>m!==u&&m.hp<m.max*.85&&T>=m.release);
       const lead=hurt||bbNearest(b.troops,u.p,m=>m!==u&&T>=m.release&&m.weapon!=='heal');
       if(hurt&&dist(hurt.p,u.p)<=w.range){if(T>=u.ready){b.shots.push({heal:Math.max(2,Math.round(hurt.max*.3)),to:hurt,from:[...u.p],at:[...hurt.p],start:T,hit:T+.4,weapon:'heal'});u.ready=T+w.rate;u.mode=3;}}
@@ -453,7 +467,7 @@ function bbUse(b,kind,p){
   b.energy-=cost;b.uses[kind]++;
   if(kind==='flare'){b.focus=null;b.flare={p:[...p],until:b.time+12};for(const u of b.troops)u.atFlare=false;}
   if(kind==='barrage')for(let k=0;k<3;k++)b.shells.push({p:[p[0]+(b.rng()-.5)*26,p[1]+(b.rng()-.5)*16],at:b.time+.9+k*.25,start:b.time});
-  if(kind==='medkit'){b.heals.push({p:[...p],until:b.time+4});for(const u of b.troops)if(u.hp>0&&dist(u.p,p)<32)u.hp=Math.min(u.max,u.hp+u.max*.3);}
+  if(kind==='medkit'){b.heals.push({p:[...p],until:b.time+4});for(const u of b.troops)if(u.hp>0&&u.release<=b.time&&dist(u.p,p)<32)u.hp=Math.min(u.max,u.hp+u.max*.3);}
   return true;
 }
 let bbLive=null;
@@ -502,35 +516,49 @@ function bbOpen(b,sent,tw){
   const scene=b.scene;let coast;
   const chooseBeach=b.o.kind!=='colony';
   let scouting=chooseBeach;
-  const [bx,by]=scene.road[0],dx=bx-scene.hx,dy=by-scene.hy,len=Math.hypot(dx,dy)||1;
-  const beaches=[-52,0,52].map(offset=>[bx+offset*dy/len,by-offset*dx/len-Math.abs(offset)*.14]);
-  const landBar=$('bbLand');
-  for(const [i,p] of beaches.entries()){
-    const button=document.createElement('button');button.className='landing-point';button.textContent='⚑ '+(i+1);
-    button.setAttribute('aria-label',TL('ยกพลขึ้นหาด ','Land at beach ')+(i+1));
-    button.onclick=()=>{
-      if(!scouting||b.over)return;
-      scene.berth=[...p];
-      b.troops.forEach((u,j)=>{u.p=[p[0]+(j%5-2)*9,p[1]+8+Math.floor(j/5)*8];});
-      scouting=false;landBar.hidden=true;last=performance.now();acc=0;paintBar();
-    };
-    landBar.appendChild(button);
+  const routes=(chooseBeach?BB_SHORES[scene.h.coast]:[scene.berth]).map(p=>landingRoute(p,[scene.hx,scene.hy]));
+  const boats=[],boatCount=chooseBeach?Math.min(4,b.troops.length):0;
+  let launched=0;
+  if(chooseBeach){
+    for(let i=0;i<boatCount;i++)boats.push({units:[],route:null,start:0});
+    b.troops.forEach((u,i)=>{boats[i%boatCount].units.push(u);u.release=Infinity;});
   }
-  landBar.hidden=!scouting;
+  const landBar=$('bbLand');
+  function launchBoat(route){
+    if(launched>=boatCount||b.over)return;
+    const boat=boats[launched++];boat.route=route;boat.start=b.time;
+    boat.units.forEach((u,i)=>{
+      const spread=(i%5-(Math.min(5,boat.units.length-Math.floor(i/5)*5)-1)/2)*5;
+      u.p=[route.beach[0]-route.dy*spread,route.beach[1]+route.dx*spread];
+      u.entry=[route.inland[0]-route.dy*spread,route.inland[1]+route.dx*spread];
+      u.boat=boat;u.seat=i;u.release=b.time+2.2+i*.12;
+    });
+    if(scouting){scouting=false;last=performance.now();acc=0;}
+    landBar.hidden=launched===boatCount;paintBar();
+  }
+  if(chooseBeach)routes.forEach((route,i)=>{
+    const button=document.createElement('button'),name=TL(...BB_DIRECTIONS[i]);
+    button.className='landing-point';button.textContent='⚑ '+name;
+    button.setAttribute('aria-label',TL('ยกพลขึ้นหาด','Land at beach ')+name);
+    button.onclick=()=>launchBoat(route);landBar.appendChild(button);
+  });
+  landBar.hidden=!chooseBeach;
   function positionBeaches(){
-    if(!scouting)return;
-    beaches.forEach(([x,y],i)=>{const node=landBar.children[i];
+    if(landBar.hidden)return;
+    routes.forEach(({beach:[x,y]},i)=>{const node=landBar.children[i];
       node.style.left=(50+(x-cam.x)*cam.z/cv.width*100)+'%';
       node.style.top=(50+(y-cam.y)*cam.z/cv.height*100)+'%';
     });
   }
   function fit(){
     const dpr=Math.min(2,devicePixelRatio||1);cv.width=cv.clientWidth*dpr;cv.height=cv.clientHeight*dpr;
-    const points=[...beaches,...b.defs.map(d=>d.p)];
+    const points=[...routes.map(r=>r.beach),...b.defs.map(d=>d.p)];
     const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
     const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-    cam.z=Math.min(cv.width/(right-left+94),cv.height/(bottom-top+172));
-    cam.x=(left+right)/2;cam.y=(top+bottom)/2;
+    const head=$('bbTop').offsetHeight+36,foot=$('bbBar').offsetHeight+52;
+    const available=Math.max(50,cv.clientHeight-head-foot);
+    cam.z=Math.min(Math.max(100,cv.clientWidth-90)*dpr/Math.max(1,right-left),available*dpr/Math.max(1,bottom-top));
+    cam.x=(left+right)/2;cam.y=(top+bottom)/2+(foot-head)*dpr/(2*cam.z);
     positionBeaches();
   }
   fit();addEventListener('resize',fit,{signal:events.signal});
@@ -557,9 +585,13 @@ function bbOpen(b,sent,tw){
     $('bbEnergy').textContent='⚡ '+Math.floor(b.energy);
     view.querySelectorAll('[data-bb]').forEach(btn=>{const k=btn.dataset.bb,a=BB_ABILITY[k],c=a.cost+a.grow*b.uses[k];
       btn.disabled=scouting||!!b.over;btn.querySelector('small').textContent='⚡'+c;btn.classList.toggle('gray',b.energy<c);btn.classList.toggle('on',pick===k);});
-    $('bbTip').textContent=scouting?TL('เลือกธงบนชายหาดเพื่อยกพลขึ้นบก','Choose a beach flag to land')
+    const remaining=boatCount-launched;
+    $('bbArmy').textContent='⚔️ '+b.troops.filter(u=>u.hp>0&&u.release!==Infinity).length+'/'+b.troops.length+
+      (remaining?' · '+TL('เรือรอ ','Boats left ')+remaining:'');
+    $('bbTip').textContent=scouting?TL('แตะธงเพื่อส่งเรือลำแรก','Tap a flag to send the first boat')
       :pick?TL('แตะจุดบนเกาะเพื่อใช้ ','Tap the island to use ')+BB_ABILITY[pick].n
       :b.focus?.hp>0?TL('กำลังบุก ','Attacking ')+BB_DEF[b.focus.kind].n
+      :remaining?TL('แตะธงส่งเรือลำถัดไป หรือแตะป้อมเพื่อสั่งบุก','Tap a flag for the next boat or a defense to attack')
       :TL('แตะป้อมหรือฐานบัญชาการเพื่อสั่งบุก','Tap a defense or the headquarters to attack');
   }
   paintBar();
@@ -580,10 +612,10 @@ function bbOpen(b,sent,tw){
     if(!scouting)acc+=Math.min(.25,(now-last)/1000);
     last=now;
     while(acc>=BB_STEP&&!b.over){bbStep(b);acc-=BB_STEP;}
-    if(b.over&&!ended){ended=true;events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
+    if(b.over&&!ended){ended=true;landBar.hidden=true;events.abort();setTimeout(()=>bbFinish(b,sent,view),b.over.win?3200:1500);}
     const T=b.time,W=cv.width,H=cv.height;
     // The camera follows the landing party unless the player has just panned.
-    if(!scouting&&!drag&&now>held){const live=b.troops.filter(u=>u.hp>0&&T>=u.release);
+    if(!scouting&&(launched===boatCount)&&!drag&&now>held){const live=b.troops.filter(u=>u.hp>0&&T>=u.release);
       const goal=live.length?[live.reduce((n,u)=>n+u.p[0],0)/live.length,live.reduce((n,u)=>n+u.p[1],0)/live.length-30]:b.over?.win?[b.defs[0].p[0],b.defs[0].p[1]-20]:[scene.berth[0],scene.berth[1]-40];
       cam.x+=(goal[0]-cam.x)*.04;cam.y+=(goal[1]-cam.y)*.04;}
     ctx.setTransform(1,0,0,1,0,0);
@@ -591,7 +623,11 @@ function bbOpen(b,sent,tw){
     ctx.setTransform(cam.z,0,0,cam.z,W/2-cam.x*cam.z,H/2-cam.y*cam.z);
     if(!coast?.naturalWidth)coast=scene.look?tinted(scene.h.coast,scene.look):battleImage(scene.h.coast);
     if(coast.naturalWidth)ctx.drawImage(coast,-130,-90,660,513);
-    line([scene.road[0],scene.road[scene.road.length-1]],'#deca94',6);
+    if(chooseBeach){
+      for(const r of routes){
+        line([r.dock,r.beach],'#795b3d',5);line([r.beach,r.inland],'#d9c28f',5);
+      }
+    }else line([scene.road[0],scene.road[scene.road.length-1]],'#deca94',6);
     const layers=[];
     for(const [key,x,y,w] of scene.props){if((key==='hut'||key==='mine')&&dist([x,y],[scene.hx,scene.hy])<4)continue;
       const burnt=b.over?.win&&key==='hut';layers.push({z:y,draw:()=>sprite(key,x,y,w,1,burnt?'brightness(.45) sepia(.6)':key==='hut'?'sepia(.75) saturate(1.5) hue-rotate(-8deg) brightness(1.08)':scene.rockTint&&(key==='rock'||key==='ore')?scene.rockTint:null)});}
@@ -606,6 +642,12 @@ function bbOpen(b,sent,tw){
       const phase=Math.floor(T*10+g.p[0])%8,move=dead?'flinch':g.mode===3?(g.away?'strike-back':'strike'):g.mode===1?(g.away?'away':'walk'):(g.away?'guard-back':'idle');
       layers.push({z:g.p[1],draw:()=>{ell(g.p[0],g.p[1],3.5,1.2,'#28403a40');cast('native',move,phase,g.p[0],g.p[1],40,g.face,dead?Math.max(0,1-(T-g.goneAt)):1,dead?-1.3:0);hpBar(g.p[0],g.p[1]-30,g.hp/g.max,'#ee916a');}});}
     for(let k=0;!scouting&&k<b.troops.length;k++){const u=b.troops[k],dead=u.hp<=0;if(dead&&u.goneAt==null)u.goneAt=T;if(dead&&T-u.goneAt>1.2)continue;
+      if(u.release===Infinity)continue;
+      if(u.boat&&T<u.release){
+        const r=u.boat.route,f=Math.min(1,(T-u.boat.start)/2.2);
+        const bx=r.water[0]+(r.dock[0]-r.water[0])*f+(u.seat%4-1.5)*4,by=r.water[1]+(r.dock[1]-r.water[1])*f+Math.floor(u.seat/4)*2;
+        layers.push({z:by+4,draw:()=>figure(8,0,bx,by,19,r.dx>0?1:-1)});continue;
+      }
       if(T<u.release){const bx=scene.berth[0]-60*(1-Math.min(1,T/2.2))+(k%5-2)*5,by=scene.berth[1]+30*(1-Math.min(1,T/2.2))+Math.floor(k/5)*3;
         layers.push({z:by,draw:()=>figure(8,0,bx,by,22,1)});continue;}
       const phase=Math.floor(u.walk/2.7)%8,row=8+(u.away?4:0)+(u.mode===3?1:u.mode===1?0:u.flinch>T?3:2);
@@ -613,7 +655,13 @@ function bbOpen(b,sent,tw){
         const badge=SQUAD[u.role];if(badge&&!dead){ell(u.p[0],u.p[1]-27,4,4,badge.color);ctx.font='6px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#000';ctx.fillText(badge.i,u.p[0],u.p[1]-26.6);}
         hpBar(u.p[0],u.p[1]-32,u.hp/u.max,'#56ced1');}});}
     // Landing craft.
-    const boatT=Math.min(1,T/2.2);if(!scouting)layers.push({z:scene.berth[1]+18,draw:()=>sprite('ship1',scene.berth[0]-60*(1-boatT),scene.berth[1]+40+30*(1-boatT),70)});
+    for(const boat of boats){
+      if(!boat.route)continue;
+      const r=boat.route,progress=Math.min(1,(T-boat.start)/2.2);
+      const x=r.water[0]+(r.dock[0]-r.water[0])*progress,y=r.water[1]+(r.dock[1]-r.water[1])*progress;
+      layers.push({z:y-10,draw:()=>sprite('ship1',x,y+6,53)});
+    }
+    const boatT=Math.min(1,T/2.2);if(!chooseBeach)layers.push({z:scene.berth[1]+18,draw:()=>sprite('ship1',scene.berth[0]-60*(1-boatT),scene.berth[1]+40+30*(1-boatT),70)});
     layers.sort((a,c)=>a.z-c.z);layers.forEach(l=>l.draw());
     if(b.focus?.hp>0){
       const d=b.focus;ctx.strokeStyle='#ffd45a';ctx.lineWidth=2;
@@ -636,7 +684,7 @@ function bbOpen(b,sent,tw){
     if(b.over?.win){const hq=b.defs[0];for(let j=0;j<10;j++){const ph=(T*2.4+j*.37)%1;ell(hq.p[0]+Math.sin(j*2.1)*20,hq.p[1]-14-ph*40,(6-ph*4.5),(8-ph*5),'rgba(255,'+Math.round(150+90*(1-ph))+',60,'+(.85*(1-ph))+')');}}
     // HUD.
     const left=Math.max(0,Math.ceil(BB_TIME-T)),txt=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
-    if(txt!==clockShown){clockShown=txt;$('bbClock').textContent='⏱ '+txt;$('bbArmy').textContent='⚔️ '+b.troops.filter(u=>u.hp>0).length+'/'+b.troops.length;paintBar();}
+    if(txt!==clockShown){clockShown=txt;$('bbClock').textContent='⏱ '+txt;paintBar();}
     $('bbHq').firstChild.style.width=Math.round(b.defs[0].hp/b.defs[0].max*100)+'%';
   }
   requestAnimationFrame(frame);
@@ -648,7 +696,9 @@ function bbFinish(b,sent,view){
   const o=b.o,win=!!b.over.win;
   // Survivors sail home, each kind counted back.
   const alive=b.troops.filter(u=>u.hp>0);const back=r=>alive.filter(u=>u.role===r).length;
-  S.crew+=back('crew');S.mercRoster=homeRoster().concat((sent.roster||[]).slice(0,back('merc')));S.mercs=S.mercRoster.length;
+  const mercs=b.troops.filter(u=>u.role==='merc');
+  const returned=(sent.roster||[]).filter((_,i)=>mercs[i]?.hp>0);
+  S.crew+=back('crew');S.mercRoster=homeRoster().concat(returned);S.mercs=S.mercRoster.length;
   for(const k of Object.keys(SQUAD))squad()[k]+=back(k);
   const result={kind:o.kind,id:o.id,win,...(o.pvp?{target:o.pvp.id,name:o.pvp.name}:{})};
   S.bbActive=null;S.pendingSiege=result;siegeOdds.clear();save();
@@ -660,7 +710,7 @@ function bbFinish(b,sent,view){
 body.landing-battle #app,body.landing-battle #tutCoach,body.landing-battle #tutHand,body.landing-battle #tutSpot{visibility:hidden;pointer-events:none}
 body.landing-battle #world *,body.landing-battle #waves{animation-play-state:paused!important}
 #bbLand{position:absolute;inset:0;pointer-events:none}
-.landing-point{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #fff2cc;background:#196258;color:white;font:bold 14px system-ui;border-radius:20px;min-height:36px;min-width:40px}
+.landing-point{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #fff2cc;background:#196258;color:white;font:bold 14px system-ui;border-radius:20px;min-height:44px;min-width:44px;white-space:nowrap;padding:0 6px}
 #bbCanvas{position:absolute;inset:0;width:100%;height:100%}
 #bbTop{position:absolute;left:8px;right:8px;top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#153e39e6;color:#fff3d4;border-radius:14px;padding:6px 10px;font:600 13px system-ui}
 #bbTop b{flex:1 1 100%}#bbHq{flex:1;height:8px;background:#0006;border-radius:4px;overflow:hidden}#bbHq i{display:block;height:100%;background:#ffd166;width:100%}
@@ -5293,9 +5343,13 @@ Object.assign(ART,{"native": {"src": "data:image/webp;base64,UklGRoRcAQBXRUJQVlA
 // so the player watches who falls and why. The simulated fight decides the island's owner.
 const COLONY_FORTS={pine:['lookout'],ore:['wall'],coral:['wall','battery']};
 const TREASURE_FORTS=[['lookout'],['wall'],['wall','lookout'],['wall','battery'],['wall','wall','battery'],['battery','wall','battery'],['battery','battery','wall']];
+function treasureHarbor(id){
+  const index=TREASURES.findIndex(t=>t.id===id);
+  return Math.max(0,index);
+}
 function siegeTarget(o){
   if(o.pvp)return pvpTarget(o);
-  const seed=[...o.id].reduce((n,ch)=>n+ch.charCodeAt(0),0),slot=[0,3,6,9][seed%4];
+  const seed=[...o.id].reduce((n,ch)=>n+ch.charCodeAt(0),0),slot=o.kind==='treasure'?treasureHarbor(o.id):[0,3,6,9][seed%4];
   const t=genTarget(o.lv,o.name,1,slot);
   t.id='siege-'+o.id;t.forts=[];t.isle=o.id;t.tribe=Math.round(o.def/40)+2;t.baseDef=o.def;t.def=o.def;t.loot={};
   t.trait=o.kind==='treasure'?'ชาวพื้นเมืองเฝ้าเหมืองแร่':'หมู่บ้านชาวพื้นเมือง';t.owner='หัวหน้าเผ่า';
@@ -5933,7 +5987,7 @@ setInterval(netSync,90000);setTimeout(netSync,4000);
 const PVP_UNIT={archer:1,rifle:1.3,gunner:1.6};
 function pvpTarget(o){
   const x=o.pvp,info=x.info||{},base=TREASURES.find(t=>t.id===x.island);
-  const t=genTarget(x.lv,x.name,1,[0,3,6,9][(x.island.length+x.name.length)%4]);
+  const t=genTarget(x.lv,x.name,1,treasureHarbor(x.island));
   t.id='pvp-'+x.id+'-'+x.island;t.forts=[];t.isle=x.island;t.natives=true;t.pvp=true;t.stage=0;t.workers=[];
   t.baseDef=t.def=info.def||60;t.loot={};t.owner=x.name;t.trait=(base?.n||'')+'ของผู้เล่น';
   // Two miners stand guard on every island; posted guards and walls make it harder.
