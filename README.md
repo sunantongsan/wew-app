@@ -2,7 +2,9 @@
 
 เริ่มสร้างใหม่ทั้งหมด (ธ.ค. 2026) แนวทาง Wild Water World ผสมเกมเรา: ลินตัดไม้ ทุบหิน ได้ของสุ่ม สร้างอาคารแบบประกอบทีละชิ้น ขยายเกาะ สู้สัตว์ร้ายและโจรสลัด เล่นออฟไลน์ ใช้ฐานข้อมูลในเครื่องกับบัญชี Google Play Games ไม่มีเซิร์ฟเวอร์
 
-- ตัวเกมอยู่ไฟล์เดียว: `app/src/main/assets/index.html`
+- ตัวเกมอยู่ไฟล์เดียว: `app/src/main/assets/index.html` สร้างจาก `src/game.html` + รูปใน `art/sprites` ด้วย `python tools/build.py` (ต้องมี Pillow) ห้ามแก้ index.html ตรง ๆ
+- ภาพเกาะและภาพวัตถุใช้ของเดิมจาก Blender ผังชายหาด/ป่าด้านในคำนวณจาก `art/sprites/terrain.webp` อัตโนมัติ (`tools/terrain_mask.py`)
+- โฆษณาตอนนี้เป็นแบบจำลอง 5 วินาที ถ้าแอปมี `window.IslandAds.show()` เกมจะใช้ตัวนั้น แล้วรอ `window.onAdReward()` หรือ `window.onAdFailed()`
 - แอป Android เป็น WebView ห่อไฟล์นี้ไว้
 - push เข้า `main` แล้ว GitHub Actions จะสร้าง APK ให้ดาวน์โหลดในแท็บ Actions → IslandKingdom-debug-apk
 - รูปและโค้ดของเกมเวอร์ชันเก่าสำรองไว้ใน Google Drive และยังอยู่ในประวัติ Git (ก่อน commit ที่ลบโค้ดเก่า)
