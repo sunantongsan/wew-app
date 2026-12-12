@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="153">
+<meta name="game-version" content="154">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -20,6 +20,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #xpbar{position:absolute;left:0;bottom:0;height:3px;background:#ffd23f}
 .spacer{flex:1}
 #res .chip{background:rgba(255,248,230,.92);color:#3b2a14;padding:3px 8px}
+#top>.row:first-child .chip{font-size:12px;padding:4px 7px;gap:3px}
+#top>.row:first-child .chip small{display:none}
+#mute{padding:4px 6px!important}
 #res .chip.full{color:#c0392b}
 .chip.bump{animation:bump .22s ease-out}
 @keyframes bump{0%{transform:scale(1)}40%{transform:scale(1.28)}100%{transform:scale(1)}}
@@ -132,7 +135,7 @@ const ZONES=[
 ];
 // รายได้: ดูวิดีโอ 1 ครั้ง = ×3 นาน 30 นาที สะสมได้สูงสุด 4 ชั่วโมง
 const AD_BOOST_MIN=30, BOOST_CAP_MIN=240, GEM_SPEEDUP=2, LEVEL_GEMS=5;
-const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=1.2;
+const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=1.0;
 
 // ================= รูป =================
 const IMG={};for(const k in ART){const i=new Image();i.src=ART[k];IMG[k]=i;}
@@ -173,7 +176,7 @@ const WALL=[];{const cols=new Map();
 const WALL_SECT=[];for(let i=0;i+1<WALL.length;i+=4)WALL_SECT.push(WALL.slice(i,Math.min(WALL.length,i+5)));
 const nearWall=(x,y,d)=>WALL.some(w=>Math.hypot(w[0]-x,w[1]-y)<d);
 const PLOTS=[];
-{const cand=sandCells.filter(([x,y])=>solidSand(x,y,1)).map(([x,y])=>[x*C+C/2,y*C+C/2]).filter(p=>!nearWall(p[0],p[1],70)&&Math.hypot(p[0]-ANCHOR[0],(p[1]-ANCHOR[1])*1.4)<560);
+{const cand=sandCells.filter(([x,y])=>solidSand(x,y,1)).map(([x,y])=>[x*C+C/2,y*C+C/2]).filter(p=>!nearWall(p[0],p[1],56)&&Math.hypot(p[0]-ANCHOR[0],(p[1]-ANCHOR[1])*1.4)<720);
  cand.sort((a,b)=>Math.hypot(a[0]-ANCHOR[0],(a[1]-ANCHOR[1])*1.4)-Math.hypot(b[0]-ANCHOR[0],(b[1]-ANCHOR[1])*1.4));
  for(const p of cand){if(PLOTS.length>=8)break;if(PLOTS.every(q=>Math.hypot(q[0]-p[0],(q[1]-p[1])*1.5)>142))PLOTS.push(p);}}
 const START=[PLOTS[0][0]+62,PLOTS[0][1]+34];
@@ -713,7 +716,7 @@ const CAMP=(()=>{let best=[START[0]-118,START[1]+8],bd=-1;
   for(const[cx,cy]of sandCells){const x=cx*C+C/2,y=cy*C+C/2,d=Math.hypot(x-START[0],y-START[1]);if(d<90||d>260||!solidSand(cx,cy,1))continue;
     const free=Math.min(...PLOTS.map(p=>Math.hypot(p[0]-x,p[1]-y)),...NODES.filter(n=>n.zone<0).map(n=>Math.hypot(n.x-x,n.y-y)));if(free>bd){bd=free;best=[x,y];}}return best;})();
 function drawCamp(T){if(Object.values(S.builds).some(b=>b.type==='hut'&&b.done&&b.plot===0))return;
-  drawSprite('camp',CAMP[0],CAMP[1],1.1);
+  drawSprite('camp',CAMP[0],CAMP[1],.9);
   if(Math.random()<.12)sparks.push({x:CAMP[0]-6+(Math.random()-.5)*6,y:CAMP[1]-6,vx:(Math.random()-.5)*16,vy:-50-Math.random()*30,t:.45,c:'#ffb347',r:2});}
 function drawLin(){const im=IMG.worker;if(!im.complete)return;const row=LIN.rows[lin.anim]??0;lin.f+=1;
   const fr=Math.floor(lin.f/4)%LIN.cols,sz=LIN.size,w=LIN.draw;
