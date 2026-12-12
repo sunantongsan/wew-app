@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="158">
+<meta name="game-version" content="159">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -139,7 +139,9 @@ const ZONES=[
 // รายได้: ดูวิดีโอ 1 ครั้ง = ×3 นาน 30 นาที สะสมได้สูงสุด 4 ชั่วโมง
 const AD_BOOST_MIN=30, BOOST_CAP_MIN=240, GEM_SPEEDUP=2, LEVEL_GEMS=5;
 const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=.5;
-const LIN_DRAW_SIZE=56; // Standing height matches the hut doorway at map scale.
+const LIN_DRAW_SIZE=64;
+// Neutral silhouettes occupy 144/208 and 106/160 of their respective tiles.
+const CAPTAIN_DRAW_SIZE=Math.round(LIN_DRAW_SIZE*(144/208)/(106/160));
 
 // ================= รูป =================
 const IMG={};for(const k in ART){const i=new Image();i.src=ART[k];IMG[k]=i;}
@@ -439,8 +441,8 @@ function drawFloat(f,T){const bob=Math.sin(T/380+f.x*.01)*3,x=f.x,y=f.y+bob;
   else if(f.type==='treasure'){drawBox({x,y:y+2,t:.3,tier:2,opened:false},T);
     for(let k=0;k<3;k++){const a=T/500+k*2.1;ctx.fillStyle='#fff6b0';ctx.beginPath();ctx.arc(x+Math.cos(a)*30,y-30+Math.sin(a)*10,2+Math.sin(T/150+k),0,Math.PI*2);ctx.fill();}}
   else{ctx.fillStyle='#8a5a2b';ctx.strokeStyle='#4f2e12';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(x-26,y-6,52,10,4);ctx.fill();ctx.stroke();
-    drawActor(IMG.survivor,'wave',T/850,x,y,1,86,false);
-    if(Math.floor(T/500)%2===0){ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#123';ctx.strokeText('ช่วยด้วย!',x,y-64);ctx.fillStyle='#fff';ctx.fillText('ช่วยด้วย!',x,y-64);}}}
+    drawActor(IMG.survivor,'wave',T/850,x,y,1,CAPTAIN_DRAW_SIZE,false);
+    if(Math.floor(T/500)%2===0){const labelY=y-CAPTAIN_DRAW_SIZE*.82;ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#123';ctx.strokeText('ช่วยด้วย!',x,labelY);ctx.fillStyle='#fff';ctx.fillText('ช่วยด้วย!',x,labelY);}}}
 function drawActor(sheet,action,cycle,x,y,facing,size,shadow=true){
   if(!sheet.complete||!sheet.naturalWidth)return;
   const tile=sheet.naturalWidth/8;
@@ -457,7 +459,7 @@ function drawActor(sheet,action,cycle,x,y,facing,size,shadow=true){
 }
 function drawWalker(w,T){
   const period=w.anim==='idle'?1600:670;
-  drawActor(IMG.survivor,w.anim,(T+w.phase)/period,w.x,w.y,w.face,98);
+  drawActor(IMG.survivor,w.anim,(T+w.phase)/period,w.x,w.y,w.face,CAPTAIN_DRAW_SIZE);
 }
 
 // ================= แตะสั่งงาน =================
