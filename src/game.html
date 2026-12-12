@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="154">
+<meta name="game-version" content="155">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -135,7 +135,7 @@ const ZONES=[
 ];
 // รายได้: ดูวิดีโอ 1 ครั้ง = ×3 นาน 30 นาที สะสมได้สูงสุด 4 ชั่วโมง
 const AD_BOOST_MIN=30, BOOST_CAP_MIN=240, GEM_SPEEDUP=2, LEVEL_GEMS=5;
-const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=1.0;
+const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=.5;
 
 // ================= รูป =================
 const IMG={};for(const k in ART){const i=new Image();i.src=ART[k];IMG[k]=i;}
@@ -143,7 +143,14 @@ const DIM={};
 function dimmed(k){if(DIM[k])return DIM[k];const im=IMG[k];if(!im.complete||!im.width)return im;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
   const x=c.getContext('2d');x.filter='brightness(0.78) saturate(0.85)';x.drawImage(im,0,0);if(x.filter==='none'){x.globalCompositeOperation='source-atop';x.fillStyle='rgba(10,40,20,.25)';x.fillRect(0,0,c.width,c.height);}
   c.complete=true;return DIM[k]=c;}
-const LIN={cols:12,size:168,rows:{idle:0,walk:1,walkUp:2,chop:3,mine:4,craft:5,build:6,gather:9},anchor:.80,draw:108};
+// Five camera views, mirrored for eight travel directions. Both atlases share the walking rows.
+const TRAVEL_ROWS=['walkDown','walkForward','walkSide','walkBack','walkUp'];
+const ACTOR_ROWS={idle:0,walkDown:1,walkForward:2,walkSide:3,walkBack:4,walkUp:5,chop:6,mine:7,build:8,gather:9,wave:6};
+function faceTravel(actor,dx,dy){
+  if(Math.abs(dx)>.01)actor.face=dx>0?1:-1;
+  const octant=Math.round(Math.atan2(Math.abs(dx),dy)/(Math.PI/4));
+  actor.anim=TRAVEL_ROWS[octant];
+}
 
 // ================= ผังเกาะจากภาพ =================
 const C=MASK.cell, MW=MASK.w*C, MH=MASK.h*C;
@@ -306,7 +313,7 @@ function adBoost(){showAd(()=>{const base=Math.max(now(),S.boostUntil);
   toast('🔥 ×3 ทุกอย่าง! เหลือ '+tsec(boostLeft()),2200);});}
 
 // ================= สถานะงาน =================
-const lin={x:START[0],y:START[1],face:1,anim:'idle',f:0,task:null,queue:[]};
+const lin={x:START[0],y:START[1],face:1,anim:'idle',task:null,queue:[]};
 // กล่องสุ่ม: ตัดต้นไม้หรือทุบหินจนพัง กล่องเด้งออกมาแล้วเปิดเอง
 const boxes=[];
 const floats=[],sparks=[],builds={};
@@ -344,7 +351,7 @@ function landFloat(f,x,y){const i=floats2.indexOf(f);if(i>=0)floats2.splice(i,1)
   boxes.push({x,y,def:NODE[f.type],t:0,tier:f.type==='treasure'?(Math.random()<.35?2:1):rollTier(false)});addCombo();}
 // ผู้รอดชีวิตเดินเล่นรอบฐาน และเก็บของให้เรื่อย ๆ (×3 ช่วยด้วย)
 const walkers=[];
-function newWalker(x,y){return{x,y,tx:x,ty:y,wait:Math.random()*2,face:1,f:Math.floor(Math.random()*20)};}
+function newWalker(x,y){return{x,y,tx:x,ty:y,wait:Math.random()*2,face:1,anim:'idle',phase:Math.random()*900};}
 function walkerTarget(w){for(let k=0;k<20;k++){const[cx,cy]=sandCells[Math.floor(Math.random()*sandCells.length)];const x=cx*C+C/2,y=cy*C+C/2;
   if(Math.hypot(x-START[0],y-START[1])<240){w.tx=x;w.ty=y;return;}}}
 const GATHER_MS=40000;
@@ -356,8 +363,8 @@ function survivorTick(){const n=S.pop||0;if(!n){S.popAt=now();return;}const el=n
     const k=['wood','wood','stone','fruit'][Math.floor(Math.random()*4)];grant(k,(1+Math.floor(Math.random()*2))*mult(),w.x,w.y-30);}save();}
 function updateWalkers(dt){while(walkers.length<(S.pop||0))walkers.push(newWalker(START[0]+(Math.random()-.5)*120,START[1]+(Math.random()-.5)*40));
   for(const w of walkers){const dx=w.tx-w.x,dy=w.ty-w.y,d=Math.hypot(dx,dy);
-    if(d<3){w.wait-=dt;w.moving=false;if(w.wait<=0){walkerTarget(w);w.wait=2+Math.random()*4;}}
-    else{const s=Math.min(d,42*dt);w.x+=dx/d*s;w.y+=dy/d*s;w.face=dx>=0?1:-1;w.moving=true;}}}
+    if(d<3){w.wait-=dt;w.anim='idle';if(w.wait<=0){walkerTarget(w);w.wait=2+Math.random()*4;}}
+    else{const s=Math.min(d,42*dt);w.x+=dx/d*s;w.y+=dy/d*s;faceTravel(w,dx,dy);}}}
 
 // ================= ล่าสัตว์ =================
 const ANIMALS=[];
@@ -400,11 +407,26 @@ function drawFloat(f,T){const bob=Math.sin(T/380+f.x*.01)*3,x=f.x,y=f.y+bob;
   else if(f.type==='treasure'){drawBox({x,y:y+2,t:.3,tier:2,opened:false},T);
     for(let k=0;k<3;k++){const a=T/500+k*2.1;ctx.fillStyle='#fff6b0';ctx.beginPath();ctx.arc(x+Math.cos(a)*30,y-30+Math.sin(a)*10,2+Math.sin(T/150+k),0,Math.PI*2);ctx.fill();}}
   else{ctx.fillStyle='#8a5a2b';ctx.strokeStyle='#4f2e12';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(x-26,y-6,52,10,4);ctx.fill();ctx.stroke();
-    const im=IMG.survivor;if(im.complete){const sz=144,fr=Math.floor(T/120)%8,w=86;ctx.drawImage(im,fr*sz,0,sz,sz,x-w/2,y-w*.78,w,w);}
+    drawActor(IMG.survivor,'wave',T/850,x,y,1,86,false);
     if(Math.floor(T/500)%2===0){ctx.font='bold 13px system-ui';ctx.textAlign='center';ctx.lineWidth=4;ctx.strokeStyle='#123';ctx.strokeText('ช่วยด้วย!',x,y-64);ctx.fillStyle='#fff';ctx.fillText('ช่วยด้วย!',x,y-64);}}}
-function drawWalker(w,T){const im=IMG.survivor;if(!im.complete)return;w.f++;const sz=144,row=w.moving?0:1,fr=Math.floor(w.f/6)%8,dw=98;
-  ctx.save();ctx.translate(w.x,w.y);ctx.scale(w.face,1);ctx.fillStyle='rgba(40,50,30,.22)';ctx.beginPath();ctx.ellipse(0,0,11,4,0,0,Math.PI*2);ctx.fill();
-  ctx.drawImage(im,fr*sz,row*sz,sz,sz,-dw/2,-dw*.74,dw,dw);ctx.restore();}
+function drawActor(sheet,action,cycle,x,y,facing,size,shadow=true){
+  if(!sheet.complete||!sheet.naturalWidth)return;
+  const tile=sheet.naturalWidth/8;
+  const frame=Math.floor(cycle*8)%8;
+  ctx.save();
+  ctx.translate(x,y);
+  if(shadow){
+    ctx.fillStyle='rgba(47,44,36,.23)';
+    ctx.beginPath();ctx.ellipse(0,0,size*.135,size*.044,0,0,Math.PI*2);ctx.fill();
+  }
+  ctx.scale(facing,1);
+  ctx.drawImage(sheet,frame*tile,ACTOR_ROWS[action]*tile,tile,tile,-size/2,-size*.83,size,size);
+  ctx.restore();
+}
+function drawWalker(w,T){
+  const period=w.anim==='idle'?1600:670;
+  drawActor(IMG.survivor,w.anim,(T+w.phase)/period,w.x,w.y,w.face,98);
+}
 
 // ================= แตะสั่งงาน =================
 function queueTask(t){if(lin.task&&lin.task.key===t.key)return;if(lin.queue.some(q=>q.key===t.key))return;
@@ -650,12 +672,12 @@ function updateLin(dt){const t=lin.task;
   if(t.kind==='node'&&!nodeAlive(t.o)||t.kind==='shore'&&!S.shore.includes(t.o)){nextTask();return;}
   if(t.kind==='hook'&&!floats2.includes(t.o)){nextTask();return;}
   if(t.kind==='hunt'){const a=t.o;if(!animalAlive(a)){a.hunted=false;nextTask();return;}a.hunted=true;const ad=Math.hypot(a.x-lin.x,(a.y-lin.y)*1.3);
-    if(!t.arrived){if(ad<34){t.arrived=true;t.timer=HIT_MS*.5;}else{const s=Math.min(ad,SPEED*dt),dx=a.x-lin.x,dy=a.y-lin.y,d=Math.hypot(dx,dy)||1;lin.x+=dx/d*s;lin.y+=dy/d*s;lin.face=dx>=0?1:-1;lin.anim='walk';return;}}
+    if(!t.arrived){if(ad<34){t.arrived=true;t.timer=HIT_MS*.5;}else{const s=Math.min(ad,SPEED*dt),dx=a.x-lin.x,dy=a.y-lin.y,d=Math.hypot(dx,dy)||1;lin.x+=dx/d*s;lin.y+=dy/d*s;faceTravel(lin,dx,dy);return;}}
     else if(ad>60){t.arrived=false;return;}}
   if(!t.arrived){const flat=t.kind==='walk'||t.kind==='hook',tx=t.x+(flat?0:(lin.x<t.x?-(t.kind==='hunt'?30:38):(t.kind==='hunt'?30:38))),ty=t.y+(flat?0:6);
     const dx=tx-lin.x,dy=ty-lin.y,d=Math.hypot(dx,dy);
     if(d<4){t.arrived=true;t.timer=0;lin.face=t.x>=lin.x?1:-1;if(t.kind==='hook'){t.o.hooked=true;lin.face=t.o.x>=lin.x?1:-1;t.from=[t.o.x,t.o.y];}if(t.kind==='walk'){nextTask();return;}if(t.kind==='build')startBuild(t);if(t.kind==='fight')fightFx={z:t.zone,t0:performance.now()};}
-    else{const s=Math.min(d,SPEED*dt);lin.x+=dx/d*s;lin.y+=dy/d*s;lin.face=dx>=0?1:-1;lin.anim=dy<-Math.abs(dx)*.8?'walkUp':'walk';}
+    else{const s=Math.min(d,SPEED*dt);lin.x+=dx/d*s;lin.y+=dy/d*s;faceTravel(lin,dx,dy);}
     return;}
   const speed=built('smith')?.6:1;
   if(t.kind==='node'||t.kind==='shore'){const def=NODE[t.o.type];lin.anim=def.act;t.timer+=dt*1000;
@@ -679,15 +701,29 @@ function drawSprite(name,x,y,s,alpha=1,sy=1,dark=false){const im=dark?dimmed(nam
   ctx.globalAlpha=alpha;ctx.drawImage(im,x-w/2,y-h*.92,w,h);ctx.globalAlpha=1;}
 function drawCrate(x,y){ctx.fillStyle='#a8743a';ctx.strokeStyle='#5b3a17';ctx.lineWidth=3;ctx.beginPath();ctx.rect(x-18,y-30,36,28);ctx.fill();ctx.stroke();
   ctx.beginPath();ctx.moveTo(x-18,y-16);ctx.lineTo(x+18,y-16);ctx.moveTo(x-6,y-30);ctx.lineTo(x-6,y-2);ctx.moveTo(x+6,y-30);ctx.lineTo(x+6,y-2);ctx.stroke();}
-function easeBounce(p){if(p<.6)return 1-Math.pow(1-p/.6,2)*1;const q=(p-.6)/.4;return 1+Math.sin(q*Math.PI)*.08*(1-q);}
-function drawAssemble(name,x,y,s,t){
-  // ประกอบทีละชิ้น: แบ่งภาพเป็นแถบจากล่างขึ้นบน แต่ละแถบหล่นลงมาแล้วเด้ง
-  const im=IMG[name];if(!im.complete)return;const bands=6,w=im.width*s,h=im.height*s,top=y-h*.92,bh=im.height/bands;let done=true;
-  for(let i=bands-1;i>=0;i--){const k=bands-1-i,start=k*.32,p=(t-start)/.45;if(p<=0){done=false;continue;}
-    const e=Math.min(1,p),drop=(1-easeBounce(Math.min(1,e)))*-60,sq=p<1?1-.12*Math.sin(Math.min(1,p)*Math.PI):1;
-    ctx.save();ctx.globalAlpha=Math.min(1,p*2);ctx.translate(x,top+(i+1)*bh*s+drop);ctx.scale(1,sq);
-    ctx.drawImage(im,0,i*bh,im.width,bh,-w/2,-bh*s,w,bh*s);ctx.restore();if(p<1)done=false;}
-  return done;}
+const BUILD_BEAT=.57;
+function drawAssemble(name,x,y,scale,t){
+  const parts=IMG[name+'Parts'];
+  if(t<0 || !parts.complete || !parts.naturalWidth)return;
+  const tw=parts.naturalWidth/3,th=parts.naturalHeight;
+  const width=tw*scale,height=th*scale;
+  const stage=Math.min(2,Math.floor(t/BUILD_BEAT));
+  const elapsed=t-stage*BUILD_BEAT;
+  const fall=Math.min(1,elapsed/.24);
+  const drop=-45*(1-fall*fall);
+  const afterImpact=Math.max(0,elapsed-.24);
+  const squash=fall<1?-.10*(1-fall):.22*Math.cos(afterImpact*22)*Math.exp(-afterImpact*8);
+  for(let i=0;i<=stage;i++){
+    ctx.save();
+    ctx.translate(x,y+(i===stage?drop:0));
+    if(i===stage){
+      ctx.globalAlpha=Math.min(1,fall*3);
+      ctx.scale(1+squash*.64,1-squash);
+    }
+    ctx.drawImage(parts,i*tw,0,tw,th,-width/2,-height*.92,width,height);
+    ctx.restore();
+  }
+}
 const CHEST=[{body:'#b5793a',lid:'#c98a45',trim:'#e8b33a',line:'#5b3a17',glow:null},
   {body:'#8f9eab',lid:'#a9b6c1',trim:'#f1f6fa',line:'#3d4954',glow:'rgba(200,230,255,'},
   {body:'#e7a623',lid:'#f4bf3d',trim:'#fff3b0',line:'#7a4b00',glow:'rgba(255,215,90,'}];
@@ -716,13 +752,21 @@ const CAMP=(()=>{let best=[START[0]-118,START[1]+8],bd=-1;
   for(const[cx,cy]of sandCells){const x=cx*C+C/2,y=cy*C+C/2,d=Math.hypot(x-START[0],y-START[1]);if(d<90||d>260||!solidSand(cx,cy,1))continue;
     const free=Math.min(...PLOTS.map(p=>Math.hypot(p[0]-x,p[1]-y)),...NODES.filter(n=>n.zone<0).map(n=>Math.hypot(n.x-x,n.y-y)));if(free>bd){bd=free;best=[x,y];}}return best;})();
 function drawCamp(T){if(Object.values(S.builds).some(b=>b.type==='hut'&&b.done&&b.plot===0))return;
-  drawSprite('camp',CAMP[0],CAMP[1],.9);
+  drawSprite('camp',CAMP[0],CAMP[1],.9*BSC);
   if(Math.random()<.12)sparks.push({x:CAMP[0]-6+(Math.random()-.5)*6,y:CAMP[1]-6,vx:(Math.random()-.5)*16,vy:-50-Math.random()*30,t:.45,c:'#ffb347',r:2});}
-function drawLin(){const im=IMG.worker;if(!im.complete)return;const row=LIN.rows[lin.anim]??0;lin.f+=1;
-  const fr=Math.floor(lin.f/4)%LIN.cols,sz=LIN.size,w=LIN.draw;
-  ctx.save();ctx.translate(lin.x,lin.y);ctx.scale(lin.face,1);
-  ctx.fillStyle='rgba(40,50,30,.25)';ctx.beginPath();ctx.ellipse(0,0,12,4.5,0,0,Math.PI*2);ctx.fill();
-  ctx.drawImage(im,fr*sz,row*sz,sz,sz,-w/2,-w*LIN.anchor,w,w);ctx.restore();}
+function drawLin(T){
+  const action=lin.anim, task=lin.task;
+  let cycle=T/(action==='idle'?1550:530);
+  if(task && task.arrived){
+    if(task.kind==='node'||task.kind==='shore'||task.kind==='hunt'){
+      // Frame five is the contact pose, aligned with the resource or animal hit.
+      cycle=task.timer/(HIT_MS*(built('smith')?.6:1))+5/8;
+    }else if(task.kind==='build'||task.kind==='fight'||task.kind==='hook'){
+      cycle=task.timer/.60;
+    }
+  }
+  drawActor(IMG.worker,action,cycle,lin.x,lin.y,lin.face,111);
+}
 const CLOUD=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
   for(const[cx,cy,r]of[[128,140,90],[80,150,60],[176,150,64],[110,105,58],[160,110,52]]){const g=x.createRadialGradient(cx,cy,r*.2,cx,cy,r);
     g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.7,'rgba(240,246,250,.75)');g.addColorStop(1,'rgba(235,242,248,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,r,0,Math.PI*2);x.fill();}
@@ -793,7 +837,10 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
         if(f>=1){ctx.font='bold 15px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.strokeStyle='#2b1d0e';ctx.lineWidth=4;ctx.strokeText('แตะเพื่อสร้าง!',p[0],p[1]-110);ctx.fillText('แตะเพื่อสร้าง!',p[0],p[1]-110);}return;}
       const an=builds[b.plot];
       if(an){const t=(T-an.t0)/1000;if(t<.3)drawSprite('site',p[0],p[1],.95*BSC,1-t/.3);
-        const done=drawAssemble(d.img,p[0],p[1],BSC,t-.2);const piece=t>.2?Math.min(6,Math.floor((t-.2)/.32)+1):0;if(piece>(an.k||0)){an.k=piece;sfx('knock');}
+        const done=t>=.2+2*BUILD_BEAT+.62;
+        if(done)drawSprite(d.img,p[0],p[1],BSC);
+        else drawAssemble(d.img,p[0],p[1],BSC,t-.2);
+        const piece=t<.44?0:Math.min(3,1+Math.floor((t-.44)/BUILD_BEAT));if(piece>(an.k||0)){an.k=piece;sfx('knock');}
         if(t>.2&&t<.5)for(let k=0;k<3;k++)sparks.push({x:p[0]+(Math.random()-.5)*90,y:p[1]-10,vx:(Math.random()-.5)*60,vy:-30,t:0,dust:true});
         if(done&&!an.fin){an.fin=true;sfx('fanfare');for(let k=0;k<26;k++)sparks.push({x:p[0],y:p[1]-60,vx:(Math.random()-.5)*260,vy:-Math.random()*220-40,t:0});popup(p[0],p[1]-140,'✨ '+d.n+' เสร็จแล้ว!',true);}
         if(t>4)delete builds[b.plot];}
@@ -813,7 +860,7 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
   for(const a of ANIMALS)if(animalAlive(a))list.push({y:a.y,d:()=>a.type==='crab'?drawCrab(a,T):drawBoar(a,T)});
   if(lin.task&&lin.task.kind==='hook'&&lin.task.arrived){const f=lin.task.o;list.push({y:Math.max(lin.y,f.y)+1,d:()=>{ctx.strokeStyle='#e9dcc0';ctx.lineWidth=2;ctx.beginPath();
     ctx.moveTo(lin.x+lin.face*10,lin.y-40);ctx.quadraticCurveTo((lin.x+f.x)/2,Math.min(lin.y,f.y)-40,f.x,f.y-14);ctx.stroke();}});}
-  list.push({y:lin.y,d:drawLin});
+  list.push({y:lin.y,d:()=>drawLin(T)});
   list.sort((a,b)=>a.y-b.y);for(const it of list)it.d();
   drawFog(T/1000,dt);
   // ป้ายป่าที่ยังไม่ปลดล็อก
