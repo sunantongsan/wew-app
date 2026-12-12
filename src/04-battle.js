@@ -46,6 +46,7 @@ function startRaid(n, online) {
     R.tick = 0; R.events = []; R.stepTime = 0; R.rand = rng(online.seed);
   }
   var hq = R.buildings.find(function (b) { return b.k === 'hq'; });
+  if (online && online.baseGuard===1 && hq) spawnBaseColonel(hq);
   base.cats.forEach(function (k, i) { var c = CATS[k], sp = freeSpot(hq.x + 1.5, hq.y + 1.5, 2.2 + i * .6, i); R.troops.push({ side: 'cat', kind: k, x: sp.x, y: sp.y, hp: c.hp, max: c.hp, cool: 0, home: { x: hq.x + 1.5, y: hq.y + 1.5 }, dir: 2 }); });
   R.heroes = {}; HERO_KEYS.forEach(function (k) { if (heroOpen(k) && !heroRest(k)) R.heroes[k] = { state: 'ready', lv: hallLv() }; });
   if (online) {
@@ -139,7 +140,7 @@ function findPath(t, target, range) {
 }
 var NDX = [1, -1, 0, 0, 1, 1, -1, -1], NDY = [0, 0, 1, -1, 1, -1, 1, -1], PATHBUF = null;
 function wallBand(b) { return Math.ceil(b.hp / b.max * 4); }   // walls cost less to cross as they crumble, in 4 steps
-function searchPath(sx, sy, target, range) {
+function searchPath(sx, sy, target, range, toUnit) {
   var g = grid(), N = MAP * MAP;
   if (!PATHBUF || PATHBUF.n !== N) PATHBUF = { n: N, cost: new Float32Array(N), prev: new Int32Array(N), done: new Uint8Array(N) };
   var cost = PATHBUF.cost.fill(1e9), prev = PATHBUF.prev.fill(-1), done = PATHBUF.done.fill(0), hk = [], hn = [];   // binary heap of (cost, cell)
@@ -151,11 +152,11 @@ function searchPath(sx, sy, target, range) {
   while (hk.length) {
     var c = pop(); if (done[c]) continue; done[c] = 1;
     var cx = c % MAP, cy = (c / MAP) | 0;
-    if (rectDist(cx + .5, cy + .5, target) <= range + .45) { goal = c; break; }
+    if ((toUnit ? Math.hypot(cx+.5-target.x,cy+.5-target.y) : rectDist(cx+.5,cy+.5,target)) <= range+.45) { goal = c; break; }
     for (var d = 0; d < 8; d++) {
       var nx = cx + NDX[d], ny = cy + NDY[d]; if (nx < 0 || ny < 0 || nx >= MAP || ny >= MAP) continue;
       var n = ny * MAP + nx, occ = g[n], step = d < 4 ? 1 : 1.414;
-      if (occ) { var ob = R.buildings[occ - 1]; if (ob === target) continue; if (ob.k !== 'wall') continue; step += 6 + ob.max * wallBand(ob) / 4 / 60; }
+      if (occ) { var ob = R.buildings[occ - 1]; if (ob === target) continue; if (ob.k !== 'wall') continue; if (!toUnit) step += 6 + ob.max * wallBand(ob) / 4 / 60; }
       if (d >= 4 && (g[cy * MAP + nx] && R.buildings[g[cy * MAP + nx] - 1].k !== 'wall' || g[ny * MAP + cx] && R.buildings[g[ny * MAP + cx] - 1].k !== 'wall')) continue;
       if (cost[c] + step < cost[n]) { cost[n] = cost[c] + step; prev[n] = c; push(n, cost[n]); }
     }
@@ -209,7 +210,7 @@ function damage(target, amount, from) {
       if (target.loot) ['honey', 'veggie', 'syrup'].forEach(function (r) { R.taken[r] += target.loot[r] || 0; target.loot[r] = 0; }); }
     else { if (target.side === 'duck' && U[target.kind].hero) { D.heroRest = D.heroRest || {}; D.heroRest[target.kind] = now() + heroRestMs(target.lv || 1); toast('💫 ' + U[target.kind].name + ' หมดแรง ต้องพักฟื้นก่อนบุกครั้งหน้า'); if (typeof raidBar === 'function') raidBar(); }
       if (target.side === 'duck' && U[target.kind].split) spawnAround(target, U[target.kind].split, 6, 1.0);
-      sfx(target.side === 'cat' ? 'meow' : 'duckdie'); R.fx.push({ t: 'puff', x: target.x, y: target.y, life: 1.2, max: 1.2 }); }
+      sfx(target.side === 'cat' && target.kind!=='guard_colonel' ? 'meow' : 'duckdie'); R.fx.push({ t: 'puff', x: target.x, y: target.y, life: 1.2, max: 1.2 }); }
   }
 }
 var TURRET_SFX = { slingshot: 'twang', boxtower: 'pew', mortar: 'toaster', watergun: 'spray', chili: 'flame', flamecrew: 'flame' };
@@ -232,6 +233,7 @@ function troopTick(t, dt) {
   if (t.pend && (t.pend.left -= dt) <= 0) { var pd = t.pend; t.pend = null; sfx(pd.kind === 'bite' ? 'bite' : pd.kind === 'smash' || pd.kind === 'spin' ? 'smash' : 'stab');
     if (pd.kind === 'spin') spinHit(t, pd.dmg); else damage(pd.target, pd.dmg, t); var pc = pd.target.k ? center(pd.target) : pd.target; if (R.fx.length < 160) R.fx.push({ t: 'hit', x: (pc.x + t.x) / 2, y: (pc.y + t.y) / 2, life: .3, max: .3, kind: pd.kind });
     meleeFx(pd.kind, (pc.x + t.x * 2) / 3, (pc.y + t.y * 2) / 3, t, BIG_HIT[t.kind] || (t.side === 'duck' && U[t.kind].hero)); }
+  if (t.kind === 'guard_colonel') return colonelGuardTick(t,dt);
   if (t.side === 'cat') return catTick(t, dt);
   var u = U[t.kind];
   if (t.focus && t.focus.dead) t.focus = null;
@@ -326,7 +328,7 @@ function attack(t, target, u) {
   if (t.cool > 0) return; var T = R.now || battleClock(); t.cool = u.rate; t.atk = T;
   if (t.side === 'duck' && Math.random() < .45) sfx(CRY[t.kind] || 'quack');   // a war cry with the swing (the sound system keeps the crowd from getting noisy)
   if (t.side === 'duck' && ATK_SFX[t.kind]) sfx(ATK_SFX[t.kind]);
-  var dmg = t.side === 'cat' ? u.dmg : Math.round(uDmg(t.kind, t.lv) * battleFitnessFactor(t.fitness, .12));
+  var dmg = t.side === 'cat' ? (t.guardDamage || u.dmg) : Math.round(uDmg(t.kind, t.lv) * battleFitnessFactor(t.fitness, .12));
   if (t.rage) dmg *= 1.5;
   if (t.side === 'duck') {
     if (t.fast > T) dmg *= t.invis > T ? 2 : 1.4;
@@ -338,7 +340,52 @@ function attack(t, target, u) {
   if (u.hit === 'tomato') { sfx('shot'); shoot(t, target, 'tomato', dmg, u.splash, 6, t.x, t.y, -.2); return; }   // dropped from under the fan
   if (u.hit === 'cracker') { sfx('shot'); shoot(t, target, 'cracker', dmg, u.splash, 5, t.x, t.y, 1.9); return; }
   if (u.hit === 'shot' || u.hit === 'fire') { sfx(u.hit === 'fire' ? 'fire' : 'shot'); shoot(t, target, u.hit === 'fire' ? 'chili' : 'pebble', dmg, u.splash, 9, t.x, t.y, .7); return; }
-  t.pend = { target: target, dmg: dmg, left: .23, kind: u.hit }; if (t.side === 'cat') sfx('hiss');   // the blow lands when the swing does
+  t.pend = { target: target, dmg: dmg, left: .23, kind: u.hit }; if (t.side === 'cat') sfx(t.kind==='guard_colonel' ? 'swing' : 'hiss');   // the blow lands when the swing does
+}
+// A defending colonel uses his owner's wall passages and runs toward a visible ground raider.
+function spawnBaseColonel(hq) {
+  var tiles=grid(), home=center(hq), closest=Infinity, cell=-1;
+  for (var i=0; i<tiles.length; i++) {
+    if (tiles[i]) continue;
+    var x=i%MAP+.5, y=Math.floor(i/MAP)+.5;
+    var d=(x-home.x)*(x-home.x)+(y-home.y)*(y-home.y);
+    if (d<closest) { closest=d; cell=i; }
+  }
+  if (cell<0) return;
+  var u=CATS.guard_colonel, hp=u.hp+24*(hq.lv-1);
+  R.troops.push({side:'cat',kind:'guard_colonel',hp:hp,max:hp,guardDamage:u.dmg+2*(hq.lv-1),
+    x:cell%MAP+.5,y:Math.floor(cell/MAP)+.5,cool:0,face:Math.PI/2});
+}
+function guardCanSee(foe) {
+  return foe && !foe.dead && !foe.under && !(foe.invis>R.now) && !U[foe.kind].air;
+}
+function colonelGuardTick(t,dt) {
+  var u=CATS.guard_colonel, foe=t.foe;
+  if (!guardCanSee(foe)) {
+    var nearest=Infinity; foe=null;
+    for (var i=0;i<R.ducks.length;i++) {
+      var duck=R.ducks[i];
+      if (!guardCanSee(duck)) continue;
+      var dx=duck.x-t.x, dy=duck.y-t.y, distance=dx*dx+dy*dy;
+      if (distance<nearest) { foe=duck; nearest=distance; }
+    }
+    t.foe=foe; t.routeTile=-1;
+    if (!foe) return;
+  }
+  if (Math.hypot(foe.x-t.x,foe.y-t.y)<=u.range+.45) {
+    t.face=Math.atan2(foe.y-t.y,foe.x-t.x);
+    return attack(t,foe,u);
+  }
+  var tile=Math.floor(foe.y)*MAP+Math.floor(foe.x);
+  if (t.routeTile===-1 || t.routeRevision!==R.groundRevision ||
+      (tile!==t.routeTile && R.tick>=t.nextRouteTick)) {
+    t.path=searchPath(Math.floor(t.x),Math.floor(t.y),foe,u.range,true);
+    t.routeTile=tile; t.routeRevision=R.groundRevision; t.nextRouteTick=R.tick+10;
+  }
+  if (!t.path) return;
+  var next=t.path[0] || foe;
+  step(t,next.x,next.y,u.speed,dt);
+  if (t.path.length && Math.hypot(next.x-t.x,next.y-t.y)<.12) t.path.shift();
 }
 function catTick(t, dt) {
   var c = CATS[t.kind], foe = null, fd = 4.5, T = R.now || battleClock(), ducks = R.ducks || R.troops;

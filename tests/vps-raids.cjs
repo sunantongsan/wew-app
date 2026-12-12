@@ -15,7 +15,7 @@ async function main(){
   await once(app.server,'listening');
   const base='http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/';
   const call=async(i,op,body)=>{
-    const response=await fetch(base+op,{method:'POST',headers:{Authorization:'Bearer '+tokens[i]},body:JSON.stringify(body)});
+    const response=await fetch(base+op,{method:'POST',headers:{Authorization:'Bearer '+tokens[i]},body:JSON.stringify(op==='startAttack'?{guardVersion:1,...body}:body)});
     return {status:response.status,data:await response.json()};
   };
   try{
@@ -53,6 +53,7 @@ async function main(){
     const starts=await Promise.all([0,1].map(i=>call(i,'startAttack',{target,nonce:'first',army:{fork:4}})));
     assert.deepEqual(starts.map(x=>x.status).sort(),[200,409]);
     const winner=starts.findIndex(x=>x.status===200), fight=starts[winner].data;
+    assert.equal(fight.battle.baseGuard,1);
     assert.equal((await call(winner,'startAttack',{target,nonce:'first',army:{fork:4}})).data.id,fight.id);
     assert.notEqual((await call(2,'findOpponent',{})).data.id,target);
     assert.equal((await call(2,'finishAttack',{id:fight.id})).status,404);
@@ -101,7 +102,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
   for(const id of ['a','b']) db.uploadBase(id,base,t);
   const get=(version)=>db.findOpponent('a',{fitnessVersion:version},t+96000).layout.at(-1);
   assert.equal(get(2).k,'fitness'); assert.equal(get(1).k,'fitness'); assert.equal(get(0).k,'lab');
-  const request={target:'b',nonce:'gym',army:{fork:2},fitnessVersion:1,fitness:{fork:3}};
+  const request={guardVersion:1,target:'b',nonce:'gym',army:{fork:2},fitnessVersion:1,fitness:{fork:3}};
   assert.throws(()=>db.startAttack('a',request,t+96000));
   request.fitness.fork=2;
   const {battle}=db.startAttack('a',request,t+96000);
@@ -156,7 +157,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
     const sample=bot(0,now), base={layout:sample.layout,res:sample.res};
     db.uploadBase('raider',base,now); db.uploadBase('target',base,now);
     const t=now+96000;
-    const {id,battle}=db.startAttack('raider',{target:'target',nonce:'video',army:{fork:1},commandVersion:1,rewardChoice:1},t);
+    const {id,battle}=db.startAttack('raider',{guardVersion:1,target:'target',nonce:'video',army:{fork:1},commandVersion:1,rewardChoice:1},t);
     db.finishAttack('raider',{id,ticks:1,events:[]},t+1000);
     db.apply(id,{stars:5,pct:1,taken:battle.loot},t+1000);
     const award=db.finishAttack('raider',{id},t+2000), defender=db.player('target');
@@ -204,4 +205,26 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
     assert.deepEqual(db.getLeaderboard('visitor'),board);
     console.log('PASS legacy ranking and medals, idempotent HQ credit, visit-only public layout, stable visit key on restart');
   }finally{db.db.close();fs.rmSync(dir,{recursive:true,force:true});}
+}
+
+// Confirm a new player raid retains the same defender on retry and in authoritative replay.
+{
+  const db=new RaidStore(':memory:'), t=10000000;
+  try {
+    const base={layout:[{id:1,k:'hq',x:12,y:12,lv:1}],res:{honey:1000,veggie:1000,syrup:0}};
+    db.uploadBase('owner',base,t);
+    db.uploadBase('raider',{...base,layout:[...base.layout,{id:2,k:'camp',x:18,y:12,lv:1},
+      {id:3,k:'barracks',x:1,y:1,lv:1}]},t);
+    const request={target:'owner',nonce:'guard',guardVersion:1,commandVersion:1,army:{fork:2}};
+    assert.throws(()=>db.startAttack('raider',{...request,guardVersion:0},t+100000));
+    const {battle}=db.startAttack('raider',request,t+100000);
+    assert.deepEqual(db.startAttack('raider',request,t+100000).battle,battle);
+    const events=[{t:0,k:'fork',x:3,y:3},{t:0,k:'fork',x:4,y:4}];
+    const replay=require('../functions/game').replay;
+    const guarded=replay(battle,events,550,30000);
+    const legacy={...battle}; delete legacy.baseGuard;
+    assert.ok(guarded.taken.honey<replay(legacy,events,550,30000).taken.honey);
+    assert.deepEqual(replay(battle,events,550,30000),guarded);
+    console.log('PASS real-base guard across retry, deterministic combat, earlier battle tickets and legacy client handling');
+  } finally { db.db.close(); }
 }
