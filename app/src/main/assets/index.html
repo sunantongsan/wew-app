@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="143">
+<meta name="game-version" content="144">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -215,7 +215,7 @@ function adBoost(){showAd(()=>{const base=Math.max(now(),S.boostUntil);
 
 // ================= สถานะงาน =================
 const lin={x:START[0],y:START[1],face:1,anim:'idle',f:0,task:null,queue:[],carry:null};
-let saw=null;
+let saw=null,fellFx=null;
 // ลานเลื่อย: ข้างกระท่อมถ้าสร้างแล้ว ไม่งั้นอยู่ข้างจุดเริ่มต้น
 function yardPos(){const h=Object.values(S.builds).find(b=>b.type==='hut'&&b.done);
   if(h){const p=PLOTS[h.plot];return[p[0]+30,p[1]+52];}return[START[0]-40,START[1]+6];}
@@ -405,20 +405,26 @@ function updateLin(dt){const t=lin.task;
   if(!t.arrived){const tx=t.x+(t.kind==='walk'||t.kind==='carry'?0:(lin.x<t.x?-38:38)),ty=t.y+(t.kind==='walk'||t.kind==='carry'?0:6);
     const dx=tx-lin.x,dy=ty-lin.y,d=Math.hypot(dx,dy);
     if(d<4){t.arrived=true;t.timer=0;lin.face=t.x>=lin.x?1:-1;if(t.kind==='walk'){nextTask();return;}if(t.kind==='build')startBuild(t);if(t.kind==='fight')fightFx={z:t.zone,t0:performance.now()};}
-    else{const s=Math.min(d,SPEED*dt);lin.x+=dx/d*s;lin.y+=dy/d*s;lin.face=dx>=0?1:-1;lin.anim=dy<-Math.abs(dx)*.8?'walkUp':'walk';}
+    else{const heavy=t.kind==='carry',s=Math.min(d,SPEED*(heavy?.6:1)*dt);lin.x+=dx/d*s;lin.y+=dy/d*s;lin.face=dx>=0?1:-1;lin.anim=heavy?'walk':dy<-Math.abs(dx)*.8?'walkUp':'walk';
+      if(heavy){lin.roll=(lin.roll||0)+s;if(Math.random()<.35){const back=lin.carry&&lin.carry.kind==='log'?-lin.face*(40+Math.random()*60):lin.face*30;
+        sparks.push({x:lin.x+back,y:lin.y-2,vx:(Math.random()-.5)*40,vy:-Math.random()*40,t:.35,dust:true});}}}
     return;}
   const speed=built('smith')?.6:1;
   if(t.kind==='node'||t.kind==='shore'){const def=NODE[t.o.type];lin.anim=def.act;t.timer+=dt*1000;
     if(t.timer>=HIT_MS*speed){t.timer=0;shake(t.o);const r=doHit(t);
-      if(r==='carry'){const y=yardPos();t.kind='carry';t.def=def;t.arrived=false;t.x=y[0];t.y=y[1];lin.carry=def.carry;}
+      if(r==='carry'){t.def=def;t.timer=0;
+        if(def.carry==='log'){t.kind='fell';fellFx={img:def.img,s:def.s,x:t.o.x,y:t.o.y,dir:yardPos()[0]<t.o.x?1:-1,t:0};}
+        else toYard(t);}
       else if(r)nextTask();}return;}
+  if(t.kind==='fell'){lin.anim='idle';t.timer+=dt;fellFx.t=t.timer;if(t.timer>.75){fellFx=null;toYard(t);}return;}
   if(t.kind==='carry'){lin.carry=null;t.kind='saw';t.timer=0;t.sawFor=SAW_MS*speed;lin.face=1;}
-  if(t.kind==='saw'){const y=yardPos();lin.anim=t.def.carry==='log'?'chop':'mine';lin.face=1;t.timer+=dt*1000;saw={kind:t.def.carry,f:t.timer/t.sawFor};
+  if(t.kind==='saw'){const y=yardPos();lin.anim=t.def.carry==='log'?'chop':'mine';lin.face=1;t.timer+=dt*1000;saw={kind:t.def.carry,img:t.def.img,s:t.def.s,f:Math.min(1,t.timer/t.sawFor)};
     if(Math.random()<.5)sparks.push({x:y[0]+52+(Math.random()-.5)*20,y:y[1]-22,vx:(Math.random()-.5)*120,vy:-Math.random()*90,t:.3,dust:t.def.carry==='log',chip:t.def.carry==='stone'});
-    if(t.timer>=t.sawFor){saw=null;loot(t.def,y[0]+52,y[1]-10);nextTask();}return;}
+    if(t.timer>=t.sawFor){saw=null;for(let k=0;k<16;k++)sparks.push({x:y[0]+70,y:y[1]-20,vx:(Math.random()-.5)*200,vy:-Math.random()*150,t:0,dust:true});loot(t.def,y[0]+52,y[1]-10);nextTask();}return;}
   if(t.kind==='build'){lin.anim='build';t.timer+=dt;if(t.timer>1.2)nextTask();return;}
   if(t.kind==='fight'){lin.anim='chop';t.timer+=dt;if(t.timer>3.2){fightFx=null;S.zones[t.zone]=true;save();renderHud();checkGoal();
     const zc=zoneCenter(t.zone);popup(zc[0],zc[1],'🎉 เปิด'+ZONES[t.zone].n+'แล้ว!',true);xp(50);nextTask();}return;}}
+function toYard(t){const y=yardPos();t.kind='carry';t.arrived=false;t.x=y[0];t.y=y[1];lin.roll=0;lin.carry={kind:t.def.carry,img:t.def.img,s:t.def.s};}
 function nextTask(){lin.task=lin.queue.shift()||null;renderQueue();}
 const shakes=new Map();function shake(o){shakes.set(o,performance.now());}
 
@@ -442,12 +448,20 @@ function drawLog(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillSty
 function drawStone(x,y,s){ctx.save();ctx.translate(x,y);ctx.scale(s,s);ctx.fillStyle='#8f9aa3';ctx.strokeStyle='#454f57';ctx.lineWidth=2.5;
   ctx.beginPath();ctx.moveTo(-20,8);ctx.lineTo(-24,-4);ctx.lineTo(-10,-16);ctx.lineTo(10,-15);ctx.lineTo(22,-3);ctx.lineTo(18,9);ctx.closePath();ctx.fill();ctx.stroke();
   ctx.fillStyle='#b6c0c7';ctx.beginPath();ctx.moveTo(-10,-16);ctx.lineTo(10,-15);ctx.lineTo(4,-6);ctx.lineTo(-12,-6);ctx.closePath();ctx.fill();ctx.restore();}
+// ต้นไม้นอนราบ: โคนต้นอยู่ที่ (x,y) ยอดชี้ไปทาง dir, len = สัดส่วนความยาวที่เหลือ
+function drawLying(img,s,x,y,dir,ang,len=1){const im=IMG[img];if(!im.complete)return;const w=im.width*s,h=im.height*s;
+  const flat=1-.5*Math.min(1,ang/(Math.PI/2));ctx.save();ctx.translate(x,y);ctx.rotate(dir*ang);ctx.scale(flat,len);ctx.drawImage(im,-w/2,-h,w,h);ctx.restore();}
+function drawRolling(img,s,x,y,rot,k=1){const im=IMG[img];if(!im.complete)return;const w=im.width*s*k,h=im.height*s*k;
+  ctx.save();ctx.translate(x,y-h*.45);ctx.rotate(rot);ctx.drawImage(im,-w/2,-h/2,w,h);ctx.restore();}
 function drawYard(T){const[x,y]=yardPos();const bx=x+52;
   ctx.fillStyle='rgba(120,80,40,.18)';ctx.beginPath();ctx.ellipse(bx,y-2,46,16,0,0,Math.PI*2);ctx.fill();
   ctx.strokeStyle='#6b4420';ctx.lineWidth=5;ctx.lineCap='round';
   for(const dx of[-22,22]){ctx.beginPath();ctx.moveTo(bx+dx-9,y);ctx.lineTo(bx+dx,y-22);ctx.lineTo(bx+dx+9,y);ctx.stroke();}
   ctx.fillStyle='#a87a45';ctx.strokeStyle='#5b3a17';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(bx-34,y-27,68,8,3);ctx.fill();ctx.stroke();
-  if(saw){const k=1-saw.f*.5;if(saw.kind==='log')drawLog(bx,y-36,k);else drawStone(bx,y-34,k);
+  if(saw){const pile=Math.floor(saw.f*5);
+    for(let i=0;i<pile;i++){if(saw.kind==='log')drawLog(bx-14+(i%3)*14+(i>2?7:0),y+24-(i>2?12:0),.55);else drawStone(bx-14+(i%3)*14+(i>2?7:0),y+26-(i>2?11:0),.5);}
+    if(saw.kind==='log')drawLying(saw.img,saw.s,bx-30,y-24,1,Math.PI/2-.03,1-saw.f*.75);
+    else drawRolling(saw.img,saw.s,bx+18,y-6,Math.sin(T/40)*.05,1-saw.f*.6);
     const sx=bx+Math.sin(T/70)*14;ctx.save();ctx.translate(sx,y-48);
     if(saw.kind==='log'){ctx.fillStyle='#cfd6dc';ctx.strokeStyle='#5c656c';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-4,-18);ctx.lineTo(4,-18);ctx.lineTo(3,10);ctx.lineTo(-3,10);ctx.closePath();ctx.fill();ctx.stroke();
       ctx.fillStyle='#8a5a2b';ctx.fillRect(-6,-26,12,9);}
@@ -457,10 +471,12 @@ function drawYard(T){const[x,y]=yardPos();const bx=x+52;
   else{ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillStyle='rgba(60,35,10,.75)';ctx.fillText('ลานเลื่อย',bx,y+18);}}
 function drawLin(){const im=IMG.worker;if(!im.complete)return;const row=LIN.rows[lin.anim]??0;lin.f+=1;
   const fr=Math.floor(lin.f/4)%LIN.cols,sz=LIN.size,w=LIN.draw;
+  const c=lin.carry;
+  if(c&&c.kind==='log'){const wob=Math.sin((lin.roll||0)/14)*.05;drawLying(c.img,c.s,lin.x-lin.face*26,lin.y-8,-lin.face,Math.PI/2-.04+wob);}
   ctx.save();ctx.translate(lin.x,lin.y);ctx.scale(lin.face,1);
   ctx.fillStyle='rgba(40,50,30,.25)';ctx.beginPath();ctx.ellipse(0,0,16,6,0,0,Math.PI*2);ctx.fill();
   ctx.drawImage(im,fr*sz,row*sz,sz,sz,-w/2,-w*LIN.anchor,w,w);ctx.restore();
-  if(lin.carry){const by=lin.y-92+Math.abs(Math.sin(lin.f/5))*3;if(lin.carry==='log')drawLog(lin.x,by,.9);else drawStone(lin.x,by,.95);}}
+  if(c&&c.kind==='stone')drawRolling(c.img,c.s,lin.x+lin.face*54,lin.y+4,lin.face*(lin.roll||0)/30);}
 function drawSea(t){ctx.fillStyle='#2a7fc9';ctx.fillRect(-2000,-2000,MW+4000,MH+4000);
   ctx.strokeStyle='rgba(255,255,255,.18)';ctx.lineWidth=3;
   for(let i=0;i<40;i++){const y=(i*67)%MH,x=((i*331)%MW+t*12)%MW;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+20,y-6,x+40,y);ctx.stroke();}}
@@ -497,6 +513,9 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
       else drawSprite(d.img,p[0],p[1],1);
       if(b.type==='fishpond'){const n=fishReady(b);if(n>0){ctx.font='22px system-ui';ctx.textAlign='center';ctx.fillText('🐟'+n,p[0],p[1]-100+Math.sin(T/300)*3);}}}});}
   {const yp=yardPos();list.push({y:yp[1]-1,d:()=>drawYard(T)});}
+  if(fellFx){const f=fellFx,p=Math.min(1,f.t/.55),e=p<1?p*p:1+Math.sin((f.t-.55)/.2*Math.PI)*.04*Math.max(0,1-(f.t-.55)/.2);
+    list.push({y:f.y,d:()=>{drawLying(f.img,f.s,f.x,f.y,f.dir,(Math.PI/2-.08)*Math.min(1.04,e));
+      if(p>=1&&!f.boom){f.boom=1;for(let k=0;k<18;k++)sparks.push({x:f.x+f.dir*(40+Math.random()*70),y:f.y,vx:(Math.random()-.5)*160,vy:-Math.random()*120,t:0,dust:true});popup(f.x+f.dir*50,f.y-50,'ตึง!',false);}}});}
   list.push({y:lin.y,d:drawLin});
   list.sort((a,b)=>a.y-b.y);for(const it of list)it.d();
   // ป้ายป่าที่ยังไม่ปลดล็อก
