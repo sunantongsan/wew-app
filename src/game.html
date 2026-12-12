@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="157">
+<meta name="game-version" content="158">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -69,6 +69,8 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 #unlock .items{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
 #unlock .items div{width:96px;font-size:13px;font-weight:700}
 #unlock img{width:84px;height:84px;object-fit:contain;animation:pop .5s ease-out both}
+.beast-portrait{display:inline-block;width:2.4em;height:2.4em;vertical-align:middle;background-repeat:no-repeat;background-size:400% 100%}
+#unlock .beast-portrait{width:84px;height:84px;animation:pop .5s ease-out both}
 @keyframes pop{0%{transform:scale(.2)}70%{transform:scale(1.15)}100%{transform:scale(1)}}
 </style>
 </head>
@@ -129,9 +131,9 @@ const BUILD={
   lookout:{n:'หอสังเกตการณ์',img:'lookout',cost:{wood:40,stone:30,iron:5,coin:150},t:300,desc:'เห็นของหายากง่ายขึ้น โอกาสได้ของหายาก +5%',need:'smith',xp:60}
 };
 const ZONES=[
-  {n:'ป่าหมูป่า',beast:'🐗',bn:'หมูป่า',cost:100,need:'hut'},
-  {n:'ป่าดงงู',beast:'🐍',bn:'งูเหลือม',cost:300,need:'smith'},
-  {n:'ป่าเสือ',beast:'🐅',bn:'เสือ',cost:800,need:'lookout'}
+  {n:'ป่าหมูป่า',beast:'boar',bn:'หมูป่า',cost:100,need:'hut'},
+  {n:'ป่าดงงู',beast:'python',bn:'งูเหลือม',cost:300,need:'smith'},
+  {n:'ป่าเสือ',beast:'tiger',bn:'เสือ',cost:800,need:'lookout'}
 ];
 // รายได้: ดูวิดีโอ 1 ครั้ง = ×3 นาน 30 นาที สะสมได้สูงสุด 4 ชั่วโมง
 const AD_BOOST_MIN=30, BOOST_CAP_MIN=240, GEM_SPEEDUP=2, LEVEL_GEMS=5;
@@ -385,22 +387,50 @@ function hitAnimal(a){a.wait=1.5;const def=NODE[a.type],crit=def.hits>1&&Math.ra
   if(a.hp<=0){a.hunted=false;a.dead=now()+def.respawn*1000;boxes.push({x:a.x,y:a.y,def,t:0,tier:rollTier(false)});addCombo();if(a.type==='boar')sfx('growl');return true;}
   if(a.type==='boar'){const ang=Math.atan2(a.y-lin.y,a.x-lin.x);a.tx=a.x+Math.cos(ang)*70;a.ty=a.y+Math.sin(ang)*40;a.flee=.6;sfx('growl');}
   return false;}
-function drawCrab(a,T){const x=a.x,y=a.y,w=a.moving?Math.sin(T/60)*2:0;ctx.save();ctx.translate(x,y);
-  ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(0,1,15,4,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#a8321f';ctx.lineWidth=2;for(const s of[-1,1])for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(s*6,-5+i*2);ctx.lineTo(s*(13+(i===1?w:-w)),-1+i*2);ctx.stroke();}
-  ctx.fillStyle=a.hurt>0?'#ffb0a0':'#e2492b';ctx.beginPath();ctx.ellipse(0,-6,11,7,0,0,Math.PI*2);ctx.fill();
-  ctx.beginPath();ctx.arc(-12,-11,4,0,Math.PI*2);ctx.arc(12,-11,4,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-4,-13,2.4,0,Math.PI*2);ctx.arc(4,-13,2.4,0,Math.PI*2);ctx.fill();ctx.fillStyle='#222';ctx.beginPath();ctx.arc(-4,-13,1.2,0,Math.PI*2);ctx.arc(4,-13,1.2,0,Math.PI*2);ctx.fill();ctx.restore();}
-function drawBoar(a,T){const x=a.x,y=a.y,leg=a.moving?Math.sin(T/(a.flee>0?40:80))*4:0;ctx.save();ctx.translate(x,y);ctx.scale(a.face,1);
-  ctx.fillStyle='rgba(0,0,0,.2)';ctx.beginPath();ctx.ellipse(0,1,24,6,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='#3a2418';ctx.lineWidth=4;ctx.lineCap='round';for(const[lx,s]of[[-12,1],[-6,-1],[8,1],[14,-1]]){ctx.beginPath();ctx.moveTo(lx,-6);ctx.lineTo(lx+leg*s,2);ctx.stroke();}
-  ctx.fillStyle=a.hurt>0?'#c96b5a':'#5b3a29';ctx.beginPath();ctx.ellipse(0,-14,22,12,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#3d2619';ctx.beginPath();ctx.moveTo(-16,-24);ctx.lineTo(6,-27);ctx.lineTo(-2,-22);ctx.closePath();ctx.fill();
-  ctx.fillStyle=a.hurt>0?'#c96b5a':'#6b4632';ctx.beginPath();ctx.arc(19,-14,9,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#d9a08c';ctx.beginPath();ctx.ellipse(27,-12,4,3.5,0,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle='#f4ecd8';ctx.beginPath();ctx.moveTo(24,-9);ctx.lineTo(28,-15);ctx.lineTo(25,-8);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#3d2619';ctx.beginPath();ctx.moveTo(15,-22);ctx.lineTo(18,-28);ctx.lineTo(20,-21);ctx.closePath();ctx.fill();
-  ctx.fillStyle='#111';ctx.beginPath();ctx.arc(21,-17,1.6,0,Math.PI*2);ctx.fill();ctx.restore();}
+// Each four-pose strip faces right and shares the same ground line (180/192).
+const BEAST_SIZE={crab:24,boar:42,python:49,tiger:55};
+const WILDLIFE_STEP=[0,1,0,2];
+function beastPortrait(type){
+  return '<span class="beast-portrait" aria-hidden="true" style="background-image:url('+ART[type]+')"></span>';
+}
+function paintBeast(type,frame,x,y,size){
+  const sheet=IMG[type];
+  if(!sheet.complete||!sheet.naturalHeight)return;
+  const tile=sheet.naturalHeight;
+  ctx.drawImage(sheet,frame*tile,0,tile,tile,x-size/2,y-size*180/192,size,size);
+}
+function drawBeast(type,frame,x,y,face,stretch,lift){
+  const size=BEAST_SIZE[type];
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.fillStyle='rgba(47,44,36,.21)';
+  ctx.beginPath();ctx.ellipse(0,0,size*.32,size*.085,0,0,Math.PI*2);ctx.fill();
+  ctx.translate(0,-lift);
+  ctx.scale(face*(1-stretch*.65),1+stretch);
+  paintBeast(type,frame,0,0,size);
+  ctx.restore();
+}
+function drawAnimal(a,T){
+  const t=T+a.hx*11;
+  const step=t/(a.flee>0?78:150);
+  const stride=Math.sin(step*Math.PI/2);
+  let frame=0,stretch=.025*Math.sin(t/440),lift=0;
+  if(a.hurt>0){
+    frame=3;stretch=-.18*a.hurt/.25;lift=2*Math.sin(Math.PI*a.hurt/.25);
+  }else if(a.moving){
+    frame=WILDLIFE_STEP[Math.floor(step)%4];
+    stretch=.045*stride;lift=Math.abs(stride)*(a.flee>0?2:1);
+  }else if(a.type==='crab'&&t%3600>3050){
+    frame=3;
+  }
+  drawBeast(a.type,frame,a.x,a.y,a.face,stretch,lift);
+}
+function drawGuardian(type,x,y,face,t){
+  const phase=(t*3)%1;
+  const spring=Math.sin(Math.PI*phase);
+  const frame=phase<.30?3:phase<.55?1:phase<.82?2:0;
+  drawBeast(type,frame,x+face*spring*6,y,face,.10*Math.sin(phase*2*Math.PI),spring*3);
+}
 function drawFloat(f,T){const bob=Math.sin(T/380+f.x*.01)*3,x=f.x,y=f.y+bob;
   ctx.strokeStyle='rgba(255,255,255,'+(.35+.2*Math.sin(T/300))+')';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,f.y+4,28,8,0,0,Math.PI*2);ctx.stroke();
   if(f.type==='barrel'){ctx.fillStyle='#2f6fd6';ctx.strokeStyle='#173d7a';ctx.lineWidth=2.5;ctx.beginPath();ctx.roundRect(x-13,y-26,26,28,5);ctx.fill();ctx.stroke();
@@ -532,7 +562,7 @@ function announce(type){const news=Object.entries(BUILD).filter(([k,d])=>d.need=
   if(!news.length&&!zn.length)return;
   const u=$('unlock');u.innerHTML='<div>ปลดล็อกแล้ว!</div><h1>'+BUILD[type].n+'</h1><div class="items">'+
     news.map(([k,d])=>'<div><img src="'+ART[d.img]+'"><br>'+d.n+'</div>').join('')+
-    zn.map(([z])=>'<div><div style="font-size:64px;animation:pop .5s both">'+z.beast+'</div>บุก'+z.n+'</div>').join('')+
+    zn.map(([z])=>'<div>'+beastPortrait(z.beast)+'<br>บุก'+z.n+'</div>').join('')+
     '</div><div style="opacity:.8;font-size:13px;margin-top:8px">แตะเพื่อเล่นต่อ</div>';
   u.style.display='flex';u.onclick=()=>u.style.display='none';}
 
@@ -568,7 +598,7 @@ function drawStake(x,y,k){ctx.fillStyle=k%2?'#8a5a2b':'#9b6a36';ctx.strokeStyle=
 function openZone(z){const zd=ZONES[z];
   if(S.zones[z])return;
   const lock=!built(zd.need);
-  openCard('<h2>'+zd.beast+' '+zd.n+'</h2><p>ป่าทึบด้านในเกาะ มี'+zd.bn+'เฝ้าอยู่ ปราบได้จะเปิดพื้นที่ใหม่ มีต้นไม้ใหญ่ หิน และหินแร่ที่อาจมีเพชร</p>'+
+  openCard('<h2>'+beastPortrait(zd.beast)+' '+zd.n+'</h2><p>ป่าทึบด้านในเกาะ มี'+zd.bn+'เฝ้าอยู่ ปราบได้จะเปิดพื้นที่ใหม่ มีต้นไม้ใหญ่ หิน และหินแร่ที่อาจมีเพชร</p>'+
     (lock?'<p><b>ต้องสร้าง'+BUILD[zd.need].n+'ก่อน</b></p>':costHtml({coin:zd.cost}))+
     '<div class="btns">'+(lock?'':'<button class="btn" id="zGo">⚔️ ส่งลินไปปราบ</button>')+'<button class="btn ghost" onclick="closeCard()">ปิด</button></div>');
   if($('zGo'))$('zGo').onclick=()=>{if(S.coin<zd.cost){toast('เหรียญยังไม่พอ ขายของในคลังได้');return;}
@@ -858,7 +888,7 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
   list.push({y:CAMP[1],d:()=>drawCamp(T)});
   for(const f of floats2)list.push({y:f.y,d:()=>drawFloat(f,T)});
   for(const w of walkers)list.push({y:w.y,d:()=>drawWalker(w,T)});
-  for(const a of ANIMALS)if(animalAlive(a))list.push({y:a.y,d:()=>a.type==='crab'?drawCrab(a,T):drawBoar(a,T)});
+  for(const a of ANIMALS)if(animalAlive(a))list.push({y:a.y,d:()=>drawAnimal(a,T)});
   if(lin.task&&lin.task.kind==='hook'&&lin.task.arrived){const f=lin.task.o;list.push({y:Math.max(lin.y,f.y)+1,d:()=>{ctx.strokeStyle='#e9dcc0';ctx.lineWidth=2;ctx.beginPath();
     ctx.moveTo(lin.x+lin.face*LIN_DRAW_SIZE*.08,lin.y-LIN_DRAW_SIZE*.32);ctx.quadraticCurveTo((lin.x+f.x)/2,Math.min(lin.y,f.y)-40,f.x,f.y-14);ctx.stroke();}});}
   list.push({y:lin.y,d:()=>drawLin(T)});
@@ -867,9 +897,9 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
   // ป้ายป่าที่ยังไม่ปลดล็อก
   for(let z=0;z<3;z++){if(S.zones[z])continue;const c=zoneCenter(z),zd=ZONES[z];
     ctx.fillStyle='rgba(20,40,20,.55)';ctx.beginPath();ctx.roundRect(c[0]-70,c[1]-34,140,58,14);ctx.fill();
-    ctx.textAlign='center';ctx.font='30px system-ui';ctx.fillText(zd.beast,c[0],c[1]+2);ctx.font='bold 14px system-ui';ctx.fillStyle='#fff';ctx.fillText('🔒 '+zd.n,c[0],c[1]+20);}
-  if(fightFx){const c=zoneCenter(fightFx.z),k=(T-fightFx.t0)/1000;const bx=lin.x+lin.face*60,by=lin.y-10;
-    ctx.font='44px system-ui';ctx.textAlign='center';ctx.fillText(ZONES[fightFx.z].beast,bx+Math.sin(k*18)*6,by-Math.abs(Math.sin(k*9))*14);
+    ctx.textAlign='center';paintBeast(zd.beast,0,c[0],c[1]+3,40);ctx.font='bold 14px system-ui';ctx.fillStyle='#fff';ctx.fillText('🔒 '+zd.n,c[0],c[1]+20);}
+  if(fightFx){const k=Math.max(0,(T-fightFx.t0)/1000);
+    drawGuardian(ZONES[fightFx.z].beast,lin.x+lin.face*34,lin.y,-lin.face,k);
     const beat=Math.floor(k*3);if(beat!==fightFx.beat){fightFx.beat=beat;sfx(beat%3===2?'growl':'hit');}}
   // ตัวเลขลอย
   for(let i=floats.length-1;i>=0;i--){const f=floats[i];f.t+=dt;if(f.t>1.4){floats.splice(i,1);continue;}
