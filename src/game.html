@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="149">
+<meta name="game-version" content="150">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -135,7 +135,7 @@ const DIM={};
 function dimmed(k){if(DIM[k])return DIM[k];const im=IMG[k];if(!im.complete||!im.width)return im;const c=document.createElement('canvas');c.width=im.width;c.height=im.height;
   const x=c.getContext('2d');x.filter='brightness(0.78) saturate(0.85)';x.drawImage(im,0,0);if(x.filter==='none'){x.globalCompositeOperation='source-atop';x.fillStyle='rgba(10,40,20,.25)';x.fillRect(0,0,c.width,c.height);}
   c.complete=true;return DIM[k]=c;}
-const LIN={cols:12,size:168,rows:{idle:0,walk:1,walkUp:2,chop:3,mine:4,craft:5,build:6,gather:9},anchor:.80,draw:150};
+const LIN={cols:12,size:168,rows:{idle:0,walk:1,walkUp:2,chop:3,mine:4,craft:5,build:6,gather:9},anchor:.80,draw:108};
 
 // ================= ผังเกาะจากภาพ =================
 const C=MASK.cell, MW=MASK.w*C, MH=MASK.h*C;
@@ -565,7 +565,7 @@ function drawCamp(T){if(Object.values(S.builds).some(b=>b.type==='hut'&&b.done&&
 function drawLin(){const im=IMG.worker;if(!im.complete)return;const row=LIN.rows[lin.anim]??0;lin.f+=1;
   const fr=Math.floor(lin.f/4)%LIN.cols,sz=LIN.size,w=LIN.draw;
   ctx.save();ctx.translate(lin.x,lin.y);ctx.scale(lin.face,1);
-  ctx.fillStyle='rgba(40,50,30,.25)';ctx.beginPath();ctx.ellipse(0,0,16,6,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='rgba(40,50,30,.25)';ctx.beginPath();ctx.ellipse(0,0,12,4.5,0,0,Math.PI*2);ctx.fill();
   ctx.drawImage(im,fr*sz,row*sz,sz,sz,-w/2,-w*LIN.anchor,w,w);ctx.restore();}
 const CLOUD=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
   for(const[cx,cy,r]of[[128,140,90],[80,150,60],[176,150,64],[110,105,58],[160,110,52]]){const g=x.createRadialGradient(cx,cy,r*.2,cx,cy,r);
