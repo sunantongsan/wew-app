@@ -5,7 +5,7 @@ const {createHash,verify}=require('node:crypto');
 const {Worker}=require('node:worker_threads');
 const {RaidStore,zero}=require('./store.cjs');
 
-const ops=new Set(['uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard']);
+const ops=new Set(['uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard','visitBase']);
 const prefix='/duck-war/v1/';
 let adKeys, refreshKeysAt=0;
 async function verifyRaidVideo(raw) {

@@ -168,7 +168,40 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
     const bonus=db.claimRaidBonus('raider',{id});
     assert.equal(bonus.medals,15); assert.equal(award.coins+2*bonus.coins,15); assert.deepEqual(bonus.got,award.got);
     assert.deepEqual(db.claimRaidBonus('raider',{id}),bonus); assert.deepEqual(db.player('target'),defender);
-    assert.equal(db.getLeaderboard('raider').medals,15);
+    assert.equal(db.getLeaderboard('raider').medals,15+2*sample.hq);
     console.log('Verified raid bonus: normal, pending, triple, retry, ownership, defender and leaderboard passed');
   } finally {db.db.close();}
+}
+
+// Legacy bases are ranked as soon as the service reopens their existing database.
+{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-visits-')), file=path.join(dir,'old.sqlite');
+  let db=new RaidStore(file);
+  try {
+    const old=bot(0,0);
+    old.isBot=false; old.name='ฐานเดิม'; old.medals=9;
+    db.put('legacy',old);
+    db.db.close(); db=new RaidStore(file);
+    const t=10000, base={name:'ผู้มาเยือน',layout:[{id:1,k:'hq',x:11,y:11,lv:1}],res:{honey:0,veggie:0,syrup:0}};
+    db.uploadBase('visitor',base,t);
+    assert.equal(db.getLeaderboard('visitor').medals,2);
+    base.layout[0].lv=2;
+    db.uploadBase('visitor',base,t); db.uploadBase('visitor',base,t);
+    assert.equal(db.getLeaderboard('visitor').medals,4);
+    base.layout[0].lv=1; db.uploadBase('visitor',base,t);
+    assert.equal(db.getLeaderboard('visitor').medals,4);
+    const board=db.getLeaderboard('visitor'), row=board.rows.find(r=>!r.self);
+    assert.equal(row.medals,9+2*old.hq);
+    const before=db.player('legacy');
+    const visit=db.visitBase('visitor',{visitKey:row.visitKey,carrotVersion:2,fitnessVersion:2});
+    assert.deepEqual(visit.layout,before.layout); assert.equal(visit.name,old.name);
+    assert.deepEqual(Object.keys(visit).sort(),['name','hq','ground','layout','medals'].sort());
+    assert.deepEqual(db.player('legacy'),before);
+    assert.equal(db.sql('SELECT count(*) n FROM attacks').get().n,0);
+    assert.equal(db.sql('SELECT count(*) n FROM scout_history').get().n,0);
+    assert.throws(()=>db.visitBase('visitor',{visitKey:'bot-001'}));
+    db.db.close(); db=new RaidStore(file);
+    assert.deepEqual(db.getLeaderboard('visitor'),board);
+    console.log('PASS legacy ranking and medals, idempotent HQ credit, visit-only public layout, stable visit key on restart');
+  }finally{db.db.close();fs.rmSync(dir,{recursive:true,force:true});}
 }

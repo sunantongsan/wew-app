@@ -29,6 +29,8 @@ function fitnessRoster(layout, submitted, army) {
   }
   return ranks;
 }
+// Keep raid-earned medals as the original balance returned to older clients.
+const rankedScore = "medals + 2 * COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq'),1)";
 class RaidStore {
   constructor(file) {
     this.db = new DatabaseSync(file);
@@ -48,6 +50,10 @@ class RaidStore {
       CREATE INDEX IF NOT EXISTS verify_queue ON attacks(submitted) WHERE input IS NOT NULL;
       CREATE TABLE IF NOT EXISTS raid_videos(ticket TEXT PRIMARY KEY, attack TEXT NOT NULL UNIQUE, issued INTEGER NOT NULL, ad_transaction TEXT UNIQUE);
       CREATE TABLE IF NOT EXISTS reports (owner TEXT, seq INTEGER, body TEXT NOT NULL, PRIMARY KEY(owner,seq));`);
+    this.db.exec(`CREATE INDEX IF NOT EXISTS by_ranked_score ON players((${rankedScore}) DESC,id) WHERE bot=0;
+      CREATE UNIQUE INDEX IF NOT EXISTS visit_keys ON players(json_extract(state,'$.visitKey')) WHERE bot=0;
+      UPDATE players SET state=json_set(state,'$.visitKey',lower(hex(randomblob(16))))
+        WHERE bot=0 AND json_extract(state,'$.visitKey') IS NULL;`);
     this.statements = new Map();
   }
   sql(q) { if (!this.statements.has(q)) this.statements.set(q,this.db.prepare(q)); return this.statements.get(q); }
@@ -87,7 +93,7 @@ class RaidStore {
   }
   uploadBase(uid,d,t) {
     let p=this.sql(`SELECT medals,locked lockedUntil,json_extract(state,'$.active') active,
-      json_extract(state,'$.seq') seq FROM players WHERE id=?`).get(uid);
+      json_extract(state,'$.seq') seq,COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq')) hqMedalLevel FROM players WHERE id=?`).get(uid);
     if(!p && !d.layout) return {needBase:true};
     if(!p) p={isBot:false,medals:0,shieldUntil:0,lockedUntil:0,seq:0};
     if(p.active) return {recover:p.active};
@@ -102,9 +108,11 @@ class RaidStore {
       });
       const saved=this.player(uid)||p;
       const ground=Number.isInteger(d.ground) && d.ground>=0 && d.ground<5 ? d.ground : saved.ground || 0;
-      this.put(uid,{...saved,ground,layout,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      p.hqMedalLevel=Math.max(saved.hqMedalLevel || saved.hq || 1,hq);
+      const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
+      this.put(uid,{...saved,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
-    return {medals:p.medals};
+    return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
   findOpponent(uid,d,t) {
     if(!this.sql('SELECT 1 FROM players WHERE id=?').get(uid)) reject('กรุณาซิงก์ฐานก่อน');
@@ -126,7 +134,7 @@ class RaidStore {
       if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
       this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals,loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion)};
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion)};
     });
   }
   startAttack(uid,d,t) {
@@ -237,12 +245,25 @@ class RaidStore {
     const after=d.after||0; if(!Number.isSafeInteger(after)||after<0) reject('ลำดับรายงานไม่ถูกต้อง',400);
     return {reports:this.sql('SELECT body FROM reports WHERE owner=? AND seq>? ORDER BY seq LIMIT 40').all(uid,after).map(r=>JSON.parse(r.body))};
   }
+  visitBase(uid,d) {
+    if(typeof d.visitKey!=='string' || !/^[0-9a-f]{32}$/.test(d.visitKey)) reject('ไม่พบฐานผู้เล่น',404);
+    const row=this.sql(`SELECT layout,json_extract(state,'$.name') name,json_extract(state,'$.hq') hq,
+      json_extract(state,'$.ground') ground,(${rankedScore}) medals FROM players
+      WHERE bot=0 AND json_extract(state,'$.visitKey')=?`).get(d.visitKey);
+    if(!row) reject('ไม่พบฐานผู้เล่น',404);
+    return {name:row.name,hq:row.hq,ground:row.ground||0,medals:row.medals,
+      layout:opponentLayout(JSON.parse(row.layout),d.fitnessVersion,d.carrotVersion)};
+  }
   getLeaderboard(uid) {
-    const rows=this.sql("SELECT id,medals,json_extract(state,'$.name') name FROM players WHERE bot=0 AND medals>0 ORDER BY medals DESC,id LIMIT 20").all();
+    const rows=this.sql(`SELECT id,(${rankedScore}) score,json_extract(state,'$.name') name,
+      json_extract(state,'$.visitKey') visitKey FROM players WHERE bot=0 ORDER BY score DESC,id LIMIT 20`).all();
+    const medals=this.sql(`SELECT (${rankedScore}) score FROM players WHERE bot=0 AND id=?`).get(uid)?.score || 0;
     let rank,prev;
-    const medals=this.sql("SELECT medals,json_extract(state,'$.hq') hq FROM players WHERE id=?").get(uid)?.medals||0;
-    return {rows:rows.map((r,i)=>{if(r.medals!==prev)rank=i+1;prev=r.medals;return {name:r.name,medals:r.medals,rank,self:r.id===uid};}),medals,
-      ownRank:medals?1+this.sql('SELECT COUNT(*) n FROM players WHERE bot=0 AND medals>?').get(medals).n:null};
+    return {rows:rows.map((r,i)=>{
+      if(r.score!==prev) rank=i+1;
+      prev=r.score;
+      return {name:r.name,medals:r.score,rank,self:r.id===uid,visitKey:r.visitKey};
+    }),medals,ownRank:medals?1+this.sql(`SELECT COUNT(*) n FROM players WHERE bot=0 AND (${rankedScore})>?`).get(medals).n:null};
   }
 }
 module.exports={RaidStore,zero};
