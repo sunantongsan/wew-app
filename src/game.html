@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="155">
+<meta name="game-version" content="156">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -765,7 +765,7 @@ function drawLin(T){
       cycle=task.timer/.60;
     }
   }
-  drawActor(IMG.worker,action,cycle,lin.x,lin.y,lin.face,111);
+  drawActor(IMG.worker,action,cycle,lin.x,lin.y,lin.face,124);
 }
 const CLOUD=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
   for(const[cx,cy,r]of[[128,140,90],[80,150,60],[176,150,64],[110,105,58],[160,110,52]]){const g=x.createRadialGradient(cx,cy,r*.2,cx,cy,r);

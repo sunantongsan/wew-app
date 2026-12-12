@@ -6,14 +6,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from studio import ball, box, joint, line, rod, studio, render, TAU
 
 
-def islander(navigator):
+def navigator_model():
     root=joint('Planted feet')
     hips=joint('Hips', (0,0,.79),root)
     chest=joint('Chest',(0,0,.02),hips)
     head=joint('Head',(0,-.025,.85),chest)
-    coat='blue' if navigator else 'jade'
-    accent='gold' if navigator else 'scarf'
-    belly=1.04 if navigator else .83
+    coat='blue'
+    accent='gold'
+    belly=1.04
     ball('Coat',(0,0,.27),(belly,.64,.89),coat,chest)
     ball('Hem',(0,0,-.004),(belly*.95,.61,.27),'deep',chest)
     ball('Belt',(0,-.025,.035),(belly*.99,.64,.17),'bark',chest)
@@ -56,37 +56,14 @@ def islander(navigator):
     ball('Lower lip',(0,-.028,-.044),(.16,.030,.035),'coral',mouth)
     for side in (-1,1):
         line('Smile corner',[(side*.100,-.431,-.139),(side*.149,-.424,-.11),(side*.175,-.410,-.083)],.016,'hair',head)
-    if navigator:
-        for side in (-1,1):
-            whisker=ball('Handlebar moustache',(side*.124,-.462,-.05),(.33,.14,.15),'cream',head)
-            whisker.rotation_euler.y=-side*.27
-        ball('Cap',(0,.025,.405),(1.22,1.0,.58),'cream',head)
-        ball('Cap band',(0,-.01,.38),(1.19,.97,.21),'blue',head)
-        ball('Peak',(0,-.41,.395),(.95,.53,.105),'deep',head)
-        ball('Cap badge',(0,-.484,.50),(.19,.052,.17),'gold',head)
-        ball('Backpack',(0,.31,.26),(.78,.45,.73),'honey',chest)
-    else:
-        ball('Hair cap',(0,.065,.30),(1.13,.94,.78),'hair',head)
-        for j in range(6):
-            a=j*.65-1.65
-            curl=ball('Swept wave',(.45*sin(a),-.27*cos(a),.48+.085*cos(a)),(.32,.40,.25),'lock' if j%3==1 else 'hair',head)
-            curl.rotation_euler.y=-.35+.15*sin(a)
-        for side in (-1,1):
-            lock=ball('Side curl',(side*.46,-.11,.14),(.22,.30,.49),'lock',head)
-            lock.rotation_euler.y=-side*.15
-        fringe=ball('Swept fringe',(-.20,-.34,.42),(.69,.25,.24),'lock',head)
-        fringe.rotation_euler.y=-.24
-        ball('Hair tie',(0,.46,.33),(.38,.24,.35),'gold',head)
-        pony=ball('Ponytail',(0,.63,.10),(.54,.50,.69),'hair',head)
-        pony.rotation_euler.x=-.43
-        for side in (-1,1):
-            rim=ball('Goggle brass rim',(side*.214,-.305,.56),(.39,.26,.33),'gold',head)
-            lens=ball('Sea glass',(side*.214,-.413,.575),(.295,.115,.222),'sea',head)
-            ball('Glass glint',(side*.214-.048,-.462,.605),(.096,.036,.064),'foam',head)
-        for j in range(3):
-            curl=ball('Ponytail curl',((j-1)*.13,.66,.11+(.04 if j==1 else 0)),(.23,.37,.60),'lock' if j==0 else 'hair',head)
-            curl.rotation_euler.x=-.48
-        rod('Bridge',(-.12,-.40,.57),(.12,-.40,.57),.044,'honey',head)
+    for side in (-1,1):
+        whisker=ball('Handlebar moustache',(side*.124,-.462,-.05),(.33,.14,.15),'cream',head)
+        whisker.rotation_euler.y=-side*.27
+    ball('Cap',(0,.025,.405),(1.22,1.0,.58),'cream',head)
+    ball('Cap band',(0,-.01,.38),(1.19,.97,.21),'blue',head)
+    ball('Peak',(0,-.41,.395),(.95,.53,.105),'deep',head)
+    ball('Cap badge',(0,-.484,.50),(.19,.052,.17),'gold',head)
+    ball('Backpack',(0,.31,.26),(.78,.45,.73),'honey',chest)
     arms=[]; legs=[]
     for side in (-1,1):
         arm=joint('Shoulder',(side*(belly*.46),0,.46),chest)
@@ -125,7 +102,6 @@ def islander(navigator):
 
 
 WALKS={'walkDown':0,'walkForward':42,'walkSide':86,'walkBack':136,'walkUp':180}
-LIN=['idle',*WALKS,'chop','mine','build','gather']
 CREW=['idle',*WALKS,'wave']
 
 
@@ -174,11 +150,13 @@ def pose(rig, action, frame):
 
 if __name__=='__main__':
     import os
-    for name,actions in [('worker',LIN),('survivor',CREW)]:
-        studio((0,0,1.16),(0,-8,3.4),3.56,192)
-        rig=islander(name=='survivor')
-        for row,action in enumerate(actions):
-            for fr in range(8):
-                if os.environ.get('ISLAND_TEST') and (fr or row): continue
-                pose(rig,action,fr)
-                render(f'{name}-{row}-{fr}')
+    from lin.character import render_lin
+    test=bool(os.environ.get('ISLAND_TEST'))
+    render_lin(test=test)
+    studio((0,0,1.16),(0,-8,3.4),3.56,192)
+    rig=navigator_model()
+    for row,action in enumerate(CREW):
+        for fr in range(8):
+            if test and (fr or row): continue
+            pose(rig,action,fr)
+            render(f'survivor-{row}-{fr}')

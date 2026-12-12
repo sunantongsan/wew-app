@@ -28,7 +28,7 @@ for name,(width,height) in bounds.items():
         save(strip,name+'Parts')
 
 for name,rows in [('worker',10),('survivor',7)]:
-    tile=160
+    tile=208 if name=='worker' else 160
     sheet=Image.new('RGBA',(tile*8,tile*rows))
     for row in range(rows):
         for col in range(8):
