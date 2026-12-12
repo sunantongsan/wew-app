@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="156">
+<meta name="game-version" content="157">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -136,6 +136,7 @@ const ZONES=[
 // รายได้: ดูวิดีโอ 1 ครั้ง = ×3 นาน 30 นาที สะสมได้สูงสุด 4 ชั่วโมง
 const AD_BOOST_MIN=30, BOOST_CAP_MIN=240, GEM_SPEEDUP=2, LEVEL_GEMS=5;
 const BASE_CAP=60, SPEED=170, HIT_MS=650, BSC=.5;
+const LIN_DRAW_SIZE=56; // Standing height matches the hut doorway at map scale.
 
 // ================= รูป =================
 const IMG={};for(const k in ART){const i=new Image();i.src=ART[k];IMG[k]=i;}
@@ -765,7 +766,7 @@ function drawLin(T){
       cycle=task.timer/.60;
     }
   }
-  drawActor(IMG.worker,action,cycle,lin.x,lin.y,lin.face,124);
+  drawActor(IMG.worker,action,cycle,lin.x,lin.y,lin.face,LIN_DRAW_SIZE);
 }
 const CLOUD=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
   for(const[cx,cy,r]of[[128,140,90],[80,150,60],[176,150,64],[110,105,58],[160,110,52]]){const g=x.createRadialGradient(cx,cy,r*.2,cx,cy,r);
@@ -859,7 +860,7 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
   for(const w of walkers)list.push({y:w.y,d:()=>drawWalker(w,T)});
   for(const a of ANIMALS)if(animalAlive(a))list.push({y:a.y,d:()=>a.type==='crab'?drawCrab(a,T):drawBoar(a,T)});
   if(lin.task&&lin.task.kind==='hook'&&lin.task.arrived){const f=lin.task.o;list.push({y:Math.max(lin.y,f.y)+1,d:()=>{ctx.strokeStyle='#e9dcc0';ctx.lineWidth=2;ctx.beginPath();
-    ctx.moveTo(lin.x+lin.face*10,lin.y-40);ctx.quadraticCurveTo((lin.x+f.x)/2,Math.min(lin.y,f.y)-40,f.x,f.y-14);ctx.stroke();}});}
+    ctx.moveTo(lin.x+lin.face*LIN_DRAW_SIZE*.08,lin.y-LIN_DRAW_SIZE*.32);ctx.quadraticCurveTo((lin.x+f.x)/2,Math.min(lin.y,f.y)-40,f.x,f.y-14);ctx.stroke();}});}
   list.push({y:lin.y,d:()=>drawLin(T)});
   list.sort((a,b)=>a.y-b.y);for(const it of list)it.d();
   drawFog(T/1000,dt);
