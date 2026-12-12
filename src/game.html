@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="151">
+<meta name="game-version" content="152">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -531,7 +531,8 @@ function frameBase(instant){const bs=Object.values(S.builds),n=bs.length;
   if(instant){cam.x=camGoal.x;cam.y=camGoal.y;cam.z=z;camGoal.on=false;clampCam();}}
 function resize(){DPR=Math.min(2,window.devicePixelRatio||1);VW=innerWidth;VH=innerHeight;cv.width=VW*DPR;cv.height=VH*DPR;clampCam();}
 addEventListener('resize',resize);
-function clampCam(){const minZ=Math.min(VW/MW,VH/MH)*1.1;cam.z=Math.max(minZ,Math.min(2,cam.z));
+// ย่อได้ถึงพอเห็นทั้งหมู่บ้านกับแพ (ไม่ย่อจนตัวเล็กมองไม่เห็น) ขยายได้ถึง 2 เท่า
+function clampCam(){const minZ=Math.max(.55,Math.min(VW/MW,VH/MH)*1.1);cam.z=Math.max(minZ,Math.min(2,cam.z));
   const hw=VW/2/cam.z,hh=VH/2/cam.z;
   cam.x=MW+2*PAD<2*hw?MW/2:Math.max(hw-PAD,Math.min(MW+PAD-hw,cam.x));
   cam.y=MH+2*PAD<2*hh?MH/2:Math.max(hh-PAD,Math.min(MH+PAD-hh,cam.y));}
