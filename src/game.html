@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="game-version" content="150">
+<meta name="game-version" content="151">
 <meta name="app-min" content="1">
 <title>อาณาจักรเกาะ</title>
 <style>
@@ -158,11 +158,33 @@ function solidSand(cx,cy,r){for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++)if
 let ANCHOR=null;
 {let best=-1;for(const[x,y]of sandCells){if(y<MASK.h*.55)continue;let r=0;while(r<6&&solidSand(x,y,r+1))r++;
    const sc=r*10+y*.2;if(sc>best){best=sc;ANCHOR=[x*C+C/2,y*C+C/2];}}}
+// แนวกำแพงกันสัตว์: ขอบระหว่างหาดกับป่า รอบฐานบ้าน แบ่งเป็นช่วง ๆ ให้สร้างทีละช่วง
+const WALL=[];{const cols=new Map();
+  for(const[cx,cy]of sandCells){const x=cx*C+C/2;if(Math.abs(x-ANCHOR[0])>520)continue;
+    let g=false;for(let d=1;d<=2;d++)if(((MASK.rows[cy-d]||'')[cx]||'.')==='g')g=true;if(!g)continue;
+    if(!cols.has(cx)||cols.get(cx)>cy)cols.set(cx,cy);}
+  const pts=[...cols.entries()].sort((a,b)=>a[0]-b[0]).map(([cx,cy])=>[cx*C+C/2,cy*C+C/2]);
+  for(let i=0;i<pts.length;i+=3)WALL.push(pts[i]);}
+const WALL_SECT=[];for(let i=0;i+1<WALL.length;i+=4)WALL_SECT.push(WALL.slice(i,Math.min(WALL.length,i+5)));
+const nearWall=(x,y,d)=>WALL.some(w=>Math.hypot(w[0]-x,w[1]-y)<d);
 const PLOTS=[];
-{const cand=sandCells.filter(([x,y])=>solidSand(x,y,1)).map(([x,y])=>[x*C+C/2,y*C+C/2]).filter(p=>Math.hypot(p[0]-ANCHOR[0],(p[1]-ANCHOR[1])*1.4)<560);
+{const cand=sandCells.filter(([x,y])=>solidSand(x,y,1)).map(([x,y])=>[x*C+C/2,y*C+C/2]).filter(p=>!nearWall(p[0],p[1],70)&&Math.hypot(p[0]-ANCHOR[0],(p[1]-ANCHOR[1])*1.4)<560);
  cand.sort((a,b)=>Math.hypot(a[0]-ANCHOR[0],(a[1]-ANCHOR[1])*1.4)-Math.hypot(b[0]-ANCHOR[0],(b[1]-ANCHOR[1])*1.4));
  for(const p of cand){if(PLOTS.length>=8)break;if(PLOTS.every(q=>Math.hypot(q[0]-p[0],(q[1]-p[1])*1.5)>142))PLOTS.push(p);}}
 const START=[PLOTS[0][0]+62,PLOTS[0][1]+34];
+// ท่าเรือยื่นลงทะเล: กริดแผ่นไม้ใต้หาดหน้าฐาน ซื้อทีละแผ่น แต่ละแผ่นเป็นช่องก่อสร้าง 1 ช่อง
+const DW=150,DH=110,DECKS=[];
+for(let c=-3;c<=3;c++){const x=ANCHOR[0]+c*DW,cx=Math.round(x/C);let bottom=-1;
+  for(let dx=-3;dx<=3;dx++)for(let cy=0;cy<MASK.h;cy++)if(((MASK.rows[cy]||'')[cx+dx]||'.')==='s')bottom=Math.max(bottom,cy);
+  if(bottom<0||bottom<MASK.h*.6)continue;
+  for(let r=0;r<3;r++)DECKS.push({k:DECKS.length,c,r,x,y:(bottom+1)*C+DH/2+12+r*DH});}
+const DECK0=100;
+function plotPos(id){if(id>=DECK0){const d=DECKS[id-DECK0];return[d.x,d.y+14];}return PLOTS[id];}
+function deckOwned(k){return (S.decks||[]).includes(k);}
+function deckBuyable(k){if(deckOwned(k)||!built('pier'))return false;const d=DECKS[k];if(d.r===0)return true;
+  return DECKS.some(e=>deckOwned(e.k)&&((e.c===d.c&&Math.abs(e.r-d.r)===1)||(e.r===d.r&&Math.abs(e.c-d.c)===1)));}
+function deckCost(){const n=(S.decks||[]).length;return{wood:12+n*6,stone:4+n*2,coin:20+n*15};}
+function wallCost(){const n=(S.walls||[]).length;return{wood:10+n*3,stone:5+n*2};}
 // จุดทรัพยากรบนหาด
 const NODES=[];let nid=0;
 function farFrom(list,x,y,d){return list.every(o=>Math.hypot(o.x-x,o.y-y)>d);}
@@ -173,7 +195,7 @@ function farFrom(list,x,y,d){return list.every(o=>Math.hypot(o.x-x,o.y-y)>d);}
  const edge=[...sandCells,...grassCells.filter(([cx,cy])=>{for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++)if(((MASK.rows[cy+dy]||'')[cx+dx]||'.')==='s')return true;return false;})];
  while(NODES.length<near.length&&tries<8000){tries++;const[cx,cy]=edge[Math.floor(R()*edge.length)];
   const x=cx*C+C/2,y=cy*C+C/2,d=Math.hypot(x-ANCHOR[0],(y-ANCHOR[1])*1.3);if(d<90||d>330)continue;
-  if(!farFrom(NODES,x,y,64))continue;if(PLOTS.some(p=>Math.hypot(p[0]-x,p[1]-y)<78))continue;if(Math.hypot(x-START[0],y-START[1])<60||Math.hypot(x-START[0]+100,y-START[1])<110)continue;
+  if(!farFrom(NODES,x,y,64)||nearWall(x,y,45))continue;if(PLOTS.some(p=>Math.hypot(p[0]-x,p[1]-y)<78))continue;if(Math.hypot(x-START[0],y-START[1])<60||Math.hypot(x-START[0]+100,y-START[1])<110)continue;
   NODES.push({id:nid++,type:near[NODES.length],x,y,zone:-1});}
  tries=0;
  while(NODES.length<34&&tries<4000){tries++;
@@ -201,7 +223,7 @@ for(const[cx,cy]of grassCells){const z=zoneOf(cx*C,cy*C);ZONE_CELLS[z]++;ZONE_CT
 // ================= เซฟ =================
 const SAVE_KEY='ik2_save';
 const fresh=()=>({v:1,res:{wood:0,stone:0,fruit:0,fish:0,iron:0,gold:0},coin:20,gem:10,lvl:1,xp:0,
-  nodes:{},builds:{},zones:[false,false,false],shore:[],boostUntil:0,pass:0,lastShore:Date.now(),goal:0,seen:{}});
+  nodes:{},builds:{},zones:[false,false,false],decks:[],walls:[],shore:[],boostUntil:0,pass:0,lastShore:Date.now(),goal:0,seen:{}});
 let S;try{S=Object.assign(fresh(),JSON.parse(localStorage.getItem(SAVE_KEY)||'null')||{});}catch(e){S=fresh();}
 let saveT=0;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(SAVE_KEY,JSON.stringify(S));}catch(e){}},300);}
 
@@ -306,10 +328,13 @@ function tapWorld(wx,wy){
   if(best){const o=best.o;queueTask({key:(best.kind==='shore'?'s':'n')+o.id,kind:best.kind,o,x:o.x,y:o.y});return;}
   // ช่องก่อสร้าง / อาคาร
   for(let i=0;i<PLOTS.length;i++){const p=PLOTS[i];if(Math.hypot(p[0]-wx,(p[1]-30-wy))<70){openPlot(i);return;}}
+  for(const d of DECKS){if(Math.abs(wx-d.x)<DW/2&&Math.abs(wy-d.y)<DH/2){if(deckOwned(d.k)){openPlot(DECK0+d.k);return;}if(deckBuyable(d.k)){buyDeck(d.k);return;}}}
+  if(built('hut'))for(let i=0;i<WALL_SECT.length;i++){if((S.walls||[]).includes(i))continue;const m=WALL_SECT[i][Math.floor(WALL_SECT[i].length/2)];
+    if(Math.hypot(m[0]-wx,m[1]-20-wy)<46){buyWall(i);return;}}
   // ป่าที่ยังไม่ปลดล็อก
   for(let z=0;z<3;z++){if(S.zones[z])continue;const c=zoneCenter(z);if(Math.hypot(c[0]-wx,c[1]-wy)<80){openZone(z);return;}}
   if(cellAt(wx,wy)==='g'&&!S.zones[zoneOf(wx,wy)]){openZone(zoneOf(wx,wy));return;}
-  if(cellAt(wx,wy)==='s'||cellAt(wx,wy)==='g'&&S.zones[zoneOf(wx,wy)])queueTask({key:'w'+Math.round(wx)+','+Math.round(wy),kind:'walk',x:wx,y:wy});
+  if(cellAt(wx,wy)==='s'||cellAt(wx,wy)==='g'&&S.zones[zoneOf(wx,wy)]||DECKS.some(d=>deckOwned(d.k)&&Math.abs(wx-d.x)<DW/2&&Math.abs(wy-d.y)<DH/2))queueTask({key:'w'+Math.round(wx)+','+Math.round(wy),kind:'walk',x:wx,y:wy});
 }
 function zoneCenter(z){const c=ZONE_CTR[z];return[c[0]/c[2],c[1]/c[2]];}
 
@@ -360,7 +385,7 @@ function popup(x,y,text,rare){floats.push({x,y,text,rare,t:0});sfx(rare?'rare':'
 function plotBuild(i){return Object.values(S.builds).find(b=>b.plot===i);}
 function openPlot(i){const b=plotBuild(i);
   if(b&&b.done){const d=BUILD[b.type];
-    if(b.type==='fishpond'){const n=fishReady(b);if(n>0){const g=give('fish',n);b.fishAt=now();save();renderHud();popup(PLOTS[i][0],PLOTS[i][1]-80,'+'+g+' 🐟',false);return;}}
+    if(b.type==='fishpond'){const n=fishReady(b);if(n>0){const g=give('fish',n);b.fishAt=now();save();renderHud();popup(plotPos(i)[0],plotPos(i)[1]-80,'+'+g+' 🐟',false);return;}}
     openCard('<h2>'+d.n+'</h2><p>'+d.desc+'</p>'+(b.type==='fishpond'?'<p>ปลาพร้อมเก็บ: '+fishReady(b)+'/10</p>':'')+'<div class="btns"><button class="btn ghost" onclick="closeCard()">ปิด</button></div>');return;}
   if(b){const left=b.end-now();
     if(left<=0){finishBuild(b);return;}
@@ -379,7 +404,7 @@ function openPlot(i){const b=plotBuild(i);
   document.querySelectorAll('[data-b]').forEach(el=>el.onclick=()=>{const k=el.dataset.b,d=BUILD[k];
     if(!have(d.cost)){toast('ของยังไม่พอ');return;}
     pay(d.cost);closeCard();
-    queueTask({key:'b'+i,kind:'build',plot:i,type:k,x:PLOTS[i][0]+55,y:PLOTS[i][1]+20});
+    queueTask({key:'b'+i,kind:'build',plot:i,type:k,x:plotPos(i)[0]+55,y:plotPos(i)[1]+20});
     renderHud();});}
 function startBuild(t){setTimeout(()=>frameBase(false),400);const id='b'+t.plot;S.builds[id]={type:t.type,plot:t.plot,end:now()+BUILD[t.type].t*1000,done:false};save();checkGoal();
   if(t.type==='hut'&&!S.seen.hutAd){S.seen.hutAd=1;setTimeout(()=>openPlot(t.plot),600);}}
@@ -394,6 +419,34 @@ function announce(type){const news=Object.entries(BUILD).filter(([k,d])=>d.need=
     zn.map(([z])=>'<div><div style="font-size:64px;animation:pop .5s both">'+z.beast+'</div>บุก'+z.n+'</div>').join('')+
     '</div><div style="opacity:.8;font-size:13px;margin-top:8px">แตะเพื่อเล่นต่อ</div>';
   u.style.display='flex';u.onclick=()=>u.style.display='none';}
+
+// ================= ท่าเรือและกำแพง =================
+function buyDeck(k){const cost=deckCost();
+  openCard('<h2>🪵 ต่อท่าเรือ</h2><p>ต่อแผ่นไม้ยื่นลงทะเล 1 แผ่น ได้ช่องก่อสร้างใหม่ 1 ช่องบนน้ำ ยิ่งต่อมาก หมู่บ้านยิ่งออกไปกลางทะเล</p>'+costHtml(cost)+
+    '<div class="btns"><button class="btn" id="dGo">ต่อท่าเรือ</button><button class="btn ghost" onclick="closeCard()">ปิด</button></div>');
+  $('dGo').onclick=()=>{if(!have(cost)){toast('ของยังไม่พอ');return;}pay(cost);S.decks.push(k);closeCard();save();renderHud();
+    const d=DECKS[k];deckFx.push({k,t0:performance.now()});sfx('knock');setTimeout(()=>sfx('knock'),180);setTimeout(()=>sfx('fanfare'),420);
+    for(let i=0;i<18;i++)sparks.push({x:d.x+(Math.random()-.5)*DW,y:d.y+40,vx:(Math.random()-.5)*120,vy:-Math.random()*140,t:0,c:'#e8f6ff',r:4});xp(10);frameBase(false);};}
+function buyWall(i){const cost=wallCost();
+  openCard('<h2>🪵 กำแพงกันสัตว์</h2><p>สร้างรั้วไม้ช่วงนี้กั้นระหว่างหาดกับป่า กันหมูป่าและสัตว์ร้ายเข้ามากินพืชและพังของในหมู่บ้าน ('+((S.walls||[]).length)+'/'+WALL_SECT.length+' ช่วง)</p>'+costHtml(cost)+
+    '<div class="btns"><button class="btn" id="wGo">สร้างกำแพงช่วงนี้</button><button class="btn ghost" onclick="closeCard()">ปิด</button></div>');
+  $('wGo').onclick=()=>{if(!have(cost)){toast('ของยังไม่พอ');return;}pay(cost);S.walls.push(i);wallFx[i]=performance.now();closeCard();save();renderHud();xp(8);};}
+const deckFx=[],wallFx={};
+function drawDeck(d,T,state){const x=d.x,y=d.y,w=DW-6,h=DH-10;
+  if(state==='buy'){ctx.setLineDash([8,6]);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2.5;ctx.strokeRect(x-w/2,y-h/2,w,h);ctx.setLineDash([]);
+    ctx.fillStyle='rgba(255,255,255,'+(.12+.06*Math.sin(T/300))+')';ctx.fillRect(x-w/2,y-h/2,w,h);
+    ctx.font='bold 26px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('+',x,y+2);ctx.font='bold 12px system-ui';ctx.fillText('ต่อท่าเรือ',x,y+22);return;}
+  let drop=0;const fx=deckFx.find(f=>f.k===d.k);if(fx){const p=(T-fx.t0)/450;if(p>=1)deckFx.splice(deckFx.indexOf(fx),1);else drop=-(1-p)*(1-p)*70;}
+  const top=y-h/2+drop+Math.sin(T/700+d.k)*1.5;
+  // ถังลอยสีน้ำเงินใต้แพ แบบ Wild Water World
+  for(const bx of[-w/2+18,-6,w/2-30]){ctx.fillStyle='#2f6fd6';ctx.beginPath();ctx.ellipse(x+bx+6,top+h+10,14,9,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#5c95ec';ctx.beginPath();ctx.ellipse(x+bx+2,top+h+7,7,4,0,0,Math.PI*2);ctx.fill();}
+  ctx.fillStyle='#7a5128';ctx.fillRect(x-w/2,top+h,w,12);
+  ctx.fillStyle='#b98a52';ctx.fillRect(x-w/2,top,w,h);
+  ctx.strokeStyle='rgba(90,55,25,.55)';ctx.lineWidth=2;for(let i=1;i<7;i++){const yy=top+i*h/7;ctx.beginPath();ctx.moveTo(x-w/2,yy);ctx.lineTo(x+w/2,yy);ctx.stroke();}
+  ctx.strokeStyle='#5b3a17';ctx.lineWidth=2.5;ctx.strokeRect(x-w/2,top,w,h);
+  ctx.fillStyle='#6b4420';for(const px of[-w/2,w/2-8])ctx.fillRect(x+px,top-8,8,h+22);}
+function drawStake(x,y,k){ctx.fillStyle=k%2?'#8a5a2b':'#9b6a36';ctx.strokeStyle='#4f2e12';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(x-5,y);ctx.lineTo(x-5,y-30);ctx.lineTo(x,y-38);ctx.lineTo(x+5,y-30);ctx.lineTo(x+5,y);ctx.closePath();ctx.fill();ctx.stroke();}
 
 // ================= ปลดล็อกป่า =================
 function openZone(z){const zd=ZONES[z];
@@ -471,7 +524,7 @@ const cam={x:START[0],y:START[1]-40,z:1.5},PAD=260,camGoal={x:0,y:0,z:0,on:false
 // กล้องแบบ Wild Water World: เริ่มใกล้มาก ของชิ้นแรกเต็มจอ แล้วถอยออกทีละขั้นตามจำนวนอาคาร
 const ZOOM_STEPS=[1.75,1.5,1.45,1.25,1.2,1.05,1,.9,.85];
 function frameBase(instant){const bs=Object.values(S.builds),n=bs.length;
-  const pts=n?bs.map(b=>PLOTS[b.plot]):[];pts.push(CAMP,[START[0],START[1]]);
+  const pts=n?bs.map(b=>plotPos(b.plot)):[];for(const k of S.decks||[])pts.push([DECKS[k].x,DECKS[k].y]);pts.push(CAMP,[START[0],START[1]]);
   const x0=Math.min(...pts.map(p=>p[0]))-90,x1=Math.max(...pts.map(p=>p[0]))+90,y0=Math.min(...pts.map(p=>p[1]))-150,y1=Math.max(...pts.map(p=>p[1]))+60;
   const z=Math.max(.7,Math.min(ZOOM_STEPS[Math.min(n,8)],VW/(x1-x0)*1.05,VH*.6/(y1-y0)));
   camGoal.x=(x0+x1)/2;camGoal.y=(y0+y1)/2-VH*.04/z;camGoal.z=z;camGoal.on=true;
@@ -609,6 +662,7 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
   drawSea(T/1000);
   const ter=IMG.terrain;if(ter.complete)ctx.drawImage(ter,0,0,MW,MH);
   drawFoam(T/1000);
+  for(const d of DECKS){if(deckOwned(d.k))drawDeck(d,T,'own');else if(deckBuyable(d.k))drawDeck(d,T,'buy');}
   // เงาป่าที่ยังไม่ปลดล็อก
   const list=[];
   for(const j of JUNGLE)if(!S.zones[j.zone])list.push({y:j.y,d:()=>drawSprite(j.img,j.x,j.y,j.s,1,1,true)});
@@ -619,7 +673,13 @@ function frame(T){const dt=Math.min(.05,(T-lastT)/1000);lastT=T;
       const st=nodeState(n);if(st.hp<def.hits){const f=st.hp/def.hits;ctx.fillStyle='rgba(0,0,0,.4)';ctx.fillRect(n.x-20,n.y+6,40,5);ctx.fillStyle='#ffd23f';ctx.fillRect(n.x-20,n.y+6,40*f,5);}}});}
   for(const o of S.shore){const def=NODE[o.type],bob=Math.sin(T/400+o.x)*2;
     list.push({y:o.y,d:()=>{if(o.type==='crate')drawCrate(o.x,o.y+bob);else drawSprite(def.img,o.x,o.y+bob,def.s);}});}
-  for(let i=0;i<PLOTS.length;i++){const p=PLOTS[i],b=plotBuild(i);
+  for(let i=0;i<WALL_SECT.length;i++){const sec=WALL_SECT[i],own=(S.walls||[]).includes(i);
+    if(own){const t0=wallFx[i],grow=t0?Math.min(1,(T-t0)/500):1;for(let j=0;j+1<sec.length;j++){const[a,b]=[sec[j],sec[j+1]];for(let q=0;q<3;q++){const f=q/3,x=a[0]+(b[0]-a[0])*f,y=a[1]+(b[1]-a[1])*f;
+      list.push({y,d:()=>{ctx.save();ctx.translate(x,y);ctx.scale(1,grow);drawStake(0,0,j*3+q);ctx.restore();}});}}}
+    else if(built('hut')){const m=sec[Math.floor(sec.length/2)];list.push({y:m[1]-1,d:()=>{ctx.setLineDash([5,6]);ctx.strokeStyle='rgba(110,70,30,.55)';ctx.lineWidth=2.5;ctx.beginPath();
+      sec.forEach((p,j)=>j?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.setLineDash([]);ctx.font='18px system-ui';ctx.textAlign='center';ctx.fillText('🚧',m[0],m[1]-6);}});}}
+  const plotIds=[...PLOTS.keys(),...(S.decks||[]).map(k=>DECK0+k)];
+  for(const i of plotIds){const p=plotPos(i),b=plotBuild(i);
     list.push({y:p[1],d:()=>{
       if(!b){ctx.fillStyle='rgba(255,255,255,.35)';ctx.strokeStyle='rgba(120,80,30,.6)';ctx.lineWidth=2;ctx.setLineDash([6,5]);
         ctx.beginPath();ctx.ellipse(p[0],p[1]-10,56,26,0,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([]);
