@@ -19,6 +19,15 @@ function opponentLayout(layout, version, carrotVersion) {
     return b;
   });
 }
+function aidRoster(layout,slots) {
+  if (!Array.isArray(slots) || slots.length>2) throw Error('aid slots');
+  const level=layout.find(b=>b.k==='lab')?.lv || 0;
+  return slots.map(({key,rank})=>{
+    const index=game.AID_KEYS.indexOf(key);
+    if(index<0 || index>=level || !Number.isInteger(rank) || rank<1 || rank>3) throw Error('aid');
+    return {key,rank};
+  });
+}
 function fitnessRoster(layout, submitted, army) {
   const limit = layout.reduce((max,b) => b.k === 'fitness' ? Math.max(max,b.lv) : max,0);
   const ranks = {};
@@ -154,6 +163,7 @@ class RaidStore {
       const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+LOCK;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
       const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
       return {id,battle,remaining:LOCK};

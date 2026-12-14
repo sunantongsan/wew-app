@@ -28,10 +28,92 @@ function catBase(n) {
   return { level: n, buildings: list, loot: loot, cats: cats };
 }
 
+var AID_KEYS = ['balm','decoy','pepper','ice','crackers','cola'];
+var AID_STATS = {balm:[5,6,7], decoy:[400,500,600], pepper:[4,5,6], ice:[2,2.5,3], crackers:[650,780,910], cola:[6,7,8]};
+var AID_RADIUS = 3;
+function prepareAidRaid(pack) {
+  R.aidPack = (pack || []).map(function (slot) { return {key:slot.key, rank:slot.rank}; });
+  R.aidZones = [];
+  R.aidClock = 0;
+}
+function aidTargets(key,x,y) {
+  var walls = key === 'crackers';
+  if (!walls && key !== 'ice') return [];
+  var target = R.buildings.find(function (b) {
+    return !b.dead && (walls ? b.k === 'wall' : B[b.k].kind === 'defense') &&
+      x >= b.x && y >= b.y && x < b.x+B[b.k].size && y < b.y+B[b.k].size;
+  });
+  if (!target) return [];
+  if (!walls) return [target];
+  function adjacent(dx) {
+    return R.buildings.filter(function (b) { return !b.dead && b.k === 'wall' &&
+      (dx ? b.y === target.y && Math.abs(b.x-target.x) === 1 : b.x === target.x && Math.abs(b.y-target.y) === 1); });
+  }
+  var horizontal=adjacent(true), vertical=adjacent(false);
+  return [target].concat(horizontal.length >= vertical.length ? horizontal : vertical);
+}
+function castAid(key,x,y) {
+  if (R.over || !Number.isFinite(x) || !Number.isFinite(y) || x<0 || y<0 || x>=MAP || y>=MAP) return false;
+  var index=R.aidPack.findIndex(function(slot){return slot.key===key;});
+  if(index<0) return false;
+  var targets=aidTargets(key,x,y);
+  if ((key==='ice' || key==='crackers') && !targets.length) return false;
+  var value=AID_STATS[key][R.aidPack[index].rank-1];
+  R.aidPack.splice(index,1); R.started=true;
+  if(key==='crackers') {
+    targets.forEach(function(b){ damage(b,value,null); R.fx.push({t:'boom',x:b.x+.5,y:b.y+.5,life:.6,max:.6,size:1}); });
+    sfx('cracker'); return true;
+  }
+  if(key==='ice') {
+    var tower=targets[0], c=center(tower);
+    tower.frozenUntil=Math.max(tower.frozenUntil||0,R.aidClock+value);
+    x=c.x; y=c.y;
+  }
+  var zone={key:key,x:x,y:y,until:R.aidClock+(key==='decoy'?15:value)};
+  if(key==='decoy') {
+    zone.decoy=true; zone.hp=value; zone.max=value; zone.kind='fork'; zone.side='duck';
+  }
+  R.aidZones.push(zone); return true;
+}
+function tickAid(dt) {
+  R.aidClock+=dt;
+  if(!R.aidZones.length) return;
+  R.aidZones=R.aidZones.filter(function(z){return !z.dead && z.until>R.aidClock;});
+}
+function troopAid(t,dt) {
+  var previousCola=!!t.cola;
+  t.peppered=false; t.cola=false;
+  if(t.side!=='duck') return;
+  for(var z of R.aidZones) {
+    if(Math.hypot(t.x-z.x,t.y-z.y)>AID_RADIUS) continue;
+    if(z.key==='balm') t.hp=Math.min(t.max,t.hp+t.max*.065*dt);
+    else if(z.key==='pepper') t.peppered=true;
+    else if(z.key==='cola') t.cola=true;
+  }
+  if(previousCola!==t.cola){ t.path=null; t.wall=null; }
+}
+function jumpAidWall(t,wall) {
+  if (!t.cola || !wall || wall.dead || Math.hypot(t.x-wall.x-.5,t.y-wall.y-.5)>1.65) return false;
+  var dx=wall.x+.5-t.x,dy=wall.y+.5-t.y;
+  var sx=Math.abs(dx)>=Math.abs(dy) ? (Math.sign(dx)||1):0, sy=sx?0:(Math.sign(dy)||1);
+  var x=wall.x+sx,y=wall.y+sy;
+  if (x<0 || x>=MAP || y<0 || y>=MAP || grid()[y*MAP+x]) return false;
+  t.jump={x:t.x,y:t.y,toX:x+.5,toY:y+.5,progress:0}; t.wall=null; t.path=null;
+  return true;
+}
+function advanceAidJump(t,dt) {
+  var j=t.jump;
+  j.progress=Math.min(1,j.progress+dt/.42);
+  t.x=j.x+(j.toX-j.x)*j.progress; t.y=j.y+(j.toY-j.y)*j.progress;
+  t.face=Math.atan2(j.toY-j.y,j.toX-j.x); t.moving=true;
+  if(j.progress===1) t.jump=null;
+}
+
 function startRaid(n, online) {
   var base = online || catBase(n);
   R = { level: n, buildings: base.buildings.map(function (b) { var hp = bHp(b.k, b.lv); return Object.assign({}, b, { hp: hp, max: hp, cool: 0, aim: Math.PI * .75, dead: false }); }),
         routeCache: new Map(), groundRevision: 0, troops: [], shots: [], fx: [], time: 180, deployed: 0, over: false, result: null, taken: { honey: 0, veggie: 0, syrup: 0 }, army: Object.assign({}, D.army), pick: null };
+  prepareAidRaid(online ? online.aids : []);
   R.nextDuck = 0;
   R.fitnessVersion = online && online.fitnessVersion;
   R.fitness = online && online.fitness || {};
@@ -128,19 +210,19 @@ function grid() {
 }
 function findPath(t, target, range) {
   var sx = clamp(Math.floor(t.x), 0, MAP - 1), sy = clamp(Math.floor(t.y), 0, MAP - 1);
-  var key = (sy * MAP + sx) + ':' + target.id + ':' + range;
+  var key = (sy * MAP + sx) + ':' + target.id + ':' + range + (t.cola ? ':cola' : '');
   if (!R.routeCache.has(key)) {
     if (R.pathBudget !== undefined && R.pathBudget <= 0) return undefined;   // enough searches this frame: ask again next frame (a big crowd re-routing at once used to freeze the game)
     if (R.pathBudget !== undefined) R.pathBudget--;
     if (R.routeCache.size >= 512) R.routeCache.clear();
-    R.routeCache.set(key, searchPath(sx, sy, target, range));
+    R.routeCache.set(key, searchPath(sx, sy, target, range, false, t.cola));
   }
   var route = R.routeCache.get(key);
   return route && route.slice(); // troops advance independently through shared waypoints
 }
 var NDX = [1, -1, 0, 0, 1, 1, -1, -1], NDY = [0, 0, 1, -1, 1, -1, 1, -1], PATHBUF = null;
 function wallBand(b) { return Math.ceil(b.hp / b.max * 4); }   // walls cost less to cross as they crumble, in 4 steps
-function searchPath(sx, sy, target, range, toUnit) {
+function searchPath(sx, sy, target, range, toUnit, jumping) {
   var g = grid(), N = MAP * MAP;
   if (!PATHBUF || PATHBUF.n !== N) PATHBUF = { n: N, cost: new Float32Array(N), prev: new Int32Array(N), done: new Uint8Array(N) };
   var cost = PATHBUF.cost.fill(1e9), prev = PATHBUF.prev.fill(-1), done = PATHBUF.done.fill(0), hk = [], hn = [];   // binary heap of (cost, cell)
@@ -156,7 +238,7 @@ function searchPath(sx, sy, target, range, toUnit) {
     for (var d = 0; d < 8; d++) {
       var nx = cx + NDX[d], ny = cy + NDY[d]; if (nx < 0 || ny < 0 || nx >= MAP || ny >= MAP) continue;
       var n = ny * MAP + nx, occ = g[n], step = d < 4 ? 1 : 1.414;
-      if (occ) { var ob = R.buildings[occ - 1]; if (ob === target) continue; if (ob.k !== 'wall') continue; if (!toUnit) step += 6 + ob.max * wallBand(ob) / 4 / 60; }
+      if (occ) { var ob = R.buildings[occ - 1]; if (ob === target) continue; if (ob.k !== 'wall') continue; if (!toUnit && !(jumping && R.aidZones.some(function(z){ return z.key==='cola' && Math.hypot(nx+.5-z.x,ny+.5-z.y)<=AID_RADIUS; }))) step += 6 + ob.max * wallBand(ob) / 4 / 60; }
       if (d >= 4 && (g[cy * MAP + nx] && R.buildings[g[cy * MAP + nx] - 1].k !== 'wall' || g[ny * MAP + cx] && R.buildings[g[ny * MAP + cx] - 1].k !== 'wall')) continue;
       if (cost[c] + step < cost[n]) { cost[n] = cost[c] + step; prev[n] = c; push(n, cost[n]); }
     }
@@ -193,6 +275,7 @@ function chooseTarget(t) {
 }
 function damage(target, amount, from) {
   if (target.dead) return;
+  if (target.decoy) { target.hp=Math.max(0,target.hp-amount); target.dead=!target.hp; return; }
   if (from && U[from.kind] && U[from.kind].wallBonus && target.k === 'wall') amount *= U[from.kind].wallBonus;
   if (from && U[from.kind] && U[from.kind].resBonus && target.k && /store|make/.test(B[target.k].kind)) amount *= U[from.kind].resBonus;
   var band = target.k === 'wall' ? wallBand(target) : 0;
@@ -229,7 +312,9 @@ function shoot(from, to, kind, dmg, splash, speed, sx, sy, sz) {
 }
 function troopTick(t, dt) {
   if (t.dead) return;
-  t.cool -= dt; t.moving = false;
+  troopAid(t,dt);
+  t.cool -= dt * (t.peppered ? 1.4 : 1); t.moving = false;
+  if (t.jump) return advanceAidJump(t,dt);
   if (t.pend && (t.pend.left -= dt) <= 0) { var pd = t.pend; t.pend = null; sfx(pd.kind === 'bite' ? 'bite' : pd.kind === 'smash' || pd.kind === 'spin' ? 'smash' : 'stab');
     if (pd.kind === 'spin') spinHit(t, pd.dmg); else damage(pd.target, pd.dmg, t); var pc = pd.target.k ? center(pd.target) : pd.target; if (R.fx.length < 160) R.fx.push({ t: 'hit', x: (pc.x + t.x) / 2, y: (pc.y + t.y) / 2, life: .3, max: .3, kind: pd.kind });
     meleeFx(pd.kind, (pc.x + t.x * 2) / 3, (pc.y + t.y * 2) / 3, t, BIG_HIT[t.kind] || (t.side === 'duck' && U[t.kind].hero)); }
@@ -264,6 +349,7 @@ function troopTick(t, dt) {
 function groundApproach(t,u,dt) {
   if (!t.target || t.target.dead) { t.target = chooseTarget(t); t.path = t.target ? findPath(t, t.target, u.range) : null; t.wall = null; }
   if (!t.target) return;
+  if (jumpAidWall(t,t.wall)) return;
   if (t.wall && !t.wall.dead) { if (u.heal) return; t.face = Math.atan2(center(t.wall).y - t.y, center(t.wall).x - t.x); return attack(t, t.wall, u); }
   if (t.wall && t.wall.dead) { t.wall = null; t.path = findPath(t, t.target, u.range); }
   if (rectDist(t.x, t.y, t.target) <= u.range + .12) { if (u.heal) return; var c = center(t.target); t.face = Math.atan2(c.y - t.y, c.x - t.x); return attack(t, t.target, u); }
@@ -321,6 +407,7 @@ function spawnAround(t, kind, n, r) { // witch's ducklings, the fan's little fan
 }
 function step(t, x, y, speed, dt) {
   var dx = x - t.x, dy = y - t.y, d = Math.hypot(dx, dy); if (d < 1e-3) return;
+  if (t.peppered) speed *= 1.4;
   if (t.fast > (R.now || battleClock())) speed *= 1.4;
   var m = Math.min(d, speed * dt); t.x += dx / d * m; t.y += dy / d * m; t.moving = true; t.face = Math.atan2(dy, dx); t.walk = (t.walk || 0) + m;
 }
@@ -329,6 +416,7 @@ function attack(t, target, u) {
   if (t.side === 'duck' && Math.random() < .45) sfx(CRY[t.kind] || 'quack');   // a war cry with the swing (the sound system keeps the crowd from getting noisy)
   if (t.side === 'duck' && ATK_SFX[t.kind]) sfx(ATK_SFX[t.kind]);
   var dmg = t.side === 'cat' ? (t.guardDamage || u.dmg) : Math.round(uDmg(t.kind, t.lv) * battleFitnessFactor(t.fitness, .12));
+  if (t.cola) dmg *= 1.35;
   if (t.rage) dmg *= 1.5;
   if (t.side === 'duck') {
     if (t.fast > T) dmg *= t.invis > T ? 2 : 1.4;
@@ -401,10 +489,15 @@ function toasterFacing(b) {
   return b.aim !== undefined && Math.cos(b.aim) - Math.sin(b.aim) > 0 ? -1 : 1;
 }
 function turretTick(b, dt) {
-  var d = B[b.k]; if (d.kind !== 'defense' || b.dead) return; b.cool -= dt;
+  var d = B[b.k]; if (d.kind !== 'defense' || b.dead || b.frozenUntil>R.aidClock) return; b.cool -= dt;
   var c = center(b), lv = b.lv, range = d.range, r2 = range * range, m2 = (d.minRange || 0) * (d.minRange || 0), target = null, best = 1e9, T = R.now || battleClock(), ducks = R.ducks || R.troops;
   for (var i = 0; i < ducks.length; i++) { var o = ducks[i]; if (o.dead || o.side !== 'duck' || o.under || o.invis > T) continue; var air = !!U[o.kind].air; if (air ? !d.air : !d.ground) continue;
     var dx = o.x - c.x, dy = o.y - c.y, dd = dx * dx + dy * dy; if (dd <= r2 && dd >= m2 && dd < best) { best = dd; target = o; } }
+  for (var zone of R.aidZones) {
+    if (!zone.decoy || zone.dead) continue;
+    var distance=(zone.x-c.x)**2+(zone.y-c.y)**2;
+    if (distance>=m2 && distance<=r2) { target=zone; break; }
+  }
   if (!target) { b.press = 0; b.winding = false; return; }
   var want = Math.atan2(target.y - c.y, target.x - c.x), diff = Math.atan2(Math.sin(want - b.aim), Math.cos(want - b.aim));
   b.aim += clamp(diff, -6 * dt, 6 * dt);
@@ -422,6 +515,9 @@ function turretTick(b, dt) {
   }
   if (b.cool <= 0 && Math.abs(diff) < .35) {
     b.cool = d.rate; b.fire = T; sfx(TURRET_SFX[b.k] || 'shot');
+    if (target.decoy) {
+      shoot(b,target,'pebble',grow(d.dmg,lv,1.17),0,10,c.x,c.y,1.3); return;
+    }
     if (d.shot === 'flamefan') {
       b.winding = false; b.press = 0;
       var dxAim = Math.cos(b.aim), dyAim = Math.sin(b.aim), arcCos = Math.cos(Math.PI / 8);
@@ -536,6 +632,7 @@ function raidTick(dt) {
   if (!R || R.over) return;
   if (R.online) R.tick++;
   if (R.started || R.online) R.time -= dt;
+  tickAid(dt);
   R.now = battleClock(); R.pathBudget = 6;   // one clock read per frame; at most 6 new route searches per frame
   // bodies stay ~2 s for the fall-and-dissolve, then leave the list so a 360-duck raid doesn't keep looping over the fallen
   if (R.troops.length > 40 && (!R.pruneAt || R.now > R.pruneAt)) { R.pruneAt = R.now + 500; R.troops = R.troops.filter(function (t) { return !t.dead || R.now - (t.deadAt || 0) < 2200; }); }

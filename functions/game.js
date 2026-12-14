@@ -9,7 +9,7 @@ var clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), now=Date.now;
 var noop=()=>{}, sfx=noop, toast=noop, buzz=noop, burst=noop, crashFx=noop, muzzleFx=noop,
     meleeFx=noop, impactFx=noop, emitSmoke=noop, shake=noop, finishPlayerRaid=noop;
 ` + source + `
-return { B,U,maxCount,bMaxLv,rng, limits(layout) {
+return { B,U,AID_KEYS,maxCount,bMaxLv,rng, limits(layout) {
   D={buildings:layout};
   return {space:armySpace(),yard:barracksLv(),hall:hallLv(),hq:hqLv(),
     caps:{honey:capacity('honey'),veggie:capacity('veggie'),syrup:capacity('syrup')}};
@@ -18,7 +18,8 @@ return { B,U,maxCount,bMaxLv,rng, limits(layout) {
   for(var tick=0;tick<=ticks;tick++){
     while(i<events.length && events[i].t===tick) {
       var e=events[i++]; if(R.over) throw Error('event after end');
-      if(e.order !== undefined){if(!applyRaidOrder(e)) throw Error('order');}
+      if(e.aid !== undefined){if(!castAid(e.aid,e.x,e.y)) throw Error('aid');}
+      else if(e.order !== undefined){if(!applyRaidOrder(e)) throw Error('order');}
       else if(e.skill){if(!heroSkill(e.k)) throw Error('skill');}
       else {R.pick=e.k;if(!deploy(e.x,e.y)) throw Error('deployment');}
     }
@@ -85,7 +86,9 @@ function replay(base,events,ticks,elapsed){
   let last=0;
   for(const e of events){
     if(!e || !Number.isInteger(e.t)||e.t<last||e.t>ticks) throw Error('event');
-    if(e.order !== undefined){
+    if(e.aid !== undefined){
+      if(!base.aids || !game.AID_KEYS.includes(e.aid) || ![e.x,e.y].every(Number.isFinite)) throw Error('aid');
+    }else if(e.order !== undefined){
       if(base.commandVersion!==1 || !Number.isSafeInteger(e.order) || e.order<0 ||
          (e.order && (typeof e.squad!=='string' || !e.squad.length || e.squad.length>8192))) throw Error('order');
     }else if(!Object.hasOwn(game.U,e.k) || (!e.skill && ![e.x,e.y].every(Number.isFinite))) throw Error('event');
