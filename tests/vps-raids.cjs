@@ -5,7 +5,7 @@ const {once}=require('node:events');
 require('../scripts/prepare-raid-engine.cjs');
 const {serve}=require('../vps/server.cjs');
 const {RaidStore}=require('../vps/store.cjs');
-const {bot}=require('../functions/bots');
+const {bot,BOT_COUNT}=require('../functions/bots');
 async function main(){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-war-test-')), file=path.join(dir,'game.sqlite');
   const tokens=Array.from({length:100},()=>randomBytes(32).toString('hex'));
@@ -29,9 +29,9 @@ async function main(){
     assert.ok(finds.every(x=>x.status===200&&x.data.id.startsWith('bot-')));
     const advanced=bot(304,Date.now());
     await call(1,'uploadBase',{...payload,layout:advanced.layout});
-    // The first request above already drew one of the 400 offline bot bases.
+    // The first request above already drew one of the offline bot bases (400 originals + 15 per level).
     const seen=new Set([finds[1].data.id]), levels=new Set([finds[1].data.hq]);
-    for(let n=1;n<400;n++){
+    for(let n=1;n<BOT_COUNT;n++){
       const picked=app.store.findOpponent(uid(1),{},Date.now());
       assert.ok(!seen.has(picked.id));
       seen.add(picked.id);levels.add(picked.hq);

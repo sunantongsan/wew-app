@@ -6,7 +6,8 @@ module.exports=function testRaids(ctx){
   const time=1000000,bots=Array.from({length:BOT_COUNT},(_,i)=>bot(i,time));
   assert.equal(new Set(bots.map(b=>b.name)).size,BOT_COUNT);
   assert.equal(new Set(bots.map(b=>JSON.stringify(b.layout))).size,BOT_COUNT);
-  for(let hq=1;hq<=game.bMaxLv('hq',1);hq++) assert.equal(bots.filter(b=>b.hq===hq).length,hq<=10?30:20);
+  // 30 original bases per level for HQ 1-10 and 20 for HQ 11-15, plus 15 newer bases on every level.
+  for(let hq=1;hq<=game.bMaxLv('hq',1);hq++) assert.equal(bots.filter(b=>b.hq===hq).length,(hq<=10?30:20)+15);
   for(const b of bots) assert.deepEqual(validLayout(b.layout),b.layout);
   assert.deepEqual(bot(19,time),bots[19]);
   const def=bots[0],balance={honey:99,veggie:101,syrup:4};
