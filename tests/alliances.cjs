@@ -38,4 +38,7 @@ const r=store.allianceClaim('u11',{},t+10*3600000); assert(r.reward.honey>0);
 assert.throws(()=>store.allianceClaim('u11',{},t+10*3600000),/แล้ว/);
 store.allianceLeave('u11',{},t+11*3600000);
 assert(!store.allianceList('u11',{q:'ทีมทดสอบ'},t).list.length,'empty player alliance removed');
+const info=store.allianceInfo('u12',{id:view.id},t).info;
+assert.equal(info.chat.length,0); assert.equal(info.mine,false); assert(info.members.length>=6);
+assert.throws(()=>store.allianceInfo('u12',{id:'nope'},t),/ไม่พบ/);
 console.log('alliances PASS');

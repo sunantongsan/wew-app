@@ -370,7 +370,7 @@ const allianceMethods={
     const chat=this.sql('SELECT seq,at,who,kind,msg FROM alliance_chat WHERE alliance=? ORDER BY seq DESC LIMIT 40').all(id).reverse()
       .map(c=>({seq:c.seq,at:c.at,mine:c.who===uid,name:names.get(c.who)||this.player(c.who)?.name||'ฐานเป็ด',kind:c.kind,msg:c.msg}));
     const goal=allianceGoal(members.length), done=a.mission.stars>=goal;
-    return {id:a.id,name:a.name,badge:a.badge,lo:a.lo,hi:a.hi,max:ALLIANCE_MAX,members,chat,
+    return {id:a.id,name:a.name,badge:a.badge,lo:a.lo,hi:a.hi,max:ALLIANCE_MAX,members,chat,seq:a.seq,
       role:me&&me.alliance===id?me.role:null,
       mission:{stars:Math.min(a.mission.stars,goal),goal,done,claimed:!!me && me.claimed===a.mission.day}};
   },
@@ -378,6 +378,12 @@ const allianceMethods={
     const me=this.allianceMine(uid);
     if(!me) return {none:true,minHq:ALLIANCE_MIN_HQ};
     return {alliance:this.allianceView(uid,me.alliance,t)};
+  },
+  // Look at another alliance before joining: members and mission, without its chat.
+  allianceInfo(uid,d,t){
+    if(!this.allianceRow(String(d.id||''))) reject('ไม่พบพันธมิตรนี้',404);
+    const me=this.allianceMine(uid), view=this.allianceView(uid,String(d.id),t);
+    return {info:{...view,chat:[],mine:!!me && me.alliance===view.id,inAlliance:!!me}};
   },
   allianceList(uid,d,t){
     const p=this.alliancePlayer(uid), q=typeof d.q==='string'?d.q.trim().slice(0,20):'';
@@ -432,7 +438,7 @@ const allianceMethods={
     return this.atomic(()=>{
       const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
       if(!Number.isInteger(d.msg)||d.msg<0||d.msg>=PRESET_COUNT) reject('ข้อความไม่ถูกต้อง');
-      if(t-me.chat_at<2500) reject('ส่งข้อความถี่เกินไป');
+      if(t-me.chat_at<1200) reject('ส่งข้อความถี่เกินไป');
       this.sql('UPDATE alliance_members SET chat_at=? WHERE player=?').run(t,uid);
       const a=this.allianceRow(me.alliance); this.allianceSay(a,t,uid,'msg',d.msg); this.allianceSave(a);
       return {alliance:this.allianceView(uid,me.alliance,t)};
