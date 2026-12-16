@@ -15,7 +15,7 @@ async function main(){
   await once(app.server,'listening');
   const base='http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/';
   const call=async(i,op,body)=>{
-    const response=await fetch(base+op,{method:'POST',headers:{Authorization:'Bearer '+tokens[i]},body:JSON.stringify(op==='startAttack'?{guardVersion:1,...body}:body)});
+    const response=await fetch(base+op,{method:'POST',headers:{Authorization:'Bearer '+tokens[i]},body:JSON.stringify(op==='startAttack'?{guardVersion:1,allianceVersion:1,...body}:body)});
     return {status:response.status,data:await response.json()};
   };
   try{
@@ -37,7 +37,7 @@ async function main(){
       seen.add(picked.id);levels.add(picked.hq);
     }
     assert.equal(levels.size,15);
-    app.store.sql('UPDATE players SET online=0 WHERE id=?').run(uid(99));
+    app.store.sql('UPDATE players SET online=? WHERE id=?').run(Date.now()-1000,uid(99)); // just went offline
     const fresh=(await call(1,'findOpponent',{})).data;
     assert.equal(fresh.id,uid(99)); // a newly eligible player joins the same pool
     assert.ok(seen.has((await call(1,'findOpponent',{})).data.id)); // next shuffle
@@ -47,7 +47,7 @@ async function main(){
     const found=(await call(0,'findOpponent',{})).data, target=found.id;
     assert.ok(found.layout.length);
     assert.equal(target,uid(99));assert.equal(found.isBot,false);
-    app.store.sql('UPDATE players SET online=0 WHERE id=?').run(uid(98));
+    app.store.sql('UPDATE players SET online=? WHERE id=?').run(Date.now()-1000,uid(98)); // just went offline
     assert.equal((await call(0,'findOpponent',{skip:[target]})).data.id,uid(98));
     app.store.sql('UPDATE players SET shield=0 WHERE bot=1').run();
     const starts=await Promise.all([0,1].map(i=>call(i,'startAttack',{target,nonce:'first',army:{fork:4}})));
@@ -102,7 +102,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
   for(const id of ['a','b']) db.uploadBase(id,base,t);
   const get=(version)=>db.findOpponent('a',{fitnessVersion:version},t+96000).layout.at(-1);
   assert.equal(get(2).k,'fitness'); assert.equal(get(1).k,'fitness'); assert.equal(get(0).k,'lab');
-  const request={guardVersion:1,target:'b',nonce:'gym',army:{fork:2},fitnessVersion:1,fitness:{fork:3}};
+  const request={guardVersion:1,allianceVersion:1,target:'b',nonce:'gym',army:{fork:2},fitnessVersion:1,fitness:{fork:3}};
   assert.throws(()=>db.startAttack('a',request,t+96000));
   request.fitness.fork=2;
   const {battle}=db.startAttack('a',request,t+96000);
@@ -157,7 +157,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
     const sample=bot(0,now), base={layout:sample.layout,res:sample.res};
     db.uploadBase('raider',base,now); db.uploadBase('target',base,now);
     const t=now+96000;
-    const {id,battle}=db.startAttack('raider',{guardVersion:1,target:'target',nonce:'video',army:{fork:1},commandVersion:1,rewardChoice:1},t);
+    const {id,battle}=db.startAttack('raider',{guardVersion:1,allianceVersion:1,target:'target',nonce:'video',army:{fork:1},commandVersion:1,rewardChoice:1},t);
     db.finishAttack('raider',{id,ticks:1,events:[]},t+1000);
     db.apply(id,{stars:5,pct:1,taken:battle.loot},t+1000);
     const award=db.finishAttack('raider',{id},t+2000), defender=db.player('target');
@@ -215,7 +215,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
     db.uploadBase('owner',base,t);
     db.uploadBase('raider',{...base,layout:[...base.layout,{id:2,k:'camp',x:18,y:12,lv:1},
       {id:3,k:'barracks',x:1,y:1,lv:1}]},t);
-    const request={target:'owner',nonce:'guard',guardVersion:1,commandVersion:1,army:{fork:2}};
+    const request={target:'owner',nonce:'guard',guardVersion:1,allianceVersion:1,commandVersion:1,army:{fork:2}};
     assert.throws(()=>db.startAttack('raider',{...request,guardVersion:0},t+100000));
     const {battle}=db.startAttack('raider',request,t+100000);
     assert.deepEqual(db.startAttack('raider',request,t+100000).battle,battle);

@@ -129,6 +129,8 @@ function startRaid(n, online) {
   }
   var hq = R.buildings.find(function (b) { return b.k === 'hq'; });
   if (online && online.baseGuard===1 && hq) spawnBaseColonel(hq);
+  R.ally = allyRoster(online ? online.ally : (typeof allianceNestTroops === 'function' ? allianceNestTroops() : null)); R.allyUsed = false;
+  prepareNestGuards(online);
   base.cats.forEach(function (k, i) { var c = CATS[k], sp = freeSpot(hq.x + 1.5, hq.y + 1.5, 2.2 + i * .6, i); R.troops.push({ side: 'cat', kind: k, x: sp.x, y: sp.y, hp: c.hp, max: c.hp, cool: 0, home: { x: hq.x + 1.5, y: hq.y + 1.5 }, dir: 2 }); });
   R.heroes = {}; HERO_KEYS.forEach(function (k) { if (heroOpen(k) && !heroRest(k)) R.heroes[k] = { state: 'ready', lv: hallLv() }; });
   if (online) {
@@ -318,6 +320,7 @@ function troopTick(t, dt) {
   if (t.pend && (t.pend.left -= dt) <= 0) { var pd = t.pend; t.pend = null; sfx(pd.kind === 'bite' ? 'bite' : pd.kind === 'smash' || pd.kind === 'spin' ? 'smash' : 'stab');
     if (pd.kind === 'spin') spinHit(t, pd.dmg); else damage(pd.target, pd.dmg, t); var pc = pd.target.k ? center(pd.target) : pd.target; if (R.fx.length < 160) R.fx.push({ t: 'hit', x: (pc.x + t.x) / 2, y: (pc.y + t.y) / 2, life: .3, max: .3, kind: pd.kind });
     meleeFx(pd.kind, (pc.x + t.x * 2) / 3, (pc.y + t.y * 2) / 3, t, BIG_HIT[t.kind] || (t.side === 'duck' && U[t.kind].hero)); }
+  if (t.guardUnit) return nestGuardUnitTick(t,dt);
   if (t.kind === 'guard_colonel') return colonelGuardTick(t,dt);
   if (t.side === 'cat') return catTick(t, dt);
   var u = U[t.kind];
@@ -474,6 +477,86 @@ function colonelGuardTick(t,dt) {
   var next=t.path[0] || foe;
   step(t,next.x,next.y,u.speed,dt);
   if (t.path.length && Math.hypot(next.x-t.x,next.y-t.y)<.12) t.path.shift();
+}
+// Alliance troops. The attacker's nest group lands together with one tap; the defender's nest guards
+// come out once a raider gets close to the nest (or the nest falls). Positions are fixed so replays match.
+function allyRoster(list) {
+  return (Array.isArray(list) ? list : []).filter(function (a) { return a && Object.prototype.hasOwnProperty.call(U, a.k) && !U[a.k].hero && !U[a.k].hidden; }).slice(0, 60);
+}
+function deployAlly(x, y) {
+  if (!R || R.over || !R.ally || !R.ally.length || R.allyUsed) return false;
+  if (!canDeploy(x, y)) { R.redFlash = battleClock(); sfx('error'); toast('ปล่อยทหารได้แค่นอกกำแพง และห่างอาคาร 1 ช่อง'); return false; }
+  R.allyUsed = true;
+  if (R.online) R.events.push({ t: R.tick, ally: 1, x: x, y: y });
+  if (R.online && typeof saveRaidProgress === 'function') saveRaidProgress();
+  R.ally.forEach(function (a, i) {
+    var ang = i * 2.39996, r = i ? Math.min(.9, .3 + .15 * Math.sqrt(i)) : 0;
+    var rank = Math.max(0, Math.min(5, a.rank | 0)), hp = Math.round(uHp(a.k, 1) * battleFitnessFactor(rank, .15));
+    var t = { side: 'duck', kind: a.k, x: x + Math.cos(ang) * r, y: y + Math.sin(ang) * r, hp: hp, max: hp, lv: 1, fitness: rank, cool: .2, dir: 2, born: battleClock(), ally: true };
+    t.commandId = R.nextDuck++; R.deployed++; R.troops.push(t);
+  });
+  R.started = true;
+  if (R.fx.length < 120) R.fx.push({ t: 'puff', x: x, y: y, life: .7, max: .7 });
+  sfx('horn'); buzz('medium'); toast('🤝 ทหารพันธมิตรลงสนาม!');
+  return true;
+}
+function prepareNestGuards(online) {
+  R.nestGuards = null;
+  var list = online && allyRoster(online.nestGuards), nest = R.buildings.find(function (b) { return b.k === 'alliance'; });
+  if (nest && list && list.length) R.nestGuards = { nest: nest, list: list, out: false };
+}
+function nestGuardTick() {
+  var g = R.nestGuards; if (!g || g.out) return;
+  var c = center(g.nest), near = g.nest.dead;
+  for (var i = 0; !near && i < R.ducks.length; i++) { var d = R.ducks[i]; near = Math.abs(d.x - c.x) < 6 && Math.abs(d.y - c.y) < 6 && Math.hypot(d.x - c.x, d.y - c.y) < 6; }
+  if (!near) return;
+  g.out = true;
+  g.list.forEach(function (a, i) {
+    var rank = Math.max(0, Math.min(5, a.rank | 0)), sp = freeSpot(c.x, c.y, 1.7 + (i % 5) * .3, i);
+    var hp = Math.round(uHp(a.k, 1) * battleFitnessFactor(rank, .15));
+    R.troops.push({ side: 'cat', kind: a.k, guardUnit: true, guardId: a.id, x: sp.x, y: sp.y, hp: hp, max: hp, cool: .4 + (i % 4) * .1, face: Math.PI / 2,
+      guardDamage: Math.round(uDmg(a.k, 1) * battleFitnessFactor(rank, .12)) });
+  });
+  sfx('horn');
+}
+function nestGuardSees(t, foe) {
+  if (!foe || foe.dead || foe.under || foe.invis > R.now) return false;
+  var u = U[t.kind];
+  return !U[foe.kind].air || !!u.air || u.hit === 'shot' || u.hit === 'fire';
+}
+function nestGuardUnitTick(t, dt) {
+  var u = U[t.kind], foe = t.foe, ranged = u.hit === 'shot' || u.hit === 'fire', reach = ranged ? Math.max(u.range, 2.5) : u.range;
+  if (!nestGuardSees(t, foe)) {
+    var nearest = Infinity; foe = null;
+    for (var i = 0; i < R.ducks.length; i++) {
+      var duck = R.ducks[i]; if (!nestGuardSees(t, duck)) continue;
+      var dx = duck.x - t.x, dy = duck.y - t.y, distance = dx * dx + dy * dy;
+      if (distance < nearest) { foe = duck; nearest = distance; }
+    }
+    t.foe = foe; t.routeTile = -1;
+    if (!foe) return;
+  }
+  if (Math.hypot(foe.x - t.x, foe.y - t.y) <= reach + .45) {
+    t.face = Math.atan2(foe.y - t.y, foe.x - t.x);
+    if (t.cool > 0) return;
+    t.cool = u.rate; t.atk = R.now || battleClock();
+    if (ranged) shoot(t, foe, u.hit === 'fire' ? 'chili' : 'pebble', t.guardDamage, 0, 9, t.x, t.y, .7);
+    else t.pend = { target: foe, dmg: t.guardDamage, left: .23, kind: 'smash' };
+    return;
+  }
+  if (u.air) { step(t, foe.x, foe.y, u.speed, dt); return; }
+  var tile = Math.floor(foe.y) * MAP + Math.floor(foe.x);
+  if (t.routeTile === -1 || t.routeRevision !== R.groundRevision || (tile !== t.routeTile && R.tick >= (t.nextRouteTick || 0))) {
+    t.path = searchPath(Math.floor(t.x), Math.floor(t.y), foe, reach, true);
+    t.routeTile = tile; t.routeRevision = R.groundRevision; t.nextRouteTick = (R.tick || 0) + 10;
+  }
+  if (!t.path) return;
+  var next = t.path[0] || foe;
+  step(t, next.x, next.y, u.speed, dt);
+  if (t.path.length && Math.hypot(next.x - t.x, next.y - t.y) < .12) t.path.shift();
+}
+function nestGuardsLost() {
+  return R.troops.filter(function (t) { return t.guardUnit && t.dead; }).map(function (t) { return t.guardId; });
 }
 function catTick(t, dt) {
   var c = CATS[t.kind], foe = null, fd = 4.5, T = R.now || battleClock(), ducks = R.ducks || R.troops;
@@ -638,13 +721,14 @@ function raidTick(dt) {
   if (R.troops.length > 40 && (!R.pruneAt || R.now > R.pruneAt)) { R.pruneAt = R.now + 500; R.troops = R.troops.filter(function (t) { return !t.dead || R.now - (t.deadAt || 0) < 2200; }); }
   var ducks = [], cats = []; for (var q = 0; q < R.troops.length; q++) { var o = R.troops[q]; if (!o.dead) (o.side === 'cat' ? cats : ducks).push(o); }
   R.ducks = ducks; R.cats = cats;
+  if (R.nestGuards) nestGuardTick();
   for (q = 0; q < R.troops.length; q++) troopTick(R.troops[q], dt);
   for (q = 0; q < R.buildings.length; q++) turretTick(R.buildings[q], dt);
   R.shots = R.shots.filter(function (s) { return !shotTick(s, dt); });
   separate();
   var pct = destruction(), hqDead = R.buildings.some(function (b) { return b.k === 'hq' && b.dead; });
   R.stars = R.online && R.online.commandVersion === 1 ? Math.floor(pct * 5) : (pct >= .5 ? 1 : 0) + (hqDead ? 1 : 0) + (pct >= 1 ? 1 : 0); R.pct = pct;
-  var ducksLeft = R.ducks.some(function (t) { return !t.dead; }) || R.troops.some(function (t) { return !t.dead && t.side === 'duck'; }) || Object.keys(R.army).some(function (k) { return R.army[k] > 0; }) || HERO_KEYS.some(function (k) { return R.heroes[k] && R.heroes[k].state === 'ready'; });
+  var ducksLeft = R.ducks.some(function (t) { return !t.dead; }) || R.troops.some(function (t) { return !t.dead && t.side === 'duck'; }) || (R.ally && R.ally.length && !R.allyUsed) || Object.keys(R.army).some(function (k) { return R.army[k] > 0; }) || HERO_KEYS.some(function (k) { return R.heroes[k] && R.heroes[k].state === 'ready'; });
   if (pct >= 1 || R.time <= 0 || (R.started && !ducksLeft)) endRaid();
 }
 function endRaid() {

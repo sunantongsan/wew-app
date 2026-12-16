@@ -72,6 +72,7 @@ var B = {
   watergun:      { name: 'ปืนฉีดน้ำต่อสู้อากาศ', size: 2, turret: 'watergun',  hp: 600, res: 'honey', cost: 22000, time: 60, kind: 'defense', range: 9, dmg: 60, rate: 1, shot: 'water', air: true, unlock: 4, max: [0, 0, 0, 1, 1, 2, 2, 3] },
   chili:         { name: 'ป้อมเชฟพริกไฟ',       size: 2, turret: 'chili',      hp: 650, res: 'honey', cost: 40000, time: 90, kind: 'defense', range: 5, dmg: 40, rate: 0.55, shot: 'chili', ground: true, air: true, unlock: 6, max: [0, 0, 0, 0, 0, 1, 1, 2] },
   flamecrew:     { name: 'ป้อมเป็ดพ่นไฟ', size: 2, turret: 'flamecrew', hp: 720, res: 'honey', cost: 32000, time: 90, kind: 'defense', range: 4.2, dmg: 55, rate: 1.15, shot: 'flamefan', ground: true, unlock: 7, max: [0, 0, 0, 0, 0, 0, 1, 1, 2] },
+  alliance:      { name: 'รังพันธมิตร', size: 3, art: 'alliance', hp: 1000, res: 'honey', cost: 12000, time: 3600, kind: 'alliance', unlock: 3, free: true, max: [0, 0, 1, 1, 1, 1, 1, 1] },
   wall:          { name: 'กำแพง',               size: 1, wall: true,           hp: 300, res: 'honey', cost: 50, time: 0, kind: 'wall', max: [0, 25, 50, 75, 100, 125, 150, 175] }
 };
 Object.keys(B).forEach(function (k) { B[k].key = k; });
@@ -91,6 +92,7 @@ function bMaxLv(k, hqLv) {
   // HQ 10 and 15 each open two ranks so towers catch up with the house at 15.
   if (k === 'carrottower') return clamp(hqLv - 2 + Number(hqLv >= 10) + Number(hqLv >= 15), 0, MAX_LV);
   if (k === 'fitness') return Math.min(5, hqLv);
+  if (k === 'alliance') return clamp(Math.floor((hqLv - 1) / 2), 0, 5);   // nest levels 1-5 open at HQ 3, 5, 7, 9, 11
   if (k === 'mortar' && hqLv >= MAX_LV) return TOASTER_LEVELS;
   return k === 'hq' ? MAX_LV : Math.min(MAX_LV, hqLv + (B[k].kind === 'wall' ? 0 : 1)); }
 

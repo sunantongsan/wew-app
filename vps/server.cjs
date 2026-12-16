@@ -6,7 +6,7 @@ const {Worker}=require('node:worker_threads');
 const {RaidStore,zero}=require('./store.cjs');
 
 const ops=new Set(['uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard','visitBase',
-  'allianceState','allianceInfo','allianceList','allianceJoin','allianceCreate','allianceLeave','allianceChat','allianceStars','allianceClaim']);
+  'allianceState','allianceInfo','allianceList','allianceJoin','allianceCreate','allianceLeave','allianceChat','allianceStars','allianceClaim','allianceRequest','allianceDonate','allianceNestUse','allianceRole','allianceKick','allianceAccept','allianceSettings']);
 const prefix='/duck-war/v1/';
 let adKeys, refreshKeysAt=0;
 async function verifyRaidVideo(raw) {

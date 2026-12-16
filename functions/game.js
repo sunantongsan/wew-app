@@ -18,7 +18,8 @@ return { B,U,AID_KEYS,maxCount,bMaxLv,rng, limits(layout) {
   for(var tick=0;tick<=ticks;tick++){
     while(i<events.length && events[i].t===tick) {
       var e=events[i++]; if(R.over) throw Error('event after end');
-      if(e.aid !== undefined){if(!castAid(e.aid,e.x,e.y)) throw Error('aid');}
+      if(e.ally === 1){if(!deployAlly(e.x,e.y)) throw Error('ally');}
+      else if(e.aid !== undefined){if(!castAid(e.aid,e.x,e.y)) throw Error('aid');}
       else if(e.order !== undefined){if(!applyRaidOrder(e)) throw Error('order');}
       else if(e.skill){if(!heroSkill(e.k)) throw Error('skill');}
       else {R.pick=e.k;if(!deploy(e.x,e.y)) throw Error('deployment');}
@@ -27,7 +28,7 @@ return { B,U,AID_KEYS,maxCount,bMaxLv,rng, limits(layout) {
     raidTick(.05); R.fx.length=0;
   }
   if(i!==events.length) throw Error('event order');
-  return {stars:R.stars||0,pct:R.pct||0,taken:R.taken};
+  return {stars:R.stars||0,pct:R.pct||0,taken:R.taken,allyUsed:!!R.allyUsed,guardsLost:nestGuardsLost()};
 }};
 `);
 const game = factory();
@@ -86,7 +87,9 @@ function replay(base,events,ticks,elapsed){
   let last=0;
   for(const e of events){
     if(!e || !Number.isInteger(e.t)||e.t<last||e.t>ticks) throw Error('event');
-    if(e.aid !== undefined){
+    if(e.ally !== undefined){
+      if(e.ally!==1 || !Array.isArray(base.ally) || !base.ally.length || ![e.x,e.y].every(Number.isFinite)) throw Error('ally');
+    }else if(e.aid !== undefined){
       if(!base.aids || !game.AID_KEYS.includes(e.aid) || ![e.x,e.y].every(Number.isFinite)) throw Error('aid');
     }else if(e.order !== undefined){
       if(base.commandVersion!==1 || !Number.isSafeInteger(e.order) || e.order<0 ||

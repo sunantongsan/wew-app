@@ -78,7 +78,7 @@ function villageLayout(i,hq,random) {
   const defensePosts=[[x+1,y+1],[x+width-3,y+height-3],[x+width-3,y+1],[x+1,y+height-3]];
   let post=style;
   for(const [k,b] of Object.entries(game.B)){
-    if(k==='hq'||k==='wall'||(b.unlock||1)>hq) continue;
+    if(k==='hq'||k==='wall'||k==='alliance'||(b.unlock||1)>hq) continue;   // helper bases have no alliance nest
     const count=game.maxCount(k,hq);
     for(let j=0;j<count;j++){
       const anchor=b.kind==='defense'?defensePosts[post++%4]:b.kind==='make'?district.farm:b.kind==='store'?district.vault:district.camp;
@@ -167,7 +167,7 @@ function plannedLayout(slot,hq,random) {
   settle('hq',cx,cy,hq,0);
   const groups={defense:[],store:[],make:[],other:[]};
   for(const [k,b] of Object.entries(game.B)){
-    if(k==='hq' || k==='wall' || (b.unlock||1)>hq) continue;
+    if(k==='hq' || k==='wall' || k==='alliance' || (b.unlock||1)>hq) continue;
     const g=b.kind==='defense'?'defense':b.kind==='store'?'store':b.kind==='make'?'make':'other';
     for(let j=0,n=count(k);j<n;j++) groups[g].push(k);
   }

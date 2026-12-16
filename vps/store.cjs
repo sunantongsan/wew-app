@@ -3,13 +3,16 @@ const {DatabaseSync} = require('node:sqlite');
 const {createHash, randomInt, randomUUID} = require('node:crypto');
 const {game, amounts, validLayout, stock, loot, LOCK, settlement, roster} = require('../functions/game');
 const {bot,botName,BOT_COUNT,BOT_LAYOUT_VERSION} = require('../functions/bots');
+const INACTIVE_MS = 7 * 86400000;   // a week away: the base is left alone in matchmaking
 const zero = () => ({stars:0, pct:0, taken:amounts(() => 0)});
 function reject(message, status=409) { throw Object.assign(new Error(message), {status}); }
 function checked(fn) { try { return fn(); } catch { reject('ข้อมูลฐานหรือกองทัพไม่ถูกต้อง',400); } }
 
 // Clients predating fitness render a lab of identical size and HP on this tile.
 function supportsFitness(version) { return version === 1 || version === 2; }
-function opponentLayout(layout, version, carrotVersion) {
+function opponentLayout(layout, version, carrotVersion, allianceVersion) {
+  // Clients before the alliance patch do not know the nest building.
+  if (allianceVersion !== 1) layout = layout.filter(b => b.k !== 'alliance');
   return layout.map(b => {
     if (b.k === 'fitness' && !supportsFitness(version)) return {...b, k:'lab'};
     if (b.k === 'carrottower' && carrotVersion !== 2) {
@@ -131,10 +134,11 @@ class RaidStore {
     const recent=Array.isArray(d.skip)?d.skip.slice(-12).filter(id=>typeof id==='string'):[];
     return this.atomic(()=>{
       const draw=this.sql(`SELECT p.id FROM players p WHERE p.id<>? AND p.online<=? AND p.shield<=? AND p.locked<=?
+        AND (p.bot=1 OR p.online>=?)
         AND (?=0 OR p.bot=1) AND NOT EXISTS (
           SELECT 1 FROM scout_history h WHERE h.owner=? AND h.bots_only=? AND h.target=p.id)
         ORDER BY p.id IN (SELECT value FROM json_each(?)),random() LIMIT 1`);
-      const pick=(avoid)=>draw.get(uid,t,t,t,botsOnly,uid,botsOnly,JSON.stringify(avoid));
+      const pick=(avoid)=>draw.get(uid,t,t,t,t-INACTIVE_MS,botsOnly,uid,botsOnly,JSON.stringify(avoid));
       let target=pick(recent);
       if(!target){
         // Start a fresh shuffle after every available village has been shown.
@@ -145,7 +149,7 @@ class RaidStore {
       if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
       this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion)};
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
     });
   }
   startAttack(uid,d,t) {
@@ -161,11 +165,13 @@ class RaidStore {
         reject('มีผลการบุกกำลังตรวจจำนวนมาก กรุณาลองเริ่มบุกอีกครั้ง',503);
       const me=this.player(uid), p=this.player(d.target);
       if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
+      if (!p.isBot && d.allianceVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์พันธมิตรก่อนบุกผู้เล่น');
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
       const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+LOCK;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
+      if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
       return {id,battle,remaining:LOCK};
@@ -220,6 +226,7 @@ class RaidStore {
         result.videoTicket=randomUUID(); result.offerUntil=t+86400000;
         this.sql('INSERT INTO raid_videos(ticket,attack,issued) VALUES(?,?,?)').run(result.videoTicket,id,t);
       }
+      if(timely) this.allianceSettle(a.owner,a.target,battle,sim||{});
       this.sql('UPDATE attacks SET result=?,input=NULL,battle=NULL WHERE id=?').run(JSON.stringify(result),id);
     });
   }
@@ -265,7 +272,7 @@ class RaidStore {
       WHERE bot=0 AND json_extract(state,'$.visitKey')=?`).get(d.visitKey);
     if(!row) reject('ไม่พบฐานผู้เล่น',404);
     return {name:row.name,hq:row.hq,ground:row.ground||0,medals:row.medals,
-      layout:opponentLayout(JSON.parse(row.layout),d.fitnessVersion,d.carrotVersion)};
+      layout:opponentLayout(JSON.parse(row.layout),d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
   }
   getLeaderboard(uid) {
     const rows=this.sql(`SELECT id,(${rankedScore}) score,json_extract(state,'$.name') name,
@@ -283,9 +290,12 @@ class RaidStore {
 // ---------------- Alliances (พันธมิตร) ----------------
 // Up to 10 members. While real players are few, helper ducks (existing bot bases) fill about half of each
 // alliance and leave one by one as real players join. Chat is preset messages only: the server stores a number.
-const ALLIANCE_MAX=10, ALLIANCE_BOTS=true, ALLIANCE_MIN_HQ=3, CHAT_KEEP=120;
+// The nest (alliance building) holds donated troops: they land with the owner's raid or defend the owner's base.
+const ALLIANCE_MAX=10, ALLIANCE_BOTS=true, ALLIANCE_TROOPS=true, ALLIANCE_MIN_HQ=3, CHAT_KEEP=120;
 const BOT_MESSAGES=[0,1,2,3,4,5,6,7,8,9];   // preset ids helper ducks may post (no shop, video or spending nudges)
-const PRESET_COUNT=16, BADGES=12;
+const PRESET_COUNT=16, BADGES=12, DESC_COUNT=8, TYPES=['open','request','closed'];
+const NEST_SPACE=[0,10,15,20,25,30], REQUEST_EVERY=600000, DONOR_UNITS=5, HELPER_DELAY=25000;
+const ROLES=['member','elder','co','leader'];
 const STARTERS=[
   ['กองพันเป็ดทอง',0,3,6],['ก๊วนก้าบริมคลอง',1,3,6],['เป็ดซ่าท้าลุย',2,4,8],['ขนฟูไม่กลัวใคร',3,4,8],
   ['หน่วยไข่เจียว',4,5,9],['พันธมิตรบึงใหญ่',5,6,10],['เป็ดเหล็กหัวแข็ง',6,7,11],['สายลมปีกเร็ว',7,8,12],
@@ -293,8 +303,21 @@ const STARTERS=[
 ];
 function bangkokDay(t){return new Date(t+7*3600000).toISOString().slice(0,10);}
 function allianceGoal(members){return 12+members*6;}
-function allianceReward(hq){return {honey:1500*hq,veggie:1500*hq,syrup:hq>=5?15*hq:0};}
+function allianceLevel(xp){return Math.min(10,1+Math.floor(Math.sqrt(Math.max(0,xp)/40)));}
+function allianceLevelXp(level){return level>=10?null:40*level*level;}
+function allianceReward(hq,level){const k=1+.05*(level-1);
+  return {honey:Math.round(1500*hq*k),veggie:Math.round(1500*hq*k),syrup:hq>=5?Math.round(15*hq*k):0};}
 function seeded(seed){let x=seed>>>0||1;return()=>{x^=x<<13;x>>>=0;x^=x>>17;x^=x<<5;x>>>=0;return x/4294967296;};}
+function allyKey(pid){return createHash('sha256').update('ally:'+pid).digest('hex').slice(0,10);}
+function rank(role){return Math.max(0,ROLES.indexOf(role));}
+function nestLevel(layout){return (layout||[]).find(b=>b.k==='alliance')?.lv||0;}
+function troopSpace(k){return game.U[k]?.space||1;}
+function nestLoad(troops){return troops.reduce((n,u)=>n+troopSpace(u.k),0);}
+function fitnessCap(layout){return (layout||[]).reduce((m,b)=>b.k==='fitness'?Math.max(m,b.lv):m,0);}
+function donatable(k,layout){
+  const u=Object.hasOwn(game.U,k)&&game.U[k];
+  return !!u && !u.hero && !u.hidden && (u.unlock||1)<=game.limits(layout).yard;
+}
 const allianceMethods={
   allianceSetup(){
     this.db.exec(`CREATE TABLE IF NOT EXISTS alliances(id TEXT PRIMARY KEY, name TEXT NOT NULL, badge INTEGER NOT NULL,
@@ -304,20 +327,34 @@ const allianceMethods={
         joined INTEGER NOT NULL, claimed TEXT, given TEXT, chat_at INTEGER NOT NULL DEFAULT 0);
       CREATE INDEX IF NOT EXISTS alliance_roster ON alliance_members(alliance);
       CREATE TABLE IF NOT EXISTS alliance_chat(alliance TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL,
-        who TEXT NOT NULL, kind TEXT NOT NULL, msg INTEGER NOT NULL, PRIMARY KEY(alliance,seq));`);
+        who TEXT NOT NULL, kind TEXT NOT NULL, msg INTEGER NOT NULL, PRIMARY KEY(alliance,seq));
+      CREATE TABLE IF NOT EXISTS alliance_nest(player TEXT PRIMARY KEY, troops TEXT NOT NULL, next INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS alliance_requests(id INTEGER PRIMARY KEY AUTOINCREMENT, alliance TEXT NOT NULL, player TEXT NOT NULL,
+        at INTEGER NOT NULL, cap INTEGER NOT NULL, got INTEGER NOT NULL, open INTEGER NOT NULL, donors TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS open_requests ON alliance_requests(alliance) WHERE open=1;
+      CREATE TABLE IF NOT EXISTS alliance_joinreqs(alliance TEXT NOT NULL, player TEXT NOT NULL, at INTEGER NOT NULL,
+        PRIMARY KEY(alliance,player));`);
+    const add=(table,col,def)=>{
+      if(!this.db.prepare(`PRAGMA table_info(${table})`).all().some(c=>c.name===col)) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+    };
+    add('alliances','xp','INTEGER NOT NULL DEFAULT 0'); add('alliances','type',"TEXT NOT NULL DEFAULT 'open'");
+    add('alliances','min_hq','INTEGER NOT NULL DEFAULT 3'); add('alliances','descr','INTEGER NOT NULL DEFAULT 0');
+    add('alliances','botinfo',"TEXT NOT NULL DEFAULT '{}'");
+    add('alliance_members','donated','INTEGER NOT NULL DEFAULT 0'); add('alliance_members','received','INTEGER NOT NULL DEFAULT 0');
+    add('alliance_members','req_at','INTEGER NOT NULL DEFAULT 0');
     const t=Date.now();
     STARTERS.forEach(([name,badge,lo,hi],i)=>{
       const id='starter-'+(i+1);
       if(this.sql('SELECT 1 FROM alliances WHERE id=?').get(id)) return;
-      this.sql('INSERT INTO alliances VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,name,badge,lo,hi,1,'[]',
-        JSON.stringify({day:bangkokDay(t),stars:0}),t,0,t);
+      this.sql(`INSERT INTO alliances(id,name,badge,lo,hi,starter,bots,mission,tick,seq,created,min_hq)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,name,badge,lo,hi,1,'[]',JSON.stringify({day:bangkokDay(t),stars:0}),t,0,t,3);
     });
   },
   allianceRow(id){const a=this.sql('SELECT * FROM alliances WHERE id=?').get(id); if(!a) return null;
-    return {...a,bots:JSON.parse(a.bots),mission:JSON.parse(a.mission)};},
-  allianceSave(a){this.sql('UPDATE alliances SET bots=?,mission=?,tick=?,seq=? WHERE id=?')
-    .run(JSON.stringify(a.bots),JSON.stringify(a.mission),a.tick,a.seq,a.id);},
-  allianceReal(id){return this.sql('SELECT player,role,joined,claimed FROM alliance_members WHERE alliance=? ORDER BY joined').all(id);},
+    return {...a,bots:JSON.parse(a.bots),mission:JSON.parse(a.mission),botinfo:JSON.parse(a.botinfo||'{}')};},
+  allianceSave(a){this.sql('UPDATE alliances SET bots=?,mission=?,tick=?,seq=?,xp=?,botinfo=? WHERE id=?')
+    .run(JSON.stringify(a.bots),JSON.stringify(a.mission),a.tick,a.seq,a.xp,JSON.stringify(a.botinfo),a.id);},
+  allianceReal(id){return this.sql('SELECT * FROM alliance_members WHERE alliance=? ORDER BY joined').all(id);},
   allianceSay(a,t,who,kind,msg){
     a.seq++;
     this.sql('INSERT INTO alliance_chat VALUES(?,?,?,?,?,?)').run(a.id,a.seq,t,who,kind,msg);
@@ -327,7 +364,7 @@ const allianceMethods={
   allianceBots(id,t,quiet){
     const a=this.allianceRow(id), real=this.allianceReal(id).length;
     const want=ALLIANCE_BOTS ? Math.max(0,Math.min(5,6-real,ALLIANCE_MAX-real)) : 0;
-    while(a.bots.length>want){const gone=a.bots.pop(); if(!quiet) this.allianceSay(a,t,gone,'leave',0);}
+    while(a.bots.length>want){const gone=a.bots.pop(); delete a.botinfo[gone]; if(!quiet) this.allianceSay(a,t,gone,'leave',0);}
     if(a.bots.length<want){
       const pool=this.sql(`SELECT id FROM players WHERE bot=1 AND json_extract(state,'$.hq') BETWEEN ? AND ?
         AND id NOT IN (SELECT value FROM alliances, json_each(alliances.bots)) ORDER BY random() LIMIT ?`).all(a.lo,a.hi,want-a.bots.length);
@@ -335,7 +372,7 @@ const allianceMethods={
     }
     this.allianceSave(a); return a;
   },
-  // Helper ducks act while nobody is looking: a few messages and mission stars, mostly in Thai daytime.
+  // Helper ducks act while nobody is looking: a few messages, mission stars and troops for open requests.
   allianceTick(a,t){
     const day=bangkokDay(t);
     if(a.mission.day!==day) a.mission={day,stars:0};
@@ -349,10 +386,50 @@ const allianceMethods={
       }
     }
     if(last>Math.floor(a.tick/H)) a.tick=last*H;
+    if(ALLIANCE_TROOPS && a.bots.length) this.allianceHelpers(a,t);
     this.allianceSave(a);
   },
-  // A helper duck greets each newcomer, so a fresh alliance never opens to a silent chat.
-  allianceWelcome(a,t){ if(a.bots.length) this.allianceSay(a,t+1,a.bots[Math.floor(Math.random()*a.bots.length)],'msg',9); },
+  // One helper duck answers an open request every 25 s, each with up to five troops the requester could train.
+  allianceHelpers(a,t){
+    for(const r of this.sql('SELECT * FROM alliance_requests WHERE alliance=? AND open=1').all(a.id)){
+      const donors=JSON.parse(r.donors), owner=this.player(r.player); if(!owner) continue;
+      const turns=Math.min(a.bots.length,Math.floor((t-r.at)/HELPER_DELAY));
+      const kinds=Object.keys(game.U).filter(k=>donatable(k,owner.layout)).sort((x,y)=>(game.U[x].unlock||1)-(game.U[y].unlock||1));
+      if(!kinds.length) continue;
+      for(let i=0;i<turns && r.open;i++){
+        const bot=a.bots[i]; if(donors[bot]) continue;
+        const pickFrom=kinds.slice(-3), random=seeded(r.id*7919+i);
+        let given=0;
+        while(given<DONOR_UNITS){
+          const k=pickFrom[Math.floor(random()*pickFrom.length)], fit=r.cap-r.got;
+          const choice=troopSpace(k)<=fit ? k : kinds.find(q=>troopSpace(q)<=fit);
+          if(!choice) break;
+          if(!this.allianceGive(a,r,bot,owner.id||r.player,choice,0,t,true)) break;
+          given++;
+        }
+        donors[bot]=given||1; if(given) a.botinfo[bot]={...(a.botinfo[bot]||{}),donated:(a.botinfo[bot]?.donated||0)+given};
+        this.sql('UPDATE alliance_requests SET donors=? WHERE id=?').run(JSON.stringify(donors),r.id);
+        r.donors=JSON.stringify(donors);
+      }
+    }
+  },
+  nestOf(pid){const row=this.sql('SELECT * FROM alliance_nest WHERE player=?').get(pid);
+    return row?{troops:JSON.parse(row.troops),next:row.next}:{troops:[],next:1};},
+  nestSave(pid,nest){this.sql('INSERT INTO alliance_nest VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET troops=excluded.troops,next=excluded.next')
+    .run(pid,JSON.stringify(nest.troops),nest.next);},
+  // Put one troop into a requester's nest. Returns false when it no longer fits.
+  allianceGive(a,r,donor,owner,k,rankValue,t,helper){
+    const p=this.player(r.player); if(!p) return false;
+    const nest=this.nestOf(r.player), cap=NEST_SPACE[nestLevel(p.layout)]||0, space=troopSpace(k);
+    if(nestLoad(nest.troops)+space>cap || r.got+space>r.cap) return false;
+    nest.troops.push({id:nest.next++,k,rank:rankValue}); this.nestSave(r.player,nest);
+    r.got+=space; if(r.got>=r.cap || nestLoad(nest.troops)>=cap) r.open=0;
+    this.sql('UPDATE alliance_requests SET got=?,open=? WHERE id=?').run(r.got,r.open,r.id);
+    this.sql('UPDATE alliance_members SET received=received+1 WHERE player=?').run(r.player);
+    if(!helper) this.sql('UPDATE alliance_members SET donated=donated+1 WHERE player=?').run(donor);
+    a.xp=(a.xp||0)+1;
+    return true;
+  },
   allianceMine(uid){return this.sql('SELECT * FROM alliance_members WHERE player=?').get(uid);},
   alliancePlayer(uid){
     const p=this.player(uid); if(!p) reject('กรุณาซิงก์ฐานก่อน');
@@ -361,46 +438,83 @@ const allianceMethods={
   },
   allianceView(uid,id,t){
     const a=this.allianceRow(id); this.allianceTick(a,t);
-    const real=this.allianceReal(id), me=this.allianceMine(uid);
-    const member=(pid,role)=>{const p=this.player(pid)||{}; const bot=!!p.isBot;
+    const real=this.allianceReal(id), me=this.allianceMine(uid), mine=!!me && me.alliance===id;
+    const member=(pid,m)=>{const p=this.player(pid)||{}; const bot=!!p.isBot, info=bot?a.botinfo[pid]||{}:m;
       const online=bot ? parseInt(createHash('sha256').update(pid+':'+Math.floor(t/1800000)).digest('hex').slice(0,8),16)/4294967296<.45 : (p.onlineUntil||0)>t;
-      return {id:pid===uid?'me':createHash('sha256').update('ally:'+pid).digest('hex').slice(0,10),name:p.name||'ฐานเป็ด',hq:p.hq||1,medals:p.medals||0,role,online};};
-    const members=real.map(m=>member(m.player,m.role)).concat(a.bots.map(b=>member(b,'member')));
+      return {id:pid===uid?'me':allyKey(pid),name:p.name||'ฐานเป็ด',hq:p.hq||1,medals:p.medals||0,role:(bot?info.role:m.role)||'member',online,
+        donated:info.donated||0,received:info.received||0};};
+    const members=real.map(m=>member(m.player,m)).concat(a.bots.map(b=>member(b,null)));
     const names=new Map(); for(const m of real) names.set(m.player,this.player(m.player)?.name||'ฐานเป็ด');
-    const chat=this.sql('SELECT seq,at,who,kind,msg FROM alliance_chat WHERE alliance=? ORDER BY seq DESC LIMIT 40').all(id).reverse()
-      .map(c=>({seq:c.seq,at:c.at,mine:c.who===uid,name:names.get(c.who)||this.player(c.who)?.name||'ฐานเป็ด',kind:c.kind,msg:c.msg}));
-    const goal=allianceGoal(members.length), done=a.mission.stars>=goal;
-    return {id:a.id,name:a.name,badge:a.badge,lo:a.lo,hi:a.hi,max:ALLIANCE_MAX,members,chat,seq:a.seq,
-      role:me&&me.alliance===id?me.role:null,
-      mission:{stars:Math.min(a.mission.stars,goal),goal,done,claimed:!!me && me.claimed===a.mission.day}};
+    const joinreqs=new Set(this.sql('SELECT player FROM alliance_joinreqs WHERE alliance=?').all(id).map(r=>r.player));
+    const chat=mine ? this.sql('SELECT seq,at,who,kind,msg FROM alliance_chat WHERE alliance=? ORDER BY seq DESC LIMIT 40').all(id).reverse()
+      .map(c=>{
+        const line={seq:c.seq,at:c.at,mine:c.who===uid,name:names.get(c.who)||this.player(c.who)?.name||'ฐานเป็ด',kind:c.kind,msg:c.msg};
+        if(c.kind==='request'){
+          const r=this.sql('SELECT * FROM alliance_requests WHERE id=?').get(c.msg);
+          if(!r) return null;
+          const donors=JSON.parse(r.donors);
+          line.req={id:r.id,got:r.got,cap:r.cap,open:!!r.open,given:donors[uid]||0,limit:DONOR_UNITS};
+        }
+        if(c.kind==='joinreq') { line.who=allyKey(c.who); line.pending=joinreqs.has(c.who); line.hq=this.player(c.who)?.hq||1; }
+        if(c.kind==='promote'||c.kind==='demote'||c.kind==='kick') line.role=ROLES[c.msg]||'member';
+        return line;
+      }).filter(Boolean) : [];
+    const goal=allianceGoal(members.length), done=a.mission.stars>=goal, level=allianceLevel(a.xp||0);
+    const view={id:a.id,name:a.name,badge:a.badge,lo:a.lo,hi:a.hi,max:ALLIANCE_MAX,members,chat,seq:a.seq,
+      type:a.type,minHq:a.min_hq,desc:a.descr,level,xp:a.xp||0,nextXp:allianceLevelXp(level),
+      role:mine?me.role:null,
+      mission:{stars:Math.min(a.mission.stars,goal),goal,done,claimed:mine && me.claimed===a.mission.day}};
+    if(mine){
+      const p=this.player(uid), nest=this.nestOf(uid);
+      view.nest={cap:NEST_SPACE[nestLevel(p?.layout)]||0,troops:nest.troops.map(({k,rank})=>({k,rank})),
+        requestAt:me.req_at+REQUEST_EVERY,troopsOn:ALLIANCE_TROOPS};
+    }
+    return view;
   },
   allianceState(uid,d,t){
     const me=this.allianceMine(uid);
-    if(!me) return {none:true,minHq:ALLIANCE_MIN_HQ};
+    if(!me){
+      const nest=this.nestOf(uid);
+      return {none:true,minHq:ALLIANCE_MIN_HQ,nest:{cap:0,troops:nest.troops.map(({k,rank})=>({k,rank}))}};
+    }
     return {alliance:this.allianceView(uid,me.alliance,t)};
   },
-  // Look at another alliance before joining: members and mission, without its chat.
+  // Look at another alliance before joining: members, rules and level, without its chat.
   allianceInfo(uid,d,t){
     if(!this.allianceRow(String(d.id||''))) reject('ไม่พบพันธมิตรนี้',404);
     const me=this.allianceMine(uid), view=this.allianceView(uid,String(d.id),t);
-    return {info:{...view,chat:[],mine:!!me && me.alliance===view.id,inAlliance:!!me}};
+    const asked=!!this.sql('SELECT 1 FROM alliance_joinreqs WHERE alliance=? AND player=?').get(view.id,uid);
+    delete view.nest;
+    return {info:{...view,chat:[],mine:!!me && me.alliance===view.id,inAlliance:!!me,asked}};
   },
   allianceList(uid,d,t){
     const p=this.alliancePlayer(uid), q=typeof d.q==='string'?d.q.trim().slice(0,20):'';
     const rows=this.sql(`SELECT a.*, (SELECT count(*) FROM alliance_members m WHERE m.alliance=a.id) real FROM alliances a
       WHERE (?='' OR instr(lower(a.name),lower(?))>0) ORDER BY abs((a.lo+a.hi)/2.0-?) , real DESC LIMIT 40`).all(q,q,p.hq||3);
-    return {list:rows.map(r=>({id:r.id,name:r.name,badge:r.badge,lo:r.lo,hi:r.hi,
-      count:r.real+JSON.parse(r.bots).length,max:ALLIANCE_MAX})).filter(r=>r.count<r.max || q)};
+    return {list:rows.map(r=>({id:r.id,name:r.name,badge:r.badge,lo:r.lo,hi:r.hi,type:r.type,minHq:r.min_hq,level:allianceLevel(r.xp||0),
+      count:r.real+JSON.parse(r.bots).length,max:ALLIANCE_MAX})).filter(r=>q || (r.count<r.max && r.type!=='closed' && r.minHq<=(p.hq||3)))};
+  },
+  allianceAdmit(a,pid,t){
+    this.sql('INSERT INTO alliance_members(player,alliance,role,joined) VALUES(?,?,?,?)').run(pid,a.id,this.allianceReal(a.id).length?'member':'leader',t);
+    this.sql('DELETE FROM alliance_joinreqs WHERE player=?').run(pid);
+    const b=this.allianceBots(a.id,t,false); this.allianceSay(b,t,pid,'join',0); this.allianceWelcome(b,t); this.allianceSave(b);
   },
   allianceJoin(uid,d,t){
     return this.atomic(()=>{
-      this.alliancePlayer(uid);
+      const p=this.alliancePlayer(uid);
       if(this.allianceMine(uid)) reject('คุณอยู่ในพันธมิตรแล้ว');
       const a=this.allianceRow(String(d.id||'')); if(!a) reject('ไม่พบพันธมิตรนี้',404);
-      const real=this.allianceReal(a.id).length;
-      if(real>=ALLIANCE_MAX) reject('พันธมิตรนี้เต็มแล้ว');
-      this.sql('INSERT INTO alliance_members(player,alliance,role,joined) VALUES(?,?,?,?)').run(uid,a.id,real?'member':'leader',t);
-      const b=this.allianceBots(a.id,t,false); this.allianceSay(b,t,uid,'join',0); this.allianceWelcome(b,t); this.allianceSave(b);
+      if(this.allianceReal(a.id).length>=ALLIANCE_MAX) reject('พันธมิตรนี้เต็มแล้ว');
+      if((p.hq||1)<a.min_hq) reject('บ้านเป็ดยังไม่ถึงเลเวลที่พันธมิตรนี้กำหนด');
+      if(a.type==='closed') reject('พันธมิตรนี้ปิดรับสมาชิก');
+      if(a.type==='request'){
+        if(!this.sql('SELECT 1 FROM alliance_joinreqs WHERE alliance=? AND player=?').get(a.id,uid)){
+          this.sql('INSERT INTO alliance_joinreqs VALUES(?,?,?)').run(a.id,uid,t);
+          this.allianceSay(a,t,uid,'joinreq',0); this.allianceSave(a);
+        }
+        return {asked:true};
+      }
+      this.allianceAdmit(a,uid,t);
       return {alliance:this.allianceView(uid,a.id,t)};
     });
   },
@@ -412,26 +526,99 @@ const allianceMethods={
       if(name.length<2) reject('ตั้งชื่อพันธมิตรอย่างน้อย 2 ตัวอักษร');
       if(this.sql('SELECT 1 FROM alliances WHERE lower(name)=lower(?)').get(name)) reject('ชื่อนี้มีคนใช้แล้ว');
       const badge=Number.isInteger(d.badge)&&d.badge>=0&&d.badge<BADGES?d.badge:0, hq=p.hq||3, id=randomUUID();
-      this.sql('INSERT INTO alliances VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,name,badge,Math.max(3,hq-1),Math.min(15,hq+1),0,'[]',
-        JSON.stringify({day:bangkokDay(t),stars:0}),t,0,t);
+      const type=TYPES.includes(d.type)?d.type:'open', minHq=Number.isInteger(d.minHq)?Math.max(3,Math.min(15,d.minHq)):3;
+      const descr=Number.isInteger(d.desc)&&d.desc>=0&&d.desc<DESC_COUNT?d.desc:0;
+      this.sql(`INSERT INTO alliances(id,name,badge,lo,hi,starter,bots,mission,tick,seq,created,type,min_hq,descr)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,name,badge,Math.max(3,hq-1),Math.min(15,hq+1),0,'[]',
+        JSON.stringify({day:bangkokDay(t),stars:0}),t,0,t,type,minHq,descr);
+      this.sql('DELETE FROM alliance_joinreqs WHERE player=?').run(uid);
       this.sql('INSERT INTO alliance_members(player,alliance,role,joined) VALUES(?,?,?,?)').run(uid,id,'leader',t);
       const a=this.allianceBots(id,t,true); this.allianceSay(a,t,uid,'create',0); this.allianceWelcome(a,t); this.allianceSave(a);
       return {alliance:this.allianceView(uid,id,t)};
     });
   },
+  allianceDepart(pid,a,t,kind){
+    const me=this.allianceMine(pid);
+    this.sql('DELETE FROM alliance_members WHERE player=?').run(pid);
+    this.sql('UPDATE alliance_requests SET open=0 WHERE player=? AND open=1').run(pid);
+    const real=this.allianceReal(a.id);
+    this.allianceSay(a,t,pid,kind,0); this.allianceSave(a);
+    if(!real.length && !a.starter){
+      for(const q of ['DELETE FROM alliance_chat WHERE alliance=?','DELETE FROM alliance_joinreqs WHERE alliance=?',
+        'DELETE FROM alliance_requests WHERE alliance=?','DELETE FROM alliances WHERE id=?']) this.sql(q).run(a.id);
+      return;
+    }
+    if(me && me.role==='leader' && real.length){
+      const next=real.slice().sort((x,y)=>rank(y.role)-rank(x.role)||x.joined-y.joined)[0];
+      this.sql("UPDATE alliance_members SET role='leader' WHERE player=?").run(next.player);
+    }
+    this.allianceBots(a.id,t,false);
+  },
   allianceLeave(uid,d,t){
     return this.atomic(()=>{
       const me=this.allianceMine(uid); if(!me) return {none:true,minHq:ALLIANCE_MIN_HQ};
-      this.sql('DELETE FROM alliance_members WHERE player=?').run(uid);
-      const a=this.allianceRow(me.alliance), real=this.allianceReal(a.id);
-      this.allianceSay(a,t,uid,'leave',0); this.allianceSave(a);
-      if(!real.length && !a.starter){
-        this.sql('DELETE FROM alliance_chat WHERE alliance=?').run(a.id); this.sql('DELETE FROM alliances WHERE id=?').run(a.id);
-      } else {
-        if(me.role==='leader' && real.length) this.sql("UPDATE alliance_members SET role='leader' WHERE player=?").run(real[0].player);
-        this.allianceBots(a.id,t,false);
-      }
+      this.allianceDepart(uid,this.allianceRow(me.alliance),t,'leave');
       return {none:true,minHq:ALLIANCE_MIN_HQ};
+    });
+  },
+  // Find a member (real or helper) by the opaque id the client sees.
+  allianceTarget(a,key){
+    const real=this.allianceReal(a.id).find(m=>allyKey(m.player)===key);
+    if(real) return {pid:real.player,role:real.role,bot:false};
+    const bot=a.bots.find(b=>allyKey(b)===key);
+    if(bot) return {pid:bot,role:a.botinfo[bot]?.role||'member',bot:true};
+    reject('ไม่พบสมาชิกนี้',404);
+  },
+  allianceRole(uid,d,t){
+    return this.atomic(()=>{
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      const a=this.allianceRow(me.alliance), target=this.allianceTarget(a,String(d.who||'')), role=String(d.role||'');
+      if(!ROLES.includes(role) || target.pid===uid) reject('เปลี่ยนยศนี้ไม่ได้');
+      const mine=rank(me.role), theirs=rank(target.role), next=rank(role);
+      if(role==='leader'){
+        if(me.role!=='leader' || target.bot) reject('เปลี่ยนยศนี้ไม่ได้');
+        this.sql("UPDATE alliance_members SET role='co' WHERE player=?").run(uid);
+      } else if(mine<2 || theirs>=mine || next>=mine) reject('ยศของคุณเปลี่ยนยศสมาชิกนี้ไม่ได้');
+      if(target.bot) a.botinfo[target.pid]={...(a.botinfo[target.pid]||{}),role};
+      else this.sql('UPDATE alliance_members SET role=? WHERE player=?').run(role,target.pid);
+      this.allianceSay(a,t,target.pid,next>=theirs?'promote':'demote',next); this.allianceSave(a);
+      return {alliance:this.allianceView(uid,a.id,t)};
+    });
+  },
+  allianceKick(uid,d,t){
+    return this.atomic(()=>{
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      const a=this.allianceRow(me.alliance), target=this.allianceTarget(a,String(d.who||''));
+      if(target.pid===uid || rank(me.role)<1 || rank(target.role)>=rank(me.role)) reject('ยศของคุณเชิญสมาชิกนี้ออกไม่ได้');
+      if(target.bot){ a.bots=a.bots.filter(b=>b!==target.pid); delete a.botinfo[target.pid]; this.allianceSay(a,t,target.pid,'kick',0); this.allianceSave(a); }
+      else this.allianceDepart(target.pid,a,t,'kick');
+      return {alliance:this.allianceView(uid,a.id,t)};
+    });
+  },
+  allianceAccept(uid,d,t){
+    return this.atomic(()=>{
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      if(rank(me.role)<1) reject('ผู้อาวุโสขึ้นไปจึงรับสมาชิกได้');
+      const a=this.allianceRow(me.alliance);
+      const req=this.sql('SELECT player FROM alliance_joinreqs WHERE alliance=?').all(a.id).find(r=>allyKey(r.player)===String(d.who||''));
+      if(!req) reject('คำขอนี้ไม่มีแล้ว');
+      if(d.ok!==true || this.allianceMine(req.player) || this.allianceReal(a.id).length>=ALLIANCE_MAX){
+        this.sql('DELETE FROM alliance_joinreqs WHERE alliance=? AND player=?').run(a.id,req.player);
+      } else this.allianceAdmit(a,req.player,t);
+      return {alliance:this.allianceView(uid,a.id,t)};
+    });
+  },
+  allianceSettings(uid,d,t){
+    return this.atomic(()=>{
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      if(rank(me.role)<2) reject('หัวหน้าหรือรองหัวหน้าจึงแก้ตั้งค่าได้');
+      const a=this.allianceRow(me.alliance);
+      const type=TYPES.includes(d.type)?d.type:a.type, minHq=Number.isInteger(d.minHq)?Math.max(3,Math.min(15,d.minHq)):a.min_hq;
+      const descr=Number.isInteger(d.desc)&&d.desc>=0&&d.desc<DESC_COUNT?d.desc:a.descr;
+      const badge=Number.isInteger(d.badge)&&d.badge>=0&&d.badge<BADGES?d.badge:a.badge;
+      this.sql('UPDATE alliances SET type=?,min_hq=?,descr=?,badge=? WHERE id=?').run(type,minHq,descr,badge,a.id);
+      this.allianceSay(a,t,uid,'settings',0); this.allianceSave(a);
+      return {alliance:this.allianceView(uid,a.id,t)};
     });
   },
   allianceChat(uid,d,t){
@@ -443,6 +630,65 @@ const allianceMethods={
       const a=this.allianceRow(me.alliance); this.allianceSay(a,t,uid,'msg',d.msg); this.allianceSave(a);
       return {alliance:this.allianceView(uid,me.alliance,t)};
     });
+  },
+  allianceRequest(uid,d,t){
+    return this.atomic(()=>{
+      if(!ALLIANCE_TROOPS) reject('ขอทหารปิดชั่วคราว');
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      const p=this.player(uid), cap=NEST_SPACE[nestLevel(p?.layout)]||0, load=nestLoad(this.nestOf(uid).troops);
+      if(!cap) reject('ยังไม่พบรังพันธมิตรในฐาน กรุณาเปิดเกมใหม่');
+      if(load>=cap) reject('รังพันธมิตรเต็มแล้ว');
+      if(t<me.req_at+REQUEST_EVERY) reject('ขอทหารได้ทุก 10 นาที');
+      this.sql('UPDATE alliance_requests SET open=0 WHERE player=? AND open=1').run(uid);
+      const id=this.sql('INSERT INTO alliance_requests(alliance,player,at,cap,got,open,donors) VALUES(?,?,?,?,0,1,?)')
+        .run(me.alliance,uid,t,cap-load,'{}').lastInsertRowid;
+      this.sql('UPDATE alliance_members SET req_at=? WHERE player=?').run(t,uid);
+      const a=this.allianceRow(me.alliance); this.allianceSay(a,t,uid,'request',Number(id)); this.allianceSave(a);
+      return {alliance:this.allianceView(uid,me.alliance,t)};
+    });
+  },
+  allianceDonate(uid,d,t){
+    return this.atomic(()=>{
+      if(!ALLIANCE_TROOPS) reject('ส่งทหารปิดชั่วคราว');
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      const r=this.sql('SELECT * FROM alliance_requests WHERE id=?').get(Number(d.req));
+      if(!r || r.alliance!==me.alliance) reject('ไม่พบคำขอนี้',404);
+      if(r.player===uid) reject('ส่งทหารให้ตัวเองไม่ได้');
+      if(!r.open) reject('คำขอนี้ได้ทหารครบแล้ว');
+      const donor=this.player(uid), k=String(d.k||'');
+      if(!donatable(k,donor.layout)) reject('ส่งทหารชนิดนี้ไม่ได้');
+      const rankValue=Number.isInteger(d.rank)?Math.max(0,Math.min(fitnessCap(donor.layout),d.rank)):0;
+      const donors=JSON.parse(r.donors);
+      if((donors[uid]||0)>=DONOR_UNITS) reject('ส่งให้คำขอนี้ครบ 5 ตัวแล้ว');
+      const a=this.allianceRow(me.alliance);
+      if(!this.allianceGive(a,r,uid,r.player,k,rankValue,t,false)) reject('ทหารตัวนี้ใหญ่เกินที่ว่างในรัง');
+      donors[uid]=(donors[uid]||0)+1;
+      this.sql('UPDATE alliance_requests SET donors=? WHERE id=?').run(JSON.stringify(donors),r.id);
+      this.allianceSave(a);
+      return {given:true,alliance:this.allianceView(uid,me.alliance,t)};
+    });
+  },
+  // Nest troops spent in an offline cat raid. Online raids settle on the server.
+  allianceNestUse(uid,d,t){
+    return this.atomic(()=>{ const nest=this.nestOf(uid); nest.troops=[]; this.nestSave(uid,nest); return {used:true}; });
+  },
+  allianceBattle(uid,target,p){
+    const fields={};
+    if(ALLIANCE_TROOPS){
+      const mine=this.nestOf(uid).troops; if(mine.length) fields.ally=mine;
+      if(!p.isBot && nestLevel(p.layout)){ const guards=this.nestOf(target).troops; if(guards.length) fields.nestGuards=guards; }
+    }
+    return fields;
+  },
+  allianceSettle(owner,target,battle,sim){
+    if(Array.isArray(battle.ally) && battle.ally.length && sim.allyUsed){
+      const used=new Set(battle.ally.map(u=>u.id)), nest=this.nestOf(owner);
+      nest.troops=nest.troops.filter(u=>!used.has(u.id)); this.nestSave(owner,nest);
+    }
+    if(Array.isArray(battle.nestGuards) && Array.isArray(sim.guardsLost) && sim.guardsLost.length){
+      const lost=new Set(sim.guardsLost), nest=this.nestOf(target);
+      nest.troops=nest.troops.filter(u=>!lost.has(u.id)); this.nestSave(target,nest);
+    }
   },
   // Raid stars count toward the daily alliance mission (at most 3 a raid, 45 a day per player).
   allianceStars(uid,d,t){
@@ -464,9 +710,12 @@ const allianceMethods={
       if(!view.mission.done) reject('ภารกิจพันธมิตรยังไม่ครบ');
       if(me.claimed===day) reject('รับรางวัลวันนี้แล้ว');
       this.sql('UPDATE alliance_members SET claimed=? WHERE player=?').run(day,uid);
-      return {reward:allianceReward(this.player(uid)?.hq||3),day};
+      const a=this.allianceRow(me.alliance); a.xp=(a.xp||0)+10; this.allianceSave(a);
+      return {reward:allianceReward(this.player(uid)?.hq||3,view.level),day};
     });
-  }
+  },
+  // A helper duck greets each newcomer, so a fresh alliance never opens to a silent chat.
+  allianceWelcome(a,t){ if(a.bots.length) this.allianceSay(a,t+1,a.bots[Math.floor(Math.random()*a.bots.length)],'msg',9); }
 };
 Object.assign(RaidStore.prototype,allianceMethods);
 module.exports={RaidStore,zero};
