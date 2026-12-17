@@ -289,13 +289,43 @@ class RaidStore {
 
 // ---------------- Alliances (พันธมิตร) ----------------
 // Up to 10 members. While real players are few, helper ducks (existing bot bases) fill about half of each
-// alliance and leave one by one as real players join. Chat is preset messages only: the server stores a number.
+// alliance and leave one by one as real players join. Players type their own chat (filtered, reportable); helper
+// ducks answer now and then with preset lines, stored as numbers.
 // The nest (alliance building) holds donated troops: they land with the owner's raid or defend the owner's base.
 const ALLIANCE_MAX=10, ALLIANCE_BOTS=true, ALLIANCE_TROOPS=true, ALLIANCE_MIN_HQ=3, CHAT_KEEP=120;
 const BOT_MESSAGES=[0,1,2,3,4,5,6,7,8,9];   // preset ids helper ducks may post (no shop, video or spending nudges)
-const PRESET_COUNT=16, BADGES=12, DESC_COUNT=8, TYPES=['open','request','closed'];
+const PRESET_COUNT=16, CHAT_MAX=120, BADGES=12, DESC_COUNT=8, TYPES=['open','request','closed'];
 const NEST_SPACE=[0,10,15,20,25,30], REQUEST_EVERY=600000, DONOR_UNITS=5, HELPER_DELAY=25000;
 const ROLES=['member','elder','co','leader'];
+// Helper-duck answers to a typed line, picked by what it says (preset ids only, never shop or video nudges).
+const BOT_REPLIES=[
+  [/สวัสดี|หวัดดี|ดีจ้า|ดีครับ|ดีค่ะ|hello|\bhi\b|ทัก/i,[0,8,9]],
+  [/ขอบคุณ|ขอบใจ|thank|thx|แต๊งกิ้ว/i,[8,15,1]],
+  [/555|ฮ่า|ขำ|lol|haha/i,[14,8]],
+  [/บุก|รบ|ปล้น|แมว|attack|raid/i,[4,1,2]],
+  [/ภารกิจ|ดาว|mission|star/i,[10,5,1]],
+  [/อัป|อัพ|เลเวล|upgrade|level/i,[15,1,2]],
+  [/ฝันดี|นอน|ไปละ|ไปก่อน|บาย|bye|night/i,[6,11,8]],
+  [/เช้า|morning/i,[7,8]],
+  [/ขอโทษ|sorry|โทษที/i,[13,8]],
+  [/ทหาร|ส่ง|ช่วย|help|troop/i,[1,8,3]],
+];
+const BOT_ANY=[1,2,8,14,15];
+// Masked before a typed line is stored: strong profanity, links and long digit runs (phone or chat ids).
+const CHAT_BLOCK=[/ควย|เหี้ย|เหี่ย|สัส|ไอ้สัตว์|อีสัตว์|สัตว์นรก|เย็ด|หี(?!บ)|แตด|ระยำ|อีดอก|อีควาย|ไอ้ควาย|ชาติหมา|พ่อมึงตาย|แม่มึงตาย|จัญไร/g,
+  /f+u+c+k+|sh[i1]t|b[i1]tch|d[i1]ck|puss(y|ies)|c+u+n+t|asshole|nigg/gi,
+  /(https?:\/\/|www\.)\S+|\b[\w-]+\.(com|net|org|co|me|ly|gg|xyz|io|th)\b\S*/gi, /\d[\d\s-]{6,}\d/g];
+function cleanChat(raw){
+  let text=String(raw).replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,' ').replace(/\s+/g,' ').trim();
+  if(!text) return '';
+  text=Array.from(text).slice(0,CHAT_MAX).join('');
+  for(const re of CHAT_BLOCK) text=text.replace(re,m=>'*'.repeat(Math.min(6,Array.from(m).length)));
+  return text;
+}
+function botReply(text,random){
+  const hit=BOT_REPLIES.find(([re])=>re.test(text)), pool=hit?hit[1]:BOT_ANY;
+  return pool[Math.floor(random()*pool.length)];
+}
 const STARTERS=[
   ['กองพันเป็ดทอง',0,3,6],['ก๊วนก้าบริมคลอง',1,3,6],['เป็ดซ่าท้าลุย',2,4,8],['ขนฟูไม่กลัวใคร',3,4,8],
   ['หน่วยไข่เจียว',4,5,9],['พันธมิตรบึงใหญ่',5,6,10],['เป็ดเหล็กหัวแข็ง',6,7,11],['สายลมปีกเร็ว',7,8,12],
@@ -328,6 +358,8 @@ const allianceMethods={
       CREATE INDEX IF NOT EXISTS alliance_roster ON alliance_members(alliance);
       CREATE TABLE IF NOT EXISTS alliance_chat(alliance TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL,
         who TEXT NOT NULL, kind TEXT NOT NULL, msg INTEGER NOT NULL, PRIMARY KEY(alliance,seq));
+      CREATE TABLE IF NOT EXISTS alliance_reports(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, reporter TEXT NOT NULL,
+        target TEXT NOT NULL, alliance TEXT NOT NULL, seq INTEGER NOT NULL, text TEXT, UNIQUE(reporter,alliance,seq));
       CREATE TABLE IF NOT EXISTS alliance_nest(player TEXT PRIMARY KEY, troops TEXT NOT NULL, next INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS alliance_requests(id INTEGER PRIMARY KEY AUTOINCREMENT, alliance TEXT NOT NULL, player TEXT NOT NULL,
         at INTEGER NOT NULL, cap INTEGER NOT NULL, got INTEGER NOT NULL, open INTEGER NOT NULL, donors TEXT NOT NULL);
@@ -339,7 +371,8 @@ const allianceMethods={
     };
     add('alliances','xp','INTEGER NOT NULL DEFAULT 0'); add('alliances','type',"TEXT NOT NULL DEFAULT 'open'");
     add('alliances','min_hq','INTEGER NOT NULL DEFAULT 3'); add('alliances','descr','INTEGER NOT NULL DEFAULT 0');
-    add('alliances','botinfo',"TEXT NOT NULL DEFAULT '{}'");
+    add('alliances','botinfo',"TEXT NOT NULL DEFAULT '{}'"); add('alliances','reply',"TEXT NOT NULL DEFAULT ''");
+    add('alliance_chat','text','TEXT');
     add('alliance_members','donated','INTEGER NOT NULL DEFAULT 0'); add('alliance_members','received','INTEGER NOT NULL DEFAULT 0');
     add('alliance_members','req_at','INTEGER NOT NULL DEFAULT 0');
     const t=Date.now();
@@ -351,13 +384,13 @@ const allianceMethods={
     });
   },
   allianceRow(id){const a=this.sql('SELECT * FROM alliances WHERE id=?').get(id); if(!a) return null;
-    return {...a,bots:JSON.parse(a.bots),mission:JSON.parse(a.mission),botinfo:JSON.parse(a.botinfo||'{}')};},
-  allianceSave(a){this.sql('UPDATE alliances SET bots=?,mission=?,tick=?,seq=?,xp=?,botinfo=? WHERE id=?')
-    .run(JSON.stringify(a.bots),JSON.stringify(a.mission),a.tick,a.seq,a.xp,JSON.stringify(a.botinfo),a.id);},
+    return {...a,bots:JSON.parse(a.bots),mission:JSON.parse(a.mission),botinfo:JSON.parse(a.botinfo||'{}'),reply:a.reply?JSON.parse(a.reply):null};},
+  allianceSave(a){this.sql('UPDATE alliances SET bots=?,mission=?,tick=?,seq=?,xp=?,botinfo=?,reply=? WHERE id=?')
+    .run(JSON.stringify(a.bots),JSON.stringify(a.mission),a.tick,a.seq,a.xp,JSON.stringify(a.botinfo),a.reply?JSON.stringify(a.reply):'',a.id);},
   allianceReal(id){return this.sql('SELECT * FROM alliance_members WHERE alliance=? ORDER BY joined').all(id);},
-  allianceSay(a,t,who,kind,msg){
+  allianceSay(a,t,who,kind,msg,text){
     a.seq++;
-    this.sql('INSERT INTO alliance_chat VALUES(?,?,?,?,?,?)').run(a.id,a.seq,t,who,kind,msg);
+    this.sql('INSERT INTO alliance_chat(alliance,seq,at,who,kind,msg,text) VALUES(?,?,?,?,?,?,?)').run(a.id,a.seq,t,who,kind,msg,text||null);
     this.sql('DELETE FROM alliance_chat WHERE alliance=? AND seq<=?').run(a.id,a.seq-CHAT_KEEP);
   },
   // Keep helper ducks at about half the alliance: one leaves for each real player who joins.
@@ -386,6 +419,11 @@ const allianceMethods={
       }
     }
     if(last>Math.floor(a.tick/H)) a.tick=last*H;
+    // A helper duck answers a typed line a little later, like a friend glancing at the chat.
+    if(a.reply && t>=a.reply.at){
+      const r=a.reply; a.reply=null;
+      if(a.bots.includes(r.bot) && t-r.at<3600000) this.allianceSay(a,r.at,r.bot,'msg',r.msg);
+    }
     if(ALLIANCE_TROOPS && a.bots.length) this.allianceHelpers(a,t);
     this.allianceSave(a);
   },
@@ -446,9 +484,10 @@ const allianceMethods={
     const members=real.map(m=>member(m.player,m)).concat(a.bots.map(b=>member(b,null)));
     const names=new Map(); for(const m of real) names.set(m.player,this.player(m.player)?.name||'ฐานเป็ด');
     const joinreqs=new Set(this.sql('SELECT player FROM alliance_joinreqs WHERE alliance=?').all(id).map(r=>r.player));
-    const chat=mine ? this.sql('SELECT seq,at,who,kind,msg FROM alliance_chat WHERE alliance=? ORDER BY seq DESC LIMIT 40').all(id).reverse()
+    const chat=mine ? this.sql('SELECT seq,at,who,kind,msg,text FROM alliance_chat WHERE alliance=? ORDER BY seq DESC LIMIT 40').all(id).reverse()
       .map(c=>{
         const line={seq:c.seq,at:c.at,mine:c.who===uid,name:names.get(c.who)||this.player(c.who)?.name||'ฐานเป็ด',kind:c.kind,msg:c.msg};
+        if(c.kind==='msg'){ line.who=allyKey(c.who); if(c.text) line.text=c.text; }
         if(c.kind==='request'){
           const r=this.sql('SELECT * FROM alliance_requests WHERE id=?').get(c.msg);
           if(!r) return null;
@@ -624,11 +663,32 @@ const allianceMethods={
   allianceChat(uid,d,t){
     return this.atomic(()=>{
       const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
-      if(!Number.isInteger(d.msg)||d.msg<0||d.msg>=PRESET_COUNT) reject('ข้อความไม่ถูกต้อง');
+      const typed=typeof d.text==='string', text=typed?cleanChat(d.text):'';
+      if(typed ? !text.replace(/\*/g,'').trim() : !Number.isInteger(d.msg)||d.msg<0||d.msg>=PRESET_COUNT) reject('ข้อความไม่ถูกต้อง');
       if(t-me.chat_at<1200) reject('ส่งข้อความถี่เกินไป');
       this.sql('UPDATE alliance_members SET chat_at=? WHERE player=?').run(t,uid);
-      const a=this.allianceRow(me.alliance); this.allianceSay(a,t,uid,'msg',d.msg); this.allianceSave(a);
+      const a=this.allianceRow(me.alliance); this.allianceTick(a,t);
+      if(typed){
+        this.allianceSay(a,t,uid,'msg',-1,text);
+        // Not every line gets an answer, and fewer at night (Bangkok time).
+        const hour=new Date(t+7*3600000).getUTCHours(), random=seeded((t^Math.imul(a.seq,2654435761))>>>0);
+        if(a.bots.length && !a.reply && random()<(hour<8?.3:.65))
+          a.reply={at:t+12000+Math.floor(random()*60000),bot:a.bots[Math.floor(random()*a.bots.length)],msg:botReply(text,random)};
+      } else this.allianceSay(a,t,uid,'msg',d.msg);
+      this.allianceSave(a);
       return {alliance:this.allianceView(uid,me.alliance,t)};
+    });
+  },
+  // Report a chat line: kept on the server for the owner to review; the reporter can also hide that member.
+  allianceReport(uid,d,t){
+    return this.atomic(()=>{
+      const me=this.allianceMine(uid); if(!me) reject('คุณยังไม่มีพันธมิตร');
+      const c=this.sql("SELECT * FROM alliance_chat WHERE alliance=? AND seq=? AND kind='msg'").get(me.alliance,Number(d.seq));
+      if(!c) reject('ไม่พบข้อความนี้',404);
+      if(c.who===uid) reject('รายงานข้อความของตัวเองไม่ได้');
+      this.sql('INSERT OR IGNORE INTO alliance_reports(at,reporter,target,alliance,seq,text) VALUES(?,?,?,?,?,?)')
+        .run(t,uid,c.who,me.alliance,c.seq,c.text||('#'+c.msg));
+      return {reported:true};
     });
   },
   allianceRequest(uid,d,t){

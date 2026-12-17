@@ -26,6 +26,28 @@ assert.throws(()=>store.allianceChat('u1',{msg:99},t+30),/ไม่ถูกต�
 assert.throws(()=>store.allianceChat('u1',{msg:'สวัสดี'},t+30),/ไม่ถูกต้อง/);
 store.allianceChat('u1',{msg:3},t+30);
 assert.throws(()=>store.allianceChat('u1',{msg:3},t+31),/ถี่/);
+// typed chat: stored as text, cleaned, filtered; helper ducks answer some lines later with a preset
+assert.throws(()=>store.allianceChat('u1',{text:'   '},t+40),/ไม่ถูกต้อง/);
+assert.throws(()=>store.allianceChat('u1',{text:'ควย'},t+40),/ไม่ถูกต้อง/,'a line that is only profanity is refused');
+let tc=store.allianceChat('u1',{text:'  สวัสดีทุกคน\nเย็ดเข้ ไปเว็บ www.bad.com โทร 081-234-5678 <b>hi</b>  '},t+6000).alliance;
+let mineLine=tc.chat.filter(m=>m.mine&&m.text).pop();
+assert(mineLine && mineLine.text.startsWith('สวัสดีทุกคน ') && !/เย็ด|bad\.com|5678/.test(mineLine.text) && mineLine.text.includes('<b>hi</b>'),'cleaned: '+(mineLine&&mineLine.text));
+assert(typeof mineLine.who==='string' && mineLine.who.length===10,'opaque sender id for hiding');
+assert.equal(store.allianceChat('u1',{text:'ก'.repeat(300)},t+9000).alliance.chat.filter(m=>m.mine&&m.text).pop().text.length,120);
+assert(!JSON.stringify(tc).match(/bot|บอท|reply/i),'no helper marker reaches the client');
+let answered=0, total=0, tt=t+60000;
+for(let k=0;k<40;k++){
+  tt+=200000; const before=store.allianceState('u1',{},tt).alliance.seq;
+  store.allianceChat('u1',{text:'บุกฐานแมวกันไหม'},tt); total++;
+  const after=store.allianceState('u1',{},tt+90000).alliance, extra=after.chat.filter(m=>m.seq>before+1 && m.kind==='msg' && !m.mine && !m.text);
+  if(extra.length){ answered++; assert(extra.every(m=>[4,1,2].includes(m.msg) || m.at<tt),'attack reply fits: '+extra.map(m=>m.msg)); assert(extra.some(m=>m.at>=tt+12000)); }
+}
+assert(answered>5 && answered<total,'helpers answer some, not all: '+answered+'/'+total);
+const other=store.allianceState('u2',{},tt+100000).alliance.chat.filter(m=>m.text).pop();
+assert.equal(other.text,'บุกฐานแมวกันไหม','other members see the typed line');
+assert.equal(store.allianceReport('u2',{seq:other.seq},tt+100000).reported,true);
+assert.throws(()=>store.allianceReport('u1',{seq:other.seq},tt+100000),/ตัวเอง/);
+assert.throws(()=>store.allianceReport('u2',{seq:999999},tt+100000),/ไม่พบ/);
 const c=store.allianceCreate('u11',{name:'ทีมทดสอบ',badge:2},t).alliance;
 assert.equal(c.role,'leader'); assert.equal(c.members.length,6);
 // a day of helper activity plus raid stars
