@@ -32,7 +32,9 @@ function sight(p, id, d) {
     const modern=d.honeyVersion===1;
     const shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
       ['forge','studio','hangar'].includes(b.k)?{...b,k:'lab'}:b);
-    const seen=fieldBase(shown,p.field,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
+    // Older clients must see and replay the unmodified slingshot.
+    const visible=modern&&d.kitVersion===1?shown:shown.map(({kit,...b})=>b);
+    const seen=fieldBase(visible,p.field,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
     if(modern)seen.loot={honey:engine.bountyTotal(shown),veggie:0,syrup:0};
     return seen;
   }
@@ -83,6 +85,10 @@ class RaidStore {
       UPDATE players SET state=json_set(state,'$.visitKey',lower(hex(randomblob(16))))
         WHERE bot=0 AND json_extract(state,'$.visitKey') IS NULL;`);
     this.statements = new Map();
+    this.db.exec(`CREATE TABLE IF NOT EXISTS public_plans(
+      player TEXT NOT NULL,kind TEXT NOT NULL,parts TEXT NOT NULL,updated INTEGER NOT NULL,
+      PRIMARY KEY(player,kind));
+      CREATE INDEX IF NOT EXISTS recent_plans ON public_plans(kind,updated DESC);`);
     this.allianceSetup();
   }
   sql(q) { if (!this.statements.has(q)) this.statements.set(q,this.db.prepare(q)); return this.statements.get(q); }
@@ -144,7 +150,21 @@ class RaidStore {
       p.hqMedalLevel=Math.max(saved.hqMedalLevel || saved.hq || 1,hq);
       const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
       const mods=modern?engine.equipmentFor(layout,{forge:{slot:d.mods?.forge},studio:{slot:d.mods?.studio}}):{};
-      this.put(uid,{...saved,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      const kitVersion=modern&&d.kitVersion===1?1:0;
+      let maker;
+      if(kitVersion){
+        const forge=engine.stationLevel('forge',layout);
+        layout.forEach((b,i)=>{
+          if(all[i].kit==null)return;
+          if(b.k!=='slingshot'||engine.kitLevel(all[i].kit,true)>forge)reject('ตรวจสอบชิ้นส่วนป้อม',400);
+          b.kit=all[i].kit.slice();
+        });
+        if(d.maker!=null){
+          if(engine.kitLevel(d.maker,false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
+          maker=d.maker.slice();
+        }
+      }
+      this.put(uid,{...saved,kitVersion,maker,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
@@ -192,8 +212,10 @@ class RaidStore {
       const modern=d.honeyVersion===1 && d.fieldVersion===1;
       if(modern!==(me.honeyVersion===1))reject(NEW_MAPS);
       const army=checked(()=>roster(me.layout,d.army,d.resting,modern)), expires=t+lock;
+      const maker=modern&&d.kitVersion===1&&me.maker||undefined;
+      if(army.army.maker&&!maker)reject('บันทึกแบบทหารก่อนบุก',400);
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,...(maker?{maker,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
@@ -291,6 +313,27 @@ class RaidStore {
   claimDefenseReports(uid,d) {
     const after=d.after||0; if(!Number.isSafeInteger(after)||after<0) reject('ลำดับรายงานไม่ถูกต้อง',400);
     return {reports:this.sql('SELECT body FROM reports WHERE owner=? AND seq>? ORDER BY seq LIMIT 40').all(uid,after).map(r=>JSON.parse(r.body))};
+  }
+  publishPlan(uid,d,t) {
+    const kind=d.kind;
+    if(!['forge','studio'].includes(kind))reject('Invalid workshop',400);
+    if(d.remove===true){
+      this.sql('DELETE FROM public_plans WHERE player=? AND kind=?').run(uid,kind);
+      return {removed:true};
+    }
+    const owner=this.player(uid),need=engine.kitLevel(d.parts,kind==='forge');
+    if(!owner||!owner.kitVersion||need>engine.stationLevel(kind,owner.layout))reject('อัปเกรดโรงงานก่อน',400);
+    const prev=this.sql('SELECT updated,parts FROM public_plans WHERE player=? AND kind=?').get(uid,kind);
+    const parts=JSON.stringify(d.parts);
+    if(prev&&parts===prev.parts)return {published:true};
+    if(prev&&t-prev.updated<10000)reject('รอ 10 วินาทีก่อนเปลี่ยนแบบ');
+    this.sql('INSERT OR REPLACE INTO public_plans VALUES(?,?,?,?)').run(uid,kind,parts,t);
+    return {published:true};
+  }
+  listPlans(uid,d) {
+    if(!['forge','studio'].includes(d.kind))reject('Invalid workshop',400);
+    const rows=this.sql('SELECT player,parts FROM public_plans WHERE kind=? ORDER BY updated DESC LIMIT 48').all(d.kind);
+    return {plans:rows.map(r=>({parts:JSON.parse(r.parts),mine:r.player===uid}))};
   }
   visitBase(uid,d) {
     if(typeof d.visitKey!=='string' || !/^[0-9a-f]{32}$/.test(d.visitKey)) reject('ไม่พบฐานผู้เล่น',404);
