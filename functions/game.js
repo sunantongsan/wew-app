@@ -296,9 +296,11 @@ const fieldSource = [
 "  if(a[0]<10||a[0]>12||a[1]<13||a[1]>15||a[2]<16||a[2]>18||!KIT_GUNS.includes(a[3]))return 99;",
 "  return Math.max.apply(null,a.map(function(i){return KIT_NEED[i];}));",
 "}",
-"function kitStats(a,tower,lv){",
+"function kitCap(lv){return lv>0?Math.min(7,lv+1):0;}",
+"function kitRank(b,key){return b&&Number.isInteger(b[key])&&b[key]>=1&&b[key]<=6?b[key]:1;}",
+"function kitStats(a,tower,lv,b){",
 "  var bonus=1+.025*(Math.min(11,Math.max(1,lv))-1);",
-"  return tower?{power:bonus*(a[3] ? .76:1.12),delay:a[0]?1.32:1.12,hp:a[0]?1.32:1,range:a[0]?7.5:6.5}:",
+"  return tower?{power:bonus*(a[3] ? .76:1.12)*(1+.1*(kitRank(b,\"powerLv\")-1)),delay:a[0]?1.32:1.12,hp:a[0]?1.32:1,range:((a[0]?105:91)+7*(kitRank(b,\"rangeLv\")-1))/10}:",
 "    {power:bonus*(1+(a[0]===11 ? .30:0)+(a[1]===13 ? .15:0)),delay:1.7/(1+(a[0]===10 ? .15:0)+(a[1]===15 ? .1:0)+(a[2]===16 ? .20:0)),",
 "      speed:1+(a[0]===12 ? .4:0)+(a[1]===14 ? .25:0)+(a[2]===17 ? .65:0),heal:a[2]===18?30:0};",
 "}",
@@ -492,7 +494,28 @@ const fieldSource = [
 "  d.builders=Math.min(7,d.builders+1); b.workerCredited=true;",
 "}",
 "function busyBuilders() { return D.buildings.filter(function (b) { return b.up; }).length; }",
-"function count(k) { return D.buildings.filter(function (b) { return b.k === k; }).length; }",
+"function kitCount(){return D.buildings.filter(function(b){return b.k==='slingshot'&&b.kit;}).length;}",
+"function kitFull(){return kitCount()>=kitCap(stationLevel('forge',D.buildings));}",
+"function cleanTowerName(v){return Array.from(String(v||'').replace(/[^\\p{L}\\p{M}\\p{N} _.-]/gu,'').trim()).slice(0,18).join('');}",
+"function buildingName(b){return b.kit?(cleanTowerName(b.towerName)||kitText('ป้อมประดิษฐ์','Custom tower')):B[b.k].name;}",
+"function specLabel(key){return key==='powerLv'?kitText('พลังยิง','Power'):kitText('ระยะยิง','Range');}",
+"function specQuote(b,key){",
+"  var rank=kitRank(b,key), power=key==='powerLv';",
+"  if(!b.kit||(!power&&key!=='rangeLv')||rank>=6)return null;",
+"  return {next:rank+1,price:(power?[12000,30000,65000,130000,250000]:[15000,37500,80000,160000,300000])[rank-1],",
+"    minutes:(power?[30,60,120,240,360]:[30,75,150,270,420])[rank-1]};",
+"}",
+"function specStart(b,key,next,discount){",
+"  var q=specQuote(b,key);",
+"  if(!q||q.next!==next||!b.lv||b.up||!D.buildings.includes(b)||next>stationLevel('forge',D.buildings)+1)return false;",
+"  if(busyBuilders()>=D.builders){toast(duckText('เป็ดช่างไม่ว่าง'));return false;}",
+"  var cost=discount?q.price/2:q.price;",
+"  if(!pay('honey',cost))return false;",
+"  var t=now();b.up={to:b.lv,spec:key,next:next,start:t,until:t+q.minutes*60000};",
+"  if(!writeSave()){delete b.up;D.res.honey+=cost;return false;}",
+"  baseChanged();sfx('build');return true;",
+"}",
+"function count(k) { return D.buildings.filter(function (b) { return b.k === k && !(k==='slingshot'&&b.kit); }).length; }",
 "",
 "// Advance the base to the current time (also after the app was closed).",
 "// Each producer holds eight hours of normal output. Only a collection moves it to the shared store.",
@@ -540,9 +563,17 @@ const fieldSource = [
 "    var from=start;",
 "    if (b.up && b.up.until<=t) {",
 "      from=Math.max(from,b.up.until);",
+"      if(b.up.spec){",
+"        var key=b.up.spec,q=specQuote(b,key);",
+"        if(q&&q.next===b.up.next){",
+"          b[key]=q.next;b.pop=t;",
+"          toast(buildingName(b)+' · '+specLabel(key)+' Lv.'+q.next+duckText(' เสร็จแล้ว!'));builtFx(b);buzz('success');",
+"        }",
+"        delete b.up;baseChanged();dirty=true;return;",
+"      }",
 "      b.lv=b.up.to; delete b.up; baseChanged(); b.pop=t;",
 "      if (b.k==='workshop') creditExistingBarn(D,b);",
-"      toast(B[b.k].name + duckText(' เลเวล ') + b.lv + duckText(' เสร็จแล้ว!') + (b.k==='lab' && b.lv<=AID_KEYS.length ? ' · '+duckText(AID_SHOP[AID_KEYS[b.lv-1]].name) : '')); builtFx(b); buzz('success'); dirty=true;",
+"      toast(buildingName(b) + duckText(' เลเวล ') + b.lv + duckText(' เสร็จแล้ว!') + (b.k==='lab' && b.lv<=AID_KEYS.length ? ' · '+duckText(AID_SHOP[AID_KEYS[b.lv-1]].name) : '')); builtFx(b); buzz('success'); dirty=true;",
 "    }",
 "    if (!B[b.k].make || !b.lv) return;",
 "    if (b.up) { updateTankMarker(b); return; }",
@@ -572,10 +603,11 @@ const fieldSource = [
 "  if (k === 'wall') { var tile = homeFootprints()[y*MAP+x]; return !tile || tile.id === ignoreId; }",
 "  return !D.buildings.some(function (b) { if (b.id === ignoreId) return false; var t = B[b.k].size; return x < b.x + t && b.x < x + s && y < b.y + t && b.y < y + s; });",
 "}",
-"function placeBuilding(k, x, y, kit) {",
+"function placeBuilding(k, x, y, kit, towerName) {",
 "  var d = B[k];",
 "  if (k==='workshop') return hireBuilder(D.builders+1,{x:x,y:y});",
-"  if (count(k) >= maxCount(k, hqLv())) { toast(duckText('สร้างครบแล้ว อัปเกรดบ้านเป็ดเพื่อสร้างเพิ่ม')); return false; }",
+"  if(kit&&kitFull()){toast(kitText('ป้อมเต็มแล้ว · สูงสุด 7','Tower limit reached · max 7'));return false;}",
+"  if (!kit && count(k) >= maxCount(k, hqLv())) { toast(duckText('สร้างครบแล้ว อัปเกรดบ้านเป็ดเพื่อสร้างเพิ่ม')); return false; }",
 "  if (!footprintFree(k, x, y)) { toast(duckText('วางตรงนี้ไม่ได้')); return false; }",
 "  if (d.time > 0 && busyBuilders() >= D.builders) { toast(duckText('เป็ดช่างไม่ว่าง')); return false; }",
 "  var charge;",
@@ -590,7 +622,7 @@ const fieldSource = [
 "    var start = now();",
 "    b.up = {to:1, until:start + bTime(k, 1) * 1000, start:start};",
 "  }",
-"  if(kit)b.kit=kit.slice();",
+"  if(kit){b.kit=kit.slice();b.towerName=cleanTowerName(towerName);}",
 "  var tutorialSling = k==='slingshot' && D.tut===2, oldSling=D.tutorialSlingId;",
 "  if (tutorialSling) D.tutorialSlingId=b.id;",
 "  b.pop=now(); D.buildings.push(b);",
@@ -1100,7 +1132,9 @@ const fieldSource = [
 "  if(R.maker)R.makerStats=kitStats(R.maker,false,online?base.studioLevel:stationLevel('studio',D.buildings));",
 "  R.buildings.forEach(function(b){",
 "    if(!b.kit)return;",
-"    b.parts=kitStats(b.kit,true,stationLevel('forge',R.buildings));",
+"    b.parts=kitStats(b.kit,true,stationLevel('forge',R.buildings),b);",
+"    // Old battles were recorded before the 40% range bonus.",
+"    if(online&&base.specVersion!==1)b.parts.range=b.kit[0]?7.5:6.5;",
 "    b.hp=b.max=Math.round(b.hp*b.parts.hp);",
 "  });",
 "  prepareAidRaid(online ? online.aids : equippedAids());",
@@ -2141,7 +2175,7 @@ var clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), now=Date.now, duckText=v=>v;
 var noop=()=>{}, sfx=noop, toast=noop, buzz=noop, burst=noop, crashFx=noop, muzzleFx=noop, meleeFx=noop, impactFx=noop, emitSmoke=noop,
     shake=noop, finishPlayerRaid=noop, heroCaption=noop, cancelCommandBox=noop, signalHqDefense=noop, equippedAids=()=>[], canvas={}, dirty=false;
 ` + fieldSource + `
-return { B, U, kitLevel, kitStats, bountyTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
+return { B, U, kitCap, kitLevel, kitStats, bountyTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
   replay(base, events, ticks) {
     D={buildings:[],army:{}}; setField(base.field.map); startRaid(0,base); var i=0;
     for(var tick=0;tick<=ticks;tick++){
@@ -2168,13 +2202,15 @@ function fieldBase(layout, own, n=0) {
   const map=n%4, hq=layout.find(b=>b.k==='hq').lv;
   return {layout:field.spreadLayout(layout,map), field:{v:1,map,guards:field.defaultPosts(map,hq)}};
 }
-function validFieldBase(layout, raw, honey=false) {
+function validFieldBase(layout, raw, honey=false, previous=0) {
   if (!raw || !field.FIELDS[raw.map]) throw Error('field');
+  const kits=honey?layout.filter(b=>b.k==='slingshot'&&b.kit!=null).length:0;
+  if(kits>Math.max(field.kitCap(field.stationLevel('forge',layout)),Math.min(7,previous)))throw Error('custom tower limit');
   const rules={...field,
     maxCount(k,l){
       if(!honey && ['forge','studio','hangar'].includes(k))return 0;
       if(!honey && (k==='honeypump'||field.B[k].retired))return game.maxCount(k,l);
-      return field.maxCount(k,l);
+      return field.maxCount(k,l)+(k==='slingshot'?kits:0);
     },
     // Producers already built one rank above the house survive conversion.
     bMaxLv:(k,l)=>k==='honeypump'?Math.min(15,l+1):field.bMaxLv(k,l)

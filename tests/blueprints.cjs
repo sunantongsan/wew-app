@@ -41,5 +41,33 @@ s.publishPlan('a1',plan,t);
 assert.deepEqual(s.listPlans('b1',plan).plans,[{parts:plan.parts,mine:false}]);
 assert.equal(s.listPlans('a1',plan).plans[0].mine,true);
 s.publishPlan('a1',{...plan,remove:true},t);assert.deepEqual(s.listPlans('b1',plan).plans,[]);
+function towers(lv,n,regular=field.maxCount('slingshot',10)){
+ const d=base(['hq','forge',...Array(n+regular).fill('slingshot')],10);
+ d.kitVersion=d.specVersion=1;
+ d.layout.find(b=>b.k==='forge').lv=lv;
+ for(const b of d.layout.filter(b=>b.k==='slingshot').slice(0,n))b.kit=[0,0,4,0];
+ return d;
+}
+for(let lv=1;lv<=6;lv++){
+ s.uploadBase('limit'+lv,towers(lv,lv+1),t);
+ assert.throws(()=>s.uploadBase('tooMany'+lv,towers(lv,lv+2,0),t));
+ assert.throws(()=>s.uploadBase('regular'+lv,towers(lv,1,field.maxCount('slingshot',10)+1),t));
+}
+for(const rank of [3,-1,1.5,'2',7]){
+ const d=towers(1,1);d.layout.find(b=>b.kit).rangeLv=rank;
+ assert.throws(()=>s.uploadBase('badRank',d,t));
+}
+const upgraded=towers(6,7);
+Object.assign(upgraded.layout.find(b=>b.kit),{powerLv:6,rangeLv:4});
+s.uploadBase('tuned',upgraded,t);
+const visitKey=s.player('tuned').visitKey;
+assert.equal(s.visitBase('a1',{...modern,visitKey}).layout.find(b=>b.kit).powerLv,undefined);
+const active={...modern,specVersion:1,visitKey};
+const kits=s.visitBase('a1',active).layout.filter(b=>b.kit);
+assert.equal(kits[0].rangeLv,4);assert.equal(kits[0].powerLv,6);assert.equal(kits[1].powerLv,1);
+const fight=s.startAttack('a1',{...active,target:'tuned',nonce:'upgrade'},t+500000);
+assert.equal(fight.battle.specVersion,1);
+assert.equal(fight.battle.buildings.find(b=>b.kit).powerLv,6);
+assert.ok(Number.isFinite(replay(fight.battle,[{k:'maker',x:10,y:50,t:0}],2000,100000).pct));
 s.db.close();fs.rmSync(dir,{recursive:true});
 console.log('PASS factory unlocks, public plan privacy, withdrawal, compatible clients and six deterministic replays');
