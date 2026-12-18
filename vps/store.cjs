@@ -1,7 +1,7 @@
 'use strict';
 const {DatabaseSync} = require('node:sqlite');
 const {createHash, randomInt, randomUUID} = require('node:crypto');
-const {game, amounts, validLayout, stock, loot, LOCK, settlement, roster} = require('../functions/game');
+const {game, amounts, validLayout, stock, loot, lockFor, settlement, roster, fieldBase, validFieldBase} = require('../functions/game');
 const {bot,botName,BOT_COUNT,BOT_LAYOUT_VERSION} = require('../functions/bots');
 const INACTIVE_MS = 7 * 86400000;   // a week away: the base is left alone in matchmaking
 const zero = () => ({stars:0, pct:0, taken:amounts(() => 0)});
@@ -21,6 +21,12 @@ function opponentLayout(layout, version, carrotVersion, allianceVersion) {
     }
     return b;
   });
+}
+const NEW_MAPS = 'กรุณาเปิดเกมใหม่เพื่อรับแพตช์แผนที่ใหม่ก่อนบุกผู้เล่น';
+// Phones on the new patch get every base on a big map; a base that moved there is hidden from older ones.
+function sight(p, id, d) {
+  if (d.fieldVersion === 1) return fieldBase(p.layout, p.field, parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
+  return {layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
 }
 function aidRoster(layout,slots) {
   if (!Array.isArray(slots) || slots.length>2) throw Error('aid slots');
@@ -115,7 +121,8 @@ class RaidStore {
     if(p.seq!==(d.seq||0)) return {needReports:true};
     if(!d.layout) this.sql('UPDATE players SET online=? WHERE id=?').run(t+95000,uid);
     else {
-      const layout=checked(()=>validLayout(d.gyms === undefined ? d.layout : d.layout.concat(d.gyms))), {hq,caps}=game.limits(layout);
+      const all=d.gyms === undefined || !Array.isArray(d.layout) ? d.layout : d.layout.concat(d.gyms);
+      const {layout,field}=checked(()=>d.field ? validFieldBase(all,d.field) : {layout:validLayout(all),field:undefined}), {hq,caps}=game.limits(layout);
       const res=amounts(k=>{
         const n=d.res?.[k]; if(!Number.isSafeInteger(n)||n<0) reject('จำนวนทรัพยากรไม่ถูกต้อง',400);
         return Math.min(n,caps[k]);
@@ -124,7 +131,7 @@ class RaidStore {
       const ground=Number.isInteger(d.ground) && d.ground>=0 && d.ground<5 ? d.ground : saved.ground || 0;
       p.hqMedalLevel=Math.max(saved.hqMedalLevel || saved.hq || 1,hq);
       const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
-      this.put(uid,{...saved,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      this.put(uid,{...saved,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
@@ -135,10 +142,10 @@ class RaidStore {
     return this.atomic(()=>{
       const draw=this.sql(`SELECT p.id FROM players p WHERE p.id<>? AND p.online<=? AND p.shield<=? AND p.locked<=?
         AND (p.bot=1 OR p.online>=?)
-        AND (?=0 OR p.bot=1) AND NOT EXISTS (
+        AND (?=0 OR p.bot=1) AND (?=1 OR json_extract(p.state,'$.field') IS NULL) AND NOT EXISTS (
           SELECT 1 FROM scout_history h WHERE h.owner=? AND h.bots_only=? AND h.target=p.id)
         ORDER BY p.id IN (SELECT value FROM json_each(?)),random() LIMIT 1`);
-      const pick=(avoid)=>draw.get(uid,t,t,t,t-INACTIVE_MS,botsOnly,uid,botsOnly,JSON.stringify(avoid));
+      const pick=(avoid)=>draw.get(uid,t,t,t,t-INACTIVE_MS,botsOnly,d.fieldVersion===1?1:0,uid,botsOnly,JSON.stringify(avoid));
       let target=pick(recent);
       if(!target){
         // Start a fresh shuffle after every available village has been shown.
@@ -149,7 +156,7 @@ class RaidStore {
       if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
       this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,target.id,d)};
     });
   }
   startAttack(uid,d,t) {
@@ -167,14 +174,16 @@ class RaidStore {
       if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
       if (!p.isBot && d.allianceVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์พันธมิตรก่อนบุกผู้เล่น');
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
-      const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+LOCK;
+      if (p.field && d.fieldVersion!==1) reject(NEW_MAPS);
+      const seen=sight(p,d.target,d), lock=lockFor(seen.field);
+      const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+lock;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
-      return {id,battle,remaining:LOCK};
+      return {id,battle,remaining:lock};
     });
   }
   finishAttack(uid,d,t) {
@@ -184,7 +193,7 @@ class RaidStore {
     if(row.result) return JSON.parse(row.result);
     if(row.submitted===null) {
       const expired=t>=row.expires;
-      if(!expired && (!Array.isArray(d.events)||d.events.length>5000||!Number.isInteger(d.ticks)||d.ticks<0||d.ticks>3601)) reject('ข้อมูลผลการบุกไม่ถูกต้อง',400);
+      if(!expired && (!Array.isArray(d.events)||d.events.length>5000||!Number.isInteger(d.ticks)||d.ticks<0||d.ticks>7201)) reject('ข้อมูลผลการบุกไม่ถูกต้อง',400);
       this.sql('UPDATE attacks SET submitted=?,input=? WHERE id=? AND submitted IS NULL')
         .run(t,JSON.stringify(expired?{ticks:0,events:[]}:{ticks:d.ticks,events:d.events}),d.id);
     }
@@ -267,12 +276,13 @@ class RaidStore {
   }
   visitBase(uid,d) {
     if(typeof d.visitKey!=='string' || !/^[0-9a-f]{32}$/.test(d.visitKey)) reject('ไม่พบฐานผู้เล่น',404);
-    const row=this.sql(`SELECT layout,json_extract(state,'$.name') name,json_extract(state,'$.hq') hq,
+    const row=this.sql(`SELECT id,layout,json_extract(state,'$.field') field,json_extract(state,'$.name') name,json_extract(state,'$.hq') hq,
       json_extract(state,'$.ground') ground,(${rankedScore}) medals FROM players
       WHERE bot=0 AND json_extract(state,'$.visitKey')=?`).get(d.visitKey);
     if(!row) reject('ไม่พบฐานผู้เล่น',404);
+    if(row.field && d.fieldVersion!==1) reject(NEW_MAPS);
     return {name:row.name,hq:row.hq,ground:row.ground||0,medals:row.medals,
-      layout:opponentLayout(JSON.parse(row.layout),d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
+      ...sight({layout:JSON.parse(row.layout),field:row.field?JSON.parse(row.field):undefined},row.id,d)};
   }
   getLeaderboard(uid) {
     const rows=this.sql(`SELECT id,(${rankedScore}) score,json_extract(state,'$.name') name,
