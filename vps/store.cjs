@@ -1,7 +1,7 @@
 'use strict';
 const {DatabaseSync} = require('node:sqlite');
 const {createHash, randomInt, randomUUID} = require('node:crypto');
-const {game, amounts, validLayout, stock, loot, lockFor, settlement, roster, fieldBase, validFieldBase} = require('../functions/game');
+const {field:engine,game, amounts, validLayout, stock, loot, lockFor, settlement, roster, fieldBase, validFieldBase} = require('../functions/game');
 const {bot,botName,BOT_COUNT,BOT_LAYOUT_VERSION} = require('../functions/bots');
 const INACTIVE_MS = 7 * 86400000;   // a week away: the base is left alone in matchmaking
 const zero = () => ({stars:0, pct:0, taken:amounts(() => 0)});
@@ -24,8 +24,18 @@ function opponentLayout(layout, version, carrotVersion, allianceVersion) {
 }
 const NEW_MAPS = 'กรุณาเปิดเกมใหม่เพื่อรับแพตช์แผนที่ใหม่ก่อนบุกผู้เล่น';
 // Phones on the new patch get every base on a big map; a base that moved there is hidden from older ones.
+function capsFor(p){
+  return p.honeyVersion===1?{honey:Number.MAX_SAFE_INTEGER,veggie:0,syrup:0}:game.limits(p.layout).caps;
+}
 function sight(p, id, d) {
-  if (d.fieldVersion === 1) return fieldBase(p.layout, p.field, parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
+  if (d.fieldVersion === 1) {
+    const modern=d.honeyVersion===1;
+    const shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
+      ['forge','studio','hangar'].includes(b.k)?{...b,k:'lab'}:b);
+    const seen=fieldBase(shown,p.field,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
+    if(modern)seen.loot={honey:engine.bountyTotal(shown),veggie:0,syrup:0};
+    return seen;
+  }
   return {layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
 }
 function aidRoster(layout,slots) {
@@ -122,16 +132,19 @@ class RaidStore {
     if(!d.layout) this.sql('UPDATE players SET online=? WHERE id=?').run(t+95000,uid);
     else {
       const all=d.gyms === undefined || !Array.isArray(d.layout) ? d.layout : d.layout.concat(d.gyms);
-      const {layout,field}=checked(()=>d.field ? validFieldBase(all,d.field) : {layout:validLayout(all),field:undefined}), {hq,caps}=game.limits(layout);
+      const modern=d.honeyVersion===1;
+      if((modern&&!d.field)||(!modern&&p.honeyVersion===1))reject(NEW_MAPS);
+      const {layout,field}=checked(()=>d.field ? validFieldBase(all,d.field,modern) : {layout:validLayout(all),field:undefined}), {hq,caps}=game.limits(layout);
       const res=amounts(k=>{
         const n=d.res?.[k]; if(!Number.isSafeInteger(n)||n<0) reject('จำนวนทรัพยากรไม่ถูกต้อง',400);
-        return Math.min(n,caps[k]);
+        return modern?(k==="honey"?n:0):Math.min(n,caps[k]);
       });
       const saved=this.player(uid)||p;
       const ground=Number.isInteger(d.ground) && d.ground>=0 && d.ground<5 ? d.ground : saved.ground || 0;
       p.hqMedalLevel=Math.max(saved.hqMedalLevel || saved.hq || 1,hq);
       const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
-      this.put(uid,{...saved,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      const mods=modern?engine.equipmentFor(layout,{forge:{slot:d.mods?.forge},studio:{slot:d.mods?.studio}}):{};
+      this.put(uid,{...saved,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
@@ -176,9 +189,11 @@ class RaidStore {
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
       if (p.field && d.fieldVersion!==1) reject(NEW_MAPS);
       const seen=sight(p,d.target,d), lock=lockFor(seen.field);
-      const army=checked(()=>roster(me.layout,d.army,d.resting)), expires=t+lock;
+      const modern=d.honeyVersion===1 && d.fieldVersion===1;
+      if(modern!==(me.honeyVersion===1))reject(NEW_MAPS);
+      const army=checked(()=>roster(me.layout,d.army,d.resting,modern)), expires=t+lock;
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:loot(stock(p,t)),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
@@ -214,18 +229,21 @@ class RaidStore {
       const battle=JSON.parse(a.battle);
       const award=settlement(timely?sim:zero(),battle,p,t);
       me.medals+=award.medalsEarned;
-      const caps=game.limits(me.layout).caps;
+      const caps=capsFor(me);
       me.res=amounts(k=>Math.min(caps[k],me.res[k]+award.got[k]));
       if(me.active===id){delete me.active;me.onlineUntil=t+95000;}
       this.put(a.owner,me);
       if(p.lock===id){delete p.lock;p.lockedUntil=0;}
       if(timely){
-        const balance=stock(p,t);p.res=amounts(k=>balance[k]-award.got[k]);
+        const balance=stock(p,t);
+        const lost=battle.honeyVersion===1||p.honeyVersion===1?
+          {honey:Math.min(Math.floor(balance.honey/20),Math.floor(award.got.honey/5)),veggie:0,syrup:0}:award.got;
+        p.res=amounts(k=>balance[k]-lost[k]);
         p.shieldUntil=Math.max(p.shieldUntil,award.shieldUntil);
         if(p.isBot) p.stockAt=t;
         else {
           p.seq++;
-          const body={seq:p.seq,attacker:me.name,stars:award.stars,pct:award.pct,lost:award.got,time:t};
+          const body={seq:p.seq,attacker:me.name,stars:award.stars,pct:award.pct,lost,time:t};
           this.sql('INSERT INTO reports VALUES(?,?,?)').run(a.target,p.seq,JSON.stringify(body));
         }
       }
@@ -261,7 +279,7 @@ class RaidStore {
       const result=this.raidReward(uid,d.id), me=this.player(uid);
       if(!result.bonusGranted){
         me.medals+=2*result.medalsEarned;
-        const caps=game.limits(me.layout).caps;
+        const caps=capsFor(me);
         me.res=amounts(k=>Math.min(caps[k],me.res[k]+2*result.got[k]));
         this.put(uid,me);
         result.bonusGranted=true;
@@ -356,7 +374,7 @@ function nestLoad(troops){return troops.reduce((n,u)=>n+troopSpace(u.k),0);}
 function fitnessCap(layout){return (layout||[]).reduce((m,b)=>b.k==='fitness'?Math.max(m,b.lv):m,0);}
 function donatable(k,layout){
   const u=Object.hasOwn(game.U,k)&&game.U[k];
-  return !!u && !u.hero && !u.hidden && (u.unlock||1)<=game.limits(layout).yard;
+  return !!u && !u.hero && !u.hidden && ((u.unlock||1)<=game.limits(layout).yard || engine.stationLevel("hangar",layout)>=engine.AIR_LEVEL[k]);
 }
 const allianceMethods={
   allianceSetup(){
