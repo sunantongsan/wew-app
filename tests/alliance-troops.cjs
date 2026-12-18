@@ -39,7 +39,14 @@ assert.throws(()=>store.startAttack('u2',{nonce:'n1',target:'u3',army,guardVersi
 const r3=store.allianceRequest('u3',{},t+90000);
 const req3=r3.alliance.chat.filter(c=>c.kind==='request').pop().req.id;
 for(let i=0;i<3;i++) store.allianceDonate('u1',{req:req3,k:small},t+90001+i);
-const tk=store.startAttack('u2',{nonce:'n2',target:'u3',army,guardVersion:1,allianceVersion:1,commandVersion:1},t+90100);
+assert.throws(()=>store.startAttack('u2',{nonce:'friendly',target:'u3',army,guardVersion:1,allianceVersion:1},t+90100),/พันธมิตรเดียวกัน/);
+// Fight a different clan whose defender has the same reinforcements.
+const enemy=store.allianceList('u4',{},t).list.find(c=>c.id!==a.id);
+store.allianceJoin('u4',{id:enemy.id},t);
+store.allianceJoin('u7',{id:enemy.id},t);
+const req4=store.allianceRequest('u4',{},t+90000).alliance.requests[0].req.id;
+for(let i=0;i<3;i++) store.allianceDonate('u7',{req:req4,k:small},t+90001+i);
+const tk=store.startAttack('u2',{nonce:'n2',rivalId:enemy.id,target:'u4',army,guardVersion:1,allianceVersion:1,commandVersion:1},t+90100);
 assert(tk.battle.ally.length===store.nestOf('u2').troops.length && tk.battle.nestGuards.length>=3);
 assert(tk.battle.buildings.some(b=>b.k==='alliance'));
 // replay: deploy ally + a few troops at the edge, run to end
@@ -47,9 +54,9 @@ const {replay}=require('../functions/game');
 const base=tk.battle, events=[{t:1,ally:1,x:38.5,y:38.5},{t:2,k:small,x:38.5,y:37.5},{t:3,k:small,x:37.5,y:38.5}];
 const sim=replay(base,events,2400,2400*50+5000);
 assert.equal(sim.allyUsed,true); assert(Array.isArray(sim.guardsLost));
-store.allianceSettle('u2','u3',base,sim);
+store.allianceSettle('u2','u4',base,sim);
 assert.equal(store.nestOf('u2').troops.length,0,'used ally troops leave the nest');
-assert.equal(store.nestOf('u3').troops.length,3-sim.guardsLost.length);
+assert.equal(store.nestOf('u4').troops.length,3-sim.guardsLost.length);
 // determinism: same input, same verdict
 const sim2=replay(base,events,2400,2400*50+5000);
 assert.deepStrictEqual(sim2,sim);

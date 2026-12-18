@@ -33,6 +33,7 @@ function serve({file, origins, port, host='127.0.0.1'}) {
   const revision=fs.existsSync(revisionFile)?fs.readFileSync(revisionFile,'utf8').trim():null;
   const store=new RaidStore(file);
   store.seed();
+  const botLevels=store.sql("SELECT json_extract(state,'$.hq') hq,count(*) total FROM players WHERE bot=1 GROUP BY 1 ORDER BY 1").all();
   const worker=new Worker(path.join(__dirname,'verify.cjs'));
   let busy=false;
   function drain() {
@@ -59,7 +60,7 @@ function serve({file, origins, port, host='127.0.0.1'}) {
         res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type');
         res.setHeader('Access-Control-Allow-Methods','POST,OPTIONS');
       }
-      if(req.url===prefix+'health' && req.method==='GET') return reply(200,{service:'duck-war',version:1,revision});
+      if(req.url===prefix+'health' && req.method==='GET') return reply(200,{service:'duck-war',version:1,revision,botLevels});
       const op=req.url.startsWith(prefix)?req.url.slice(prefix.length):'';
       if(op==='raidVideoReceipt' && req.method==='POST'){
         let raw='';

@@ -177,17 +177,41 @@ class RaidStore {
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
+  clanRoster(id){
+    const a=this.allianceRow(id);
+    return a ? this.allianceReal(id).map(m=>m.player).concat(a.bots) : [];
+  }
+  checkOpponent(uid,me,id,p,rival){
+    if(Math.abs(me.hq-p.hq)>4)reject('บ้านเป็ดต้องห่างกันไม่เกิน 4 เลเวล');
+    const own=this.allianceMine(uid)?.alliance;
+    if(own && this.clanRoster(own).includes(id))reject('บุกพันธมิตรเดียวกันไม่ได้');
+    if(rival!=null && (!own || typeof rival!=='string' || !this.clanRoster(rival).includes(id)))
+      reject('สมาชิกพันธมิตรเปลี่ยนแล้ว กรุณาค้นหาอีกครั้ง');
+  }
   findOpponent(uid,d,t) {
-    if(!this.sql('SELECT 1 FROM players WHERE id=?').get(uid)) reject('กรุณาซิงก์ฐานก่อน');
+    const me=this.player(uid);if(!me)reject('กรุณาซิงก์ฐานก่อน');
     const botsOnly=d.botsOnly===true?1:0;
     const recent=Array.isArray(d.skip)?d.skip.slice(-12).filter(id=>typeof id==='string'):[];
     return this.atomic(()=>{
+      const own=this.allianceMine(uid)?.alliance;
+      const allies=own?this.clanRoster(own):[];
+      const rival=d.rivalId;
+      if(rival!=null){
+        if(!own||typeof rival!=='string'||rival===own||!d.rivalKey)reject('เลือกสมาชิกต่างพันธมิตร');
+        const id=this.clanRoster(rival).find(pid=>allyKey(pid)===d.rivalKey);
+        const p=id&&this.player(id);
+        if(!p||id===uid||Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t||(!p.isBot&&p.onlineUntil<t-INACTIVE_MS))reject('ฐานนี้ไม่ว่างแล้ว');
+        this.checkOpponent(uid,me,id,p,rival);
+        return {id,rivalId:rival,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,id,d)};
+      }
       const draw=this.sql(`SELECT p.id FROM players p WHERE p.id<>? AND p.online<=? AND p.shield<=? AND p.locked<=?
+        AND json_extract(p.state,'$.hq') BETWEEN ? AND ?
+        AND p.id NOT IN (SELECT value FROM json_each(?))
         AND (p.bot=1 OR p.online>=?)
         AND (?=0 OR p.bot=1) AND (?=1 OR json_extract(p.state,'$.field') IS NULL) AND NOT EXISTS (
           SELECT 1 FROM scout_history h WHERE h.owner=? AND h.bots_only=? AND h.target=p.id)
         ORDER BY p.id IN (SELECT value FROM json_each(?)),random() LIMIT 1`);
-      const pick=(avoid)=>draw.get(uid,t,t,t,t-INACTIVE_MS,botsOnly,d.fieldVersion===1?1:0,uid,botsOnly,JSON.stringify(avoid));
+      const pick=(avoid)=>draw.get(uid,t,t,t,me.hq-4,me.hq+4,JSON.stringify(allies),t-INACTIVE_MS,botsOnly,d.fieldVersion===1?1:0,uid,botsOnly,JSON.stringify(avoid));
       let target=pick(recent);
       if(!target){
         // Start a fresh shuffle after every available village has been shown.
@@ -214,6 +238,8 @@ class RaidStore {
         reject('มีผลการบุกกำลังตรวจจำนวนมาก กรุณาลองเริ่มบุกอีกครั้ง',503);
       const me=this.player(uid), p=this.player(d.target);
       if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
+      this.checkOpponent(uid,me,d.target,p,d.rivalId);
+      if(d.rivalId!=null&&!p.isBot&&p.onlineUntil<t-INACTIVE_MS)reject('ฐานนี้ไม่ว่างแล้ว');
       if (!p.isBot && d.allianceVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์พันธมิตรก่อนบุกผู้เล่น');
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
       if (p.field && d.fieldVersion!==1) reject(NEW_MAPS);
@@ -586,6 +612,10 @@ const allianceMethods={
       mission:{stars:Math.min(a.mission.stars,goal),goal,done,claimed:mine && me.claimed===a.mission.day}};
     if(mine){
       const p=this.player(uid), nest=this.nestOf(uid);
+      // Active requests remain visible even after they scroll out of chat.
+      view.requests=this.sql('SELECT * FROM alliance_requests WHERE alliance=? AND open=1 ORDER BY at DESC').all(id)
+        .filter(r=>names.has(r.player)).map(r=>({name:names.get(r.player),mine:r.player===uid,at:r.at,
+          req:{id:r.id,got:r.got,cap:r.cap,open:true,given:JSON.parse(r.donors)[uid]||0,limit:DONOR_UNITS}}));
       view.nest={cap:NEST_SPACE[nestLevel(p?.layout)]||0,troops:nest.troops.map(({k,rank})=>({k,rank})),
         requestAt:me.req_at+REQUEST_EVERY,troopsOn:ALLIANCE_TROOPS};
     }
@@ -604,6 +634,14 @@ const allianceMethods={
     if(!this.allianceRow(String(d.id||''))) reject('ไม่พบพันธมิตรนี้',404);
     const me=this.allianceMine(uid), view=this.allianceView(uid,String(d.id),t);
     const asked=!!this.sql('SELECT 1 FROM alliance_joinreqs WHERE alliance=? AND player=?').get(view.id,uid);
+    if(me && me.alliance!==view.id){
+      const myHQ=this.player(uid).hq;
+      for(const pid of this.clanRoster(view.id)){
+        const p=this.player(pid),m=view.members.find(v=>v.id===allyKey(pid));
+        if(m&&p)m.raidStatus=Math.abs(p.hq-myHQ)>4?'level':
+          Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t||(!p.isBot&&p.onlineUntil<t-INACTIVE_MS)?'busy':'ready';
+      }
+    }
     delete view.nest;
     return {info:{...view,chat:[],mine:!!me && me.alliance===view.id,inAlliance:!!me,asked}};
   },
@@ -611,6 +649,16 @@ const allianceMethods={
     const p=this.alliancePlayer(uid), q=typeof d.q==='string'?d.q.trim().slice(0,20):'';
     const rows=this.sql(`SELECT a.*, (SELECT count(*) FROM alliance_members m WHERE m.alliance=a.id) real FROM alliances a
       WHERE (?='' OR instr(lower(a.name),lower(?))>0) ORDER BY abs((a.lo+a.hi)/2.0-?) , real DESC LIMIT 40`).all(q,q,p.hq||3);
+    if(d.rivals===true){
+      const own=this.allianceMine(uid)?.alliance;if(!own)reject('เข้าพันธมิตรก่อน');
+      const ready=this.sql(`SELECT count(*) n FROM players WHERE id IN (
+        SELECT player FROM alliance_members WHERE alliance=? UNION ALL SELECT value FROM json_each(?))
+        AND online<=? AND shield<=? AND locked<=? AND (bot=1 OR online>=?)
+        AND json_extract(state,'$.hq') BETWEEN ? AND ?`);
+      return {list:rows.filter(r=>r.id!==own).map(r=>({id:r.id,name:r.name,badge:r.badge,level:allianceLevel(r.xp||0),
+        ready:ready.get(r.id,r.bots,t,t,t,t-INACTIVE_MS,p.hq-4,p.hq+4).n,
+        count:r.real+JSON.parse(r.bots).length,max:ALLIANCE_MAX,type:r.type,minHq:r.min_hq})).sort((a,b)=>b.ready-a.ready)};
+    }
     return {list:rows.map(r=>({id:r.id,name:r.name,badge:r.badge,lo:r.lo,hi:r.hi,type:r.type,minHq:r.min_hq,level:allianceLevel(r.xp||0),
       count:r.real+JSON.parse(r.bots).length,max:ALLIANCE_MAX})).filter(r=>q || (r.count<r.max && r.type!=='closed' && r.minHq<=(p.hq||3)))};
   },

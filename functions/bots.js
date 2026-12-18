@@ -1,7 +1,7 @@
 const {game,amounts,validLayout}=require('./game');
 const first=['พี่เป็ด','ก๊าบ','เจ้าไข่','เป็ดน้อย','ลุงเป็ด','แม่เป็ด','หมวกฟาง','เป็ดแสบ','Captain','Ducky','Quack','Duck','Waddle','Sunny','Puddle'];
 const last=['สายซิ่ง','ริมน้ำ','นักชิม','ไข่ดาว','ปากคลอง','ขนฟู','ติดปีก','สายลม','เท้าไฟ','ตื่นสาย','ส้มจี๊ด','จอมจุ้น','Splash','Pancake','Toast','Rocket','Pepper','Mango','Noodle','Moon','เมฆทอง','เรือบิน','ทุ่งข้าว','เกาะลอย','ฟ้าคราม','แสงดาว','สายหมอก'];
-const BOT_COUNT=625;   // 400 original bases + 15 per HQ level for levels 1-15
+const BOT_COUNT=925;   // 400 original bases + 35 per HQ level for levels 1-15
 const names=last.flatMap(suffix=>first.map(prefix=>prefix+suffix));
 const shuffleNames=game.rng(719304);
 for(let i=names.length-1;i>0;i--){
@@ -88,7 +88,7 @@ function villageLayout(i,hq,random) {
   return validLayout(layout);
 }
 
-// Bases 401-625: fifteen more per HQ level (1-15), each built from its own plan so no two look alike.
+// Bases 401-925: thirty-five more per HQ level (1-15), each built from its own plan so no two look alike.
 // They are laid out the way players build: a walled core, farms, stores and camps in districts, walls that run
 // out where a player ran out of walls, and a mix of rushed, ordinary and maxed bases.
 const EXTRA_FIRST=['ซุปเปอร์','จอม','น้อง','บิ๊ก','เสือ','ยอด','หัวหน้า','ขุน','เทพ','เซียน','Mr.','Lady','Duke','Sir','Boss','Mama'];
@@ -99,6 +99,9 @@ for(let i=extraNames.length-1;i>0;i--){
   const j=Math.floor(shuffleExtra()*(i+1));
   [extraNames[i],extraNames[j]]=[extraNames[j],extraNames[i]];
 }
+// Append without shuffling existing names or changing saved bot IDs.
+for(const tail of ['ป้อมทอง','สายหมอก','สายรุ้ง','นักบิน','ท่าเรือ','แสงเหนือ','จันทร์เจ้า','ชานเมือง','ตะวัน','เกาะลับ','ค่ายกล','ดาวเหนือ','เรือด่วน','น้ำผึ้ง','ลำธาร','ป่าสน','เมฆขาว','สายน้ำ','หอคอย','ปีกทอง'])
+  for(const prefix of EXTRA_FIRST)extraNames.push(prefix+tail);
 const EXTRA_START=400, EXTRA_LEVELS=15;
 // One plan per slot in a level: wall style, how loose the village is, which group guards the HQ, how far it is upgraded.
 const PLANS=[
@@ -118,6 +121,11 @@ const PLANS=[
   {walls:'cells',spread:3,core:'make',tier:'weak',shift:[-2,7]},
   {walls:'double',spread:1,core:'defense',tier:'strong',shift:[-6,2]}
 ];
+for(let i=0;i<20;i++)PLANS.push({
+  walls:['ring','fragments','double','cells','line'][i%5],spread:1+i%3,
+  core:['store','defense','make'][(i+1)%3],tier:['weak','normal','strong','normal'][i%4],
+  shift:[(i*7)%13-6,(i*5)%11-5]
+});
 function plannedLayout(slot,hq,random) {
   const plan=PLANS[slot], layout=[], occupied=new Uint8Array(40*40);
   const cx=19+plan.shift[0]+Math.floor(random()*3)-1, cy=19+plan.shift[1]+Math.floor(random()*3)-1;

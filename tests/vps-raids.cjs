@@ -27,16 +27,16 @@ async function main(){
     assert.ok(uploads.every(x=>x.status===200));
     const finds=await Promise.all(tokens.map((_,i)=>call(i,'findOpponent',{})));
     assert.ok(finds.every(x=>x.status===200&&x.data.id.startsWith('bot-')));
-    const advanced=bot(304,Date.now());
+    const advanced=bot(4,Date.now());
     await call(1,'uploadBase',{...payload,layout:advanced.layout});
-    // The first request above already drew one of the offline bot bases (400 originals + 15 per level).
+    // The first request above already drew one of the offline bot bases (HQ 1-5, now HQ 1-9).
     const seen=new Set([finds[1].data.id]), levels=new Set([finds[1].data.hq]);
-    for(let n=1;n<BOT_COUNT;n++){
+    for(let n=1;n<9*65;n++){
       const picked=app.store.findOpponent(uid(1),{},Date.now());
       assert.ok(!seen.has(picked.id));
       seen.add(picked.id);levels.add(picked.hq);
     }
-    assert.equal(levels.size,15);
+    assert.equal(levels.size,9);
     app.store.sql('UPDATE players SET online=? WHERE id=?').run(Date.now()-1000,uid(99)); // just went offline
     const fresh=(await call(1,'findOpponent',{})).data;
     assert.equal(fresh.id,uid(99)); // a newly eligible player joins the same pool
