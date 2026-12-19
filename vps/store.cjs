@@ -255,6 +255,8 @@ class RaidStore {
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
       const battle={...army,...(maker?{maker,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
+      // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
+      if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
