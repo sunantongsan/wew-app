@@ -27,7 +27,10 @@ const NEW_MAPS = 'กรุณาเปิดเกมใหม่เพื่�
 function capsFor(p){
   return p.honeyVersion===1?{honey:Number.MAX_SAFE_INTEGER,veggie:0,syrup:0}:game.limits(p.layout).caps;
 }
+// Towers added in the household patch. Phones without it neither see nor fight them.
+const LATE_TOWERS=['popcorn','microwave','dryer'];
 function sight(p, id, d) {
+  if(d.towerVersion!==1 && p.layout.some(b=>LATE_TOWERS.includes(b.k)))p={...p,layout:p.layout.filter(b=>!LATE_TOWERS.includes(b.k))};
   if (d.fieldVersion === 1) {
     const modern=d.honeyVersion===1;
     const shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
