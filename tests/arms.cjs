@@ -24,4 +24,17 @@ for(const [maker,ok] of [[[30,33,36,20],1],[[30,33,36,21,4],1],[[10,13,16,24],0]
   assert.deepEqual(a.battle.maker,maker);assert.deepEqual(replay(a.battle,ev,6000,3e5),r);assert(r.pct>0);s.finishAttack('me',{id:a.id,events:ev,ticks:6000},at+3e5);s.apply(a.id,r,at+3e5);at+=13*3600e3;
   s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0,maker},at-2e5);assert(s.publishPlan('me',{kind:'studio',parts:maker},at).published);assert.deepEqual(s.listPlans('me',{kind:'studio'},at).plans[0].parts,maker);
 }
+// Five designs fight side by side; a sixth name, an unsaved one or a part above the workshop level is refused.
+{
+  const maker=[10,13,16,20],makers={maker2:[30,33,36,21],maker3:[10,13,16,4,2],maker4:[11,14,16,1],maker5:[10,13,16,23]};
+  const send=x=>s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0,maker,makers:{...makers,...x}},at-2e5);
+  assert.throws(()=>send({maker6:[10,13,16,4]}));assert.throws(()=>send({maker:[10,13,16,4]}));assert.throws(()=>send({maker2:[10,13,16,29]}));
+  send({});const squad={maker:1,maker2:1,maker3:1,maker4:1,maker5:1},ev=Object.keys(squad).map((k,i)=>({k,x:8+i,y:50+i*.5,t:2}));
+  const a=s.startAttack('me',{...call,army:squad,fitness:{},target:'foe',nonce:'five'},at),r=replay(a.battle,ev,6000,3e5);
+  assert.deepEqual(a.battle.makers,makers);assert.deepEqual(replay(a.battle,ev,6000,3e5),r);assert(r.pct>0);
+  assert.throws(()=>replay(a.battle,[{k:'maker6',x:8,y:50,t:2}],6000,3e5));
+  s.finishAttack('me',{id:a.id,events:ev,ticks:6000},at+3e5);s.apply(a.id,r,at+3e5);at+=13*3600e3;
+  s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0,maker},at-2e5);
+  assert.throws(()=>s.startAttack('me',{...call,army:{maker2:1},target:'foe',nonce:'gone'},at),undefined,'a deleted design cannot be sent');
+}
 console.log('PASS fitted arms',score.map(p=>(p*100).toFixed(1)+'%').join(' / '));

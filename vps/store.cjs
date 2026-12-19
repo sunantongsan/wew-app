@@ -58,7 +58,7 @@ function fitnessRoster(layout, submitted, army) {
   const limit = layout.reduce((max,b) => b.k === 'fitness' ? Math.max(max,b.lv) : max,0);
   const ranks = {};
   for (const k of Object.keys(army)) {
-    const rank = submitted?.[k] ?? 0;
+    const rank = submitted?.[engine.isMaker(k) ? 'maker' : k] ?? 0;   // designed ducks train as one kind
     if (!Number.isInteger(rank) || rank < 0 || rank > limit) throw Error('fitness rank');
     if (rank) ranks[k] = rank;
   }
@@ -158,7 +158,7 @@ class RaidStore {
       const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
       const mods=modern?engine.equipmentFor(layout,{forge:{slot:d.mods?.forge},studio:{slot:d.mods?.studio}}):{};
       const kitVersion=modern&&d.kitVersion===1?1:0;
-      let maker;
+      let maker,makers;
       if(kitVersion){
         const forge=engine.stationLevel('forge',layout);
         layout.forEach((b,i)=>{
@@ -175,8 +175,16 @@ class RaidStore {
           if(engine.kitLevel(d.maker,false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
           maker=d.maker.slice();
         }
+        // Four more designs of their own, each within what the workshop can build.
+        if(d.makers!=null){
+          if(typeof d.makers!=='object'||Array.isArray(d.makers))reject('ตรวจสอบชุดทหาร',400);
+          for(const k of Object.keys(d.makers)){
+            if(k==='maker'||!engine.isMaker(k)||engine.kitLevel(d.makers[k],false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
+            (makers||={})[k]=d.makers[k].slice();
+          }
+        }
       }
-      this.put(uid,{...saved,kitVersion,maker,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      this.put(uid,{...saved,kitVersion,maker,makers,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
@@ -250,10 +258,10 @@ class RaidStore {
       const modern=d.honeyVersion===1 && d.fieldVersion===1;
       if(modern!==(me.honeyVersion===1))reject(NEW_MAPS);
       const army=checked(()=>roster(me.layout,d.army,d.resting,modern)), expires=t+lock;
-      const maker=modern&&d.kitVersion===1&&me.maker||undefined;
-      if(army.army.maker&&!maker)reject('บันทึกแบบทหารก่อนบุก',400);
+      const custom=modern&&d.kitVersion===1, maker=custom&&me.maker||undefined, makers=custom&&me.makers||undefined;
+      for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(k==='maker'?maker:makers?.[k]))reject('บันทึกแบบทหารก่อนบุก',400);
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,...(maker?{maker,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
       // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
       if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
