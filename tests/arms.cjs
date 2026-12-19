@@ -14,4 +14,14 @@ for(const arms of [undefined,'x',{fork:{w:'rocket',s:'chili'},giant:{s:'garlic'}
   const r=replay(a.battle,events,6000,3e5);assert.deepEqual(replay(a.battle,events,6000,3e5),r);
   s.finishAttack('me',{id:a.id,events,ticks:6000},at+3e5);s.apply(a.id,r,at+3e5);score.push(r.pct);at+=13*3600e3;s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0},at-2e5);
 }
-assert.notEqual(score[0],score[2]);console.log('PASS fitted arms',score.map(p=>(p*100).toFixed(1)+'%').join(' / '));
+assert.notEqual(score[0],score[2]);
+// Toy-built ducks: accepted up to the workshop level, with or without a feather colour, and replayed the same.
+for(const [maker,ok] of [[[30,33,36,20],1],[[30,33,36,21,4],1],[[10,13,16,24],0],[[10,13,16,4,9],0],[[33,30,36,20],0]]){
+  const up=()=>s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0,maker},at-2e5);
+  if(!ok){assert.throws(up,undefined,JSON.stringify(maker));continue;}
+  up();const squad={maker:4,giant:4},ev=[];let q=0;for(const k in squad)for(let i=0;i<4;i++)ev.push({k,x:8+q%5,y:50+q%7*.8,t:2+(q++>>2)});
+  const a=s.startAttack('me',{...call,army:squad,target:'foe',nonce:'m'+maker.join('')},at),r=replay(a.battle,ev,6000,3e5);
+  assert.deepEqual(a.battle.maker,maker);assert.deepEqual(replay(a.battle,ev,6000,3e5),r);assert(r.pct>0);s.finishAttack('me',{id:a.id,events:ev,ticks:6000},at+3e5);s.apply(a.id,r,at+3e5);at+=13*3600e3;
+  s.uploadBase('me',{...base(['studio','studio','studio']),seq:s.player('me').seq||0,maker},at-2e5);assert(s.publishPlan('me',{kind:'studio',parts:maker},at).published);assert.deepEqual(s.listPlans('me',{kind:'studio'},at).plans[0].parts,maker);
+}
+console.log('PASS fitted arms',score.map(p=>(p*100).toFixed(1)+'%').join(' / '));
