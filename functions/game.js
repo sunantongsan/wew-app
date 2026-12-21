@@ -389,7 +389,7 @@ const fieldSource = [
 "  return Math.max.apply(null,a.slice(0,4).map(function(i){return KIT_NEED[i];}));",
 "}",
 "function kitCap(lv){return lv>0?Math.min(9,lv+1):0;}",
-"function kitRank(b,key){return b&&Number.isInteger(b[key])&&b[key]>=1&&b[key]<=6?b[key]:1;}",
+"function kitRank(b,key){return b&&Number.isInteger(b[key])&&b[key]>=1&&b[key]<=(key==='powerLv'?9:6)?b[key]:1;}",
 "function kitStats(a,tower,lv,b){",
 "  var bonus=1+.025*(Math.min(11,Math.max(1,lv))-1);",
 "  return tower?{power:bonus*KIT_SHARE[kitGuns(a).length]*(1+.1*(kitRank(b,\"powerLv\")-1)),delay:a[0]?1.32:1.12,hp:(a[0]?1.32:1)*(a.length>4?1.3:1),range:((a[0]?105:91)+7*(kitRank(b,\"rangeLv\")-1))/10}:",

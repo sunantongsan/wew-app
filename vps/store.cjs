@@ -33,8 +33,10 @@ function sight(p, id, d) {
   if(d.towerVersion!==1 && p.layout.some(b=>LATE_TOWERS.includes(b.k)))p={...p,layout:p.layout.filter(b=>!LATE_TOWERS.includes(b.k))};
   if (d.fieldVersion === 1) {
     const modern=d.honeyVersion===1;
-    const shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
+    let shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
       ['forge','studio','hangar'].includes(b.k)?{...b,k:'lab'}:b);
+    // Existing clients interpret ranks above six as rank one. Send a compatible battle snapshot.
+    if(d.powerVersion!==2)shown=shown.map(b=>b.powerLv>6?{...b,powerLv:6}:b);
     // Older clients must see and replay the unmodified slingshot.
     const visible=modern&&d.kitVersion===1
       ?(d.specVersion===1?shown:shown.map(({powerLv,rangeLv,...b})=>b))
@@ -167,7 +169,7 @@ class RaidStore {
           b.kit=all[i].kit.slice();
           if(d.specVersion===1)for(const key of ['powerLv','rangeLv']){
             const rank=all[i][key]??1;
-            if(!Number.isInteger(rank)||rank<1||rank>Math.min(6,forge+1))reject('ตรวจสอบระดับป้อมประดิษฐ์',400);
+            if(!Number.isInteger(rank)||rank<1||rank>Math.min(key==='powerLv'?9:6,forge+1))reject('ตรวจสอบระดับป้อมประดิษฐ์',400);
             b[key]=rank;
           }
         });
