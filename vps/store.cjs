@@ -86,6 +86,7 @@ function fitnessRoster(layout, submitted, army) {
 }
 // Keep raid-earned medals as the original balance returned to older clients.
 const rankedScore = "medals + 2 * COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq'),1)";
+const REVENGE_MS=24*3600000, REPLAY_MS=7*86400000;
 class RaidStore {
   constructor(file) {
     this.db = new DatabaseSync(file);
@@ -114,6 +115,10 @@ class RaidStore {
       player TEXT NOT NULL,kind TEXT NOT NULL,parts TEXT NOT NULL,updated INTEGER NOT NULL,
       PRIMARY KEY(player,kind));
       CREATE INDEX IF NOT EXISTS recent_plans ON public_plans(kind,updated DESC);`);
+    // The last raids on every player's base: enough to play them back and to hit back once.
+    this.db.exec(`CREATE TABLE IF NOT EXISTS replays(id TEXT PRIMARY KEY, owner TEXT NOT NULL, attacker TEXT NOT NULL,
+      at INTEGER NOT NULL, lost INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, battle TEXT NOT NULL, input TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS replay_owner ON replays(owner,at DESC);`);
     this.allianceSetup();
   }
   sql(q) { if (!this.statements.has(q)) this.statements.set(q,this.db.prepare(q)); return this.statements.get(q); }
@@ -219,8 +224,28 @@ class RaidStore {
     if(rival!=null && (!own || typeof rival!=='string' || !this.clanRoster(rival).includes(id)))
       reject('สมาชิกพันธมิตรเปลี่ยนแล้ว กรุณาค้นหาอีกครั้ง');
   }
+  // One strike back per raid, within a day. It goes through the raider's shield, never at someone who is playing.
+  revengeOn(uid,id,t){
+    const r=typeof id==='string'&&this.sql('SELECT * FROM replays WHERE id=? AND owner=?').get(id,uid);
+    if(!r||r.used||r.at<t-REVENGE_MS)reject('หมดเวลาล้างแค้นหรือใช้สิทธิ์ไปแล้ว');
+    const p=this.player(r.attacker);
+    if(!p||Math.max(p.onlineUntil,p.lockedUntil)>t)reject('ผู้บุกกำลังเล่นอยู่ ลองล้างแค้นอีกครั้งในอีกสักครู่');
+    const own=this.allianceMine(uid)?.alliance;
+    if(own&&this.clanRoster(own).includes(r.attacker))reject('บุกพันธมิตรเดียวกันไม่ได้');
+    return {r,p};
+  }
+  getReplay(uid,d){
+    const r=typeof d.id==='string'&&this.sql('SELECT * FROM replays WHERE id=? AND owner=?').get(d.id,uid);
+    if(!r)reject('ไม่มีภาพย้อนหลังของการบุกนี้แล้ว',404);
+    const {events,ticks}=JSON.parse(r.input);
+    return {battle:JSON.parse(r.battle),events,ticks};
+  }
   findOpponent(uid,d,t) {
     const me=this.player(uid);if(!me)reject('กรุณาซิงก์ฐานก่อน');
+    if(d.revenge!=null){
+      const {r,p}=this.revengeOn(uid,d.revenge,t);
+      return {id:r.attacker,revenge:r.id,back:r.lost,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,r.attacker,d,t)};
+    }
     const botsOnly=d.botsOnly===true?1:0;
     const recent=Array.isArray(d.skip)?d.skip.slice(-12).filter(id=>typeof id==='string'):[];
     return this.atomic(()=>{
@@ -268,8 +293,10 @@ class RaidStore {
       if(this.sql('SELECT 1 FROM attacks WHERE input IS NOT NULL LIMIT 1 OFFSET 63').get())
         reject('มีผลการบุกกำลังตรวจจำนวนมาก กรุณาลองเริ่มบุกอีกครั้ง',503);
       const me=this.player(uid), p=this.player(d.target);
-      if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
-      this.checkOpponent(uid,me,d.target,p,d.rivalId);
+      if(!me || me.active || me.lockedUntil>t || !p || uid===d.target || Math.max(p.onlineUntil,d.revenge!=null?0:p.shieldUntil,p.lockedUntil)>t) reject('ฐานนี้ไม่ว่างแล้ว ลองค้นหาฐานถัดไป');
+      const strike=d.revenge!=null?this.revengeOn(uid,d.revenge,t).r:null;
+      if(strike&&strike.attacker!==d.target)reject('ฐานนี้ไม่ว่างแล้ว');
+      if(!strike)this.checkOpponent(uid,me,d.target,p,d.rivalId);
       if(d.rivalId!=null&&!p.isBot&&p.onlineUntil<t-INACTIVE_MS)reject('ฐานนี้ไม่ว่างแล้ว');
       if (!p.isBot && d.allianceVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์พันธมิตรก่อนบุกผู้เล่น');
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
@@ -285,6 +312,7 @@ class RaidStore {
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
       // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
       if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
+      if(strike){battle.revenge={id:strike.id,back:strike.lost};this.sql('UPDATE replays SET used=1 WHERE id=?').run(strike.id);}
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
@@ -321,7 +349,9 @@ class RaidStore {
       const award=settlement(timely?sim:zero(),battle,p,t);
       me.medals+=award.medalsEarned;
       const caps=capsFor(me);
-      me.res=amounts(k=>Math.min(caps[k],me.res[k]+award.got[k]));
+      // A revenge worth one star brings back what that raid took.
+      const back=battle.revenge&&timely&&award.stars>0?battle.revenge.back:0;
+      me.res=amounts(k=>Math.min(caps[k],me.res[k]+award.got[k]+(k==='honey'?back:0)));
       if(me.active===id){delete me.active;me.onlineUntil=t+95000;}
       this.put(a.owner,me);
       if(p.lock===id){delete p.lock;p.lockedUntil=0;}
@@ -334,12 +364,17 @@ class RaidStore {
         if(p.isBot) p.stockAt=t;
         else {
           p.seq++;
-          const body={seq:p.seq,attacker:me.name,stars:award.stars,pct:award.pct,lost,time:t};
+          const body={seq:p.seq,id,attacker:me.name,stars:award.stars,pct:award.pct,lost,time:t};
           this.sql('INSERT INTO reports VALUES(?,?,?)').run(a.target,p.seq,JSON.stringify(body));
+          if(battle.field&&a.input){
+            this.sql('INSERT OR REPLACE INTO replays(id,owner,attacker,at,lost,used,battle,input) VALUES(?,?,?,?,?,?,?,?)').run(id,a.target,a.owner,t,lost.honey,battle.revenge?1:0,a.battle,a.input);
+            this.sql('DELETE FROM replays WHERE owner=? AND id NOT IN (SELECT id FROM replays WHERE owner=? ORDER BY at DESC LIMIT 10)').run(a.target,a.target);
+            this.sql('DELETE FROM replays WHERE at<?').run(t-REPLAY_MS);
+          }
         }
       }
       this.put(a.target,p);
-      const result={...award,medals:me.medals,expired:!timely};
+      const result={...award,...(battle.revenge?{revenge:battle.revenge.id,back}:{}),medals:me.medals,expired:!timely};
       if(battle.rewardChoice && timely && (award.stars || Object.values(award.got).some(n=>n>0))) {
         result.videoTicket=randomUUID(); result.offerUntil=t+86400000;
         this.sql('INSERT INTO raid_videos(ticket,attack,issued) VALUES(?,?,?)').run(result.videoTicket,id,t);

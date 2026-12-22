@@ -5,7 +5,7 @@ const {createHash,verify}=require('node:crypto');
 const {Worker}=require('node:worker_threads');
 const {RaidStore,zero}=require('./store.cjs');
 
-const ops=new Set(['publishPlan','listPlans','uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard','visitBase',
+const ops=new Set(['publishPlan','listPlans','uploadBase','findOpponent','startAttack','finishAttack','claimRaidBonus','claimDefenseReports','getLeaderboard','visitBase','getReplay',
   'allianceState','allianceInfo','allianceList','allianceJoin','allianceCreate','allianceLeave','allianceChat','allianceStars','allianceClaim','allianceRequest','allianceDonate','allianceNestUse','allianceRole','allianceKick','allianceAccept','allianceSettings','allianceReport']);
 const prefix='/duck-war/v1/';
 let adKeys, refreshKeysAt=0;
