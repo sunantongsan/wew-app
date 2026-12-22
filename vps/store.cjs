@@ -29,11 +29,19 @@ function capsFor(p){
 }
 // Towers added in the household patch. Phones without it neither see nor fight them.
 const LATE_TOWERS=['popcorn','microwave','dryer'];
-function sight(p, id, d) {
+// How full the honey bottles of a base are. Bases still counted in the old room are measured against that room.
+// Helper bases refill on their own, so their bottles give less: that honey is new, not taken from another player.
+const BOT_JAR_SHARE=.06;
+const oldRoom=p=>p.isBot||p.honeyVersion!==1;
+function jarFill(p,t){
+  const room=oldRoom(p)?game.limits(p.layout).caps.honey:engine.honeyRoom(p.layout);
+  return room>0?Math.round(Math.min(1,stock(p,t).honey/room)*1000)/1000:0;
+}
+function sight(p, id, d, t) {
   if(d.towerVersion!==1 && p.layout.some(b=>LATE_TOWERS.includes(b.k)))p={...p,layout:p.layout.filter(b=>!LATE_TOWERS.includes(b.k))};
   if (d.fieldVersion === 1) {
     const modern=d.honeyVersion===1;
-    let shown=modern?p.layout.filter(b=>!engine.B[b.k].retired):p.layout.map(b=>
+    let shown=modern?p.layout.filter(b=>!engine.B[b.k].retired&&(d.jarVersion===1||b.k!=='honeyjar')):p.layout.map(b=>
       ['forge','studio','hangar'].includes(b.k)?{...b,k:'lab'}:b);
     // Existing clients interpret ranks above six as rank one. Send a compatible battle snapshot.
     if(d.powerVersion!==2)shown=shown.map(b=>b.powerLv>6?{...b,powerLv:6}:b);
@@ -42,10 +50,20 @@ function sight(p, id, d) {
       ?(d.specVersion===1?shown:shown.map(({powerLv,rangeLv,...b})=>b))
       :shown.map(({kit,powerLv,rangeLv,...b})=>b);
     const seen=fieldBase(visible,p.field,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
-    if(modern)seen.loot={honey:engine.bountyTotal(shown),veggie:0,syrup:0};
+    if(modern){
+      if(d.jarVersion===1&&p.res&&shown.some(b=>b.k==='honeyjar')){seen.jarFill=jarFill(p,t);if(p.isBot)seen.jarShare=BOT_JAR_SHARE;}
+      seen.loot={honey:engine.bountyTotal(shown)+engine.jarTotal(shown,seen.jarFill||0,seen.jarShare),veggie:0,syrup:0};
+    }
     return seen;
   }
   return {layout:opponentLayout(p.layout,d.fitnessVersion,d.carrotVersion,d.allianceVersion)};
+}
+// The owner loses what leaked out of the bottles, plus a small part of the prizes for buildings: never over a fifth in all.
+function raidLoss(p,battle,balance,got,jar=0){
+  jar=Math.min(got,Math.max(0,jar||0));
+  const prizes=Math.min(Math.floor(balance/20),Math.floor((got-jar)/5));
+  if(jar&&oldRoom(p))jar=Math.floor(jar*game.limits(p.layout).caps.honey/Math.max(1,engine.honeyRoom(battle.buildings)));
+  return {honey:Math.min(Math.floor(balance/(jar?5:20)),jar+prizes),veggie:0,syrup:0};
 }
 function aidRoster(layout,slots) {
   if (!Array.isArray(slots) || slots.length>2) throw Error('aid slots');
@@ -215,7 +233,7 @@ class RaidStore {
         const p=id&&this.player(id);
         if(!p||id===uid||Math.max(p.onlineUntil,p.shieldUntil,p.lockedUntil)>t||(!p.isBot&&p.onlineUntil<t-INACTIVE_MS))reject('ฐานนี้ไม่ว่างแล้ว');
         this.checkOpponent(uid,me,id,p,rival);
-        return {id,rivalId:rival,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,id,d)};
+        return {id,rivalId:rival,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,id,d,t)};
       }
       const draw=this.sql(`SELECT p.id FROM players p WHERE p.id<>? AND p.online<=? AND p.shield<=? AND p.locked<=?
         AND json_extract(p.state,'$.hq') BETWEEN ? AND ?
@@ -235,7 +253,7 @@ class RaidStore {
       if(!target) reject('ยังไม่มีฐานว่าง ลองค้นหาอีกครั้ง',404);
       this.sql('INSERT INTO scout_history(owner,bots_only,target) VALUES(?,?,?)').run(uid,botsOnly,target.id);
       const p=this.player(target.id);
-      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,target.id,d)};
+      return {id:target.id,isBot:p.isBot,name:p.name,hq:p.hq,ground:p.ground||0,medals:p.medals+(p.isBot?0:2*(p.hqMedalLevel||p.hq)),loot:loot(stock(p,t)),...sight(p,target.id,d,t)};
     });
   }
   startAttack(uid,d,t) {
@@ -256,14 +274,14 @@ class RaidStore {
       if (!p.isBot && d.allianceVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์พันธมิตรก่อนบุกผู้เล่น');
       if (!p.isBot && d.guardVersion!==1) reject('กรุณาเปิดเกมใหม่เพื่อรับแพตช์ผู้พันเฝ้าฐานก่อนบุกผู้เล่น');
       if (p.field && d.fieldVersion!==1) reject(NEW_MAPS);
-      const seen=sight(p,d.target,d), lock=lockFor(seen.field);
+      const seen=sight(p,d.target,d,t), lock=lockFor(seen.field);
       const modern=d.honeyVersion===1 && d.fieldVersion===1;
       if(modern!==(me.honeyVersion===1))reject(NEW_MAPS);
       const army=checked(()=>roster(me.layout,d.army,d.resting,modern)), expires=t+lock;
       const custom=modern&&d.kitVersion===1, maker=custom&&me.maker||undefined, makers=custom&&me.makers||undefined;
       for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(k==='maker'?maker:makers?.[k]))reject('บันทึกแบบทหารก่อนบุก',400);
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const battle={...army,...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern&&seen.jarFill!==undefined?{jarFill:seen.jarFill,jarShare:seen.jarShare}:{}),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
       // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
       if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
@@ -310,7 +328,7 @@ class RaidStore {
       if(timely){
         const balance=stock(p,t);
         const lost=battle.honeyVersion===1||p.honeyVersion===1?
-          {honey:Math.min(Math.floor(balance.honey/20),Math.floor(award.got.honey/5)),veggie:0,syrup:0}:award.got;
+          raidLoss(p,battle,balance.honey,award.got.honey,timely&&sim?sim.jar:0):award.got;
         p.res=amounts(k=>balance[k]-lost[k]);
         p.shieldUntil=Math.max(p.shieldUntil,award.shieldUntil);
         if(p.isBot) p.stockAt=t;
@@ -394,7 +412,7 @@ class RaidStore {
     if(!row) reject('ไม่พบฐานผู้เล่น',404);
     if(row.field && d.fieldVersion!==1) reject(NEW_MAPS);
     return {name:row.name,hq:row.hq,ground:row.ground||0,medals:row.medals,
-      ...sight({layout:JSON.parse(row.layout),field:row.field?JSON.parse(row.field):undefined},row.id,d)};
+      ...sight(this.player(row.id),row.id,d,0)};
   }
   getLeaderboard(uid) {
     const rows=this.sql(`SELECT id,(${rankedScore}) score,json_extract(state,'$.name') name,

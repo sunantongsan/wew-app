@@ -10,7 +10,7 @@ assert.equal(s.player('a').mods.forge,1);
 assert.equal(s.player('a').res.honey,40000000);
 assert.throws(()=>s.uploadBase('a',{...home,honeyVersion:0},t));
 assert.throws(()=>s.uploadBase('c',base(['hq','studio'],4),t));
-assert.throws(()=>s.uploadBase('c',base(['hq','honeyjar']),t));
+assert.throws(()=>s.uploadBase('c',base(['hq','veggiejar']),t));
 const {roster,settlement}=require('../functions/game');
 roster(home.layout,{balloon:1},[],true);
 assert.throws(()=>roster(home.layout,{plane:1},[],true));
