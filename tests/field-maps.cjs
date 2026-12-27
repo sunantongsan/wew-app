@@ -8,7 +8,7 @@ for(const b of JSON.parse(fs.readFileSync(path.join(__dirname,'fixtures/field-ba
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'field-')),s=new RaidStore(path.join(dir,'r.sqlite'));let t=1e12;
 const old=bot(300,t).layout.map(({id,k,x,y,lv})=>({id,k,x,y,lv})),res={honey:1000,veggie:1000,syrup:0},hq=old.find(b=>b.k==='hq').lv;
 const moved=m=>({layout:field.spreadLayout(old,m),field:{v:1,map:m,guards:field.defaultPosts(m,hq)},res,seq:0,name:'new'});
-for(const m of [0,1,2,3,4]) assert(s.uploadBase('moved',moved(m),t).medals===0);
+for(const m of [0,1,2,3,5,6,7,8,4]) assert(s.uploadBase('moved',moved(m),t).medals===0);
 s.uploadBase('old',{layout:old,res,seq:0,name:'old'},t);s.uploadBase('old2',{layout:old,res,seq:0,name:'old2'},t);s.uploadBase('new',moved(0),t);
 assert.throws(()=>s.uploadBase('new',{...moved(0),field:{v:1,map:9,guards:[]}},t));
 assert.throws(()=>s.uploadBase('new',{...moved(1),field:{v:1,map:0,guards:[]}},t),undefined,'buildings cannot stand in the river');
