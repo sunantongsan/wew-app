@@ -37,6 +37,11 @@ function jarFill(p,t){
   const room=oldRoom(p)?game.limits(p.layout).caps.honey:engine.honeyRoom(p.layout);
   return room>0?Math.round(Math.min(1,stock(p,t).honey/room)*1000)/1000:0;
 }
+// Phones from before the household update meet a dressed-up tower as the plain tower under it.
+const plainKit=kit=>{
+  if(!Array.isArray(kit)||kit.length!==8&&!kit.slice(2).some(i=>i>=40))return kit;
+  const guns=kit.slice(2,6).filter(Boolean).map(i=>i===46?24:i>=40?4:i);return [kit[0],kit[1],...guns,...(guns.length<2?[0]:[])];
+};
 function sight(p, id, d, t) {
   if(d.towerVersion!==1 && p.layout.some(b=>LATE_TOWERS.includes(b.k)))p={...p,layout:p.layout.filter(b=>!LATE_TOWERS.includes(b.k))};
   if (d.fieldVersion === 1) {
@@ -45,6 +50,7 @@ function sight(p, id, d, t) {
       ['forge','studio','hangar'].includes(b.k)?{...b,k:'lab'}:b);
     // Existing clients interpret ranks above six as rank one. Send a compatible battle snapshot.
     if(d.powerVersion!==2)shown=shown.map(b=>b.powerLv>6?{...b,powerLv:6}:b);
+    if(d.houseVersion!==1)shown=shown.map(b=>b.kit?{...b,kit:plainKit(b.kit)}:b);
     // Older clients must see and replay the unmodified slingshot.
     const visible=modern&&d.kitVersion===1
       ?(d.specVersion===1?shown:shown.map(({powerLv,rangeLv,...b})=>b))
@@ -198,6 +204,7 @@ class RaidStore {
             b[key]=rank;
           }
         });
+        if(!engine.kitRules(layout.map(b=>b.kit)))reject('ตรวจสอบชิ้นส่วนป้อม',400);
         if(d.maker!=null){
           if(engine.kitLevel(d.maker,false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
           maker=d.maker.slice();
