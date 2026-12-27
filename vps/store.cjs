@@ -56,7 +56,7 @@ function sight(p, id, d, t) {
       ?(d.specVersion===1?shown:shown.map(({powerLv,rangeLv,...b})=>b))
       :shown.map(({kit,powerLv,rangeLv,...b})=>b);
     // Phones without the sculpted maps meet the same base laid out on one of the maps they know.
-    const known=p.field&&engine.FIELDS[p.field.map].art&&d.landVersion!==1?null:p.field;
+    const known=p.field&&engine.FIELDS[p.field.map].art&&!(d.landVersion===2||d.landVersion===1&&p.field.map<9)?null:p.field;   // 1 knows the first four, 2 all twenty
     const seen=fieldBase(visible,known,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
     if(modern){
       if(d.jarVersion===1&&p.res&&shown.some(b=>b.k==='honeyjar')){seen.jarFill=jarFill(p,t);if(p.isBot)seen.jarShare=BOT_JAR_SHARE;}
