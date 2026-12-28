@@ -3132,7 +3132,7 @@ return { B, U, isMaker, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTot
       raidTick(.05); track(); R.fx.length=0;
     }
     if(i!==events.length) throw Error('event order');
-    return {stars:R.stars||0,pct:R.pct||0,taken:R.taken,allyUsed:!!R.allyUsed,guardsLost:island?[...islandDead]:nestGuardsLost(),jar:R.jarTaken||0,...(island?{destroyedBuildings:R.buildings.filter(b=>b.dead).map(b=>b.id),allyLost:[...allyDead]}:{})};
+    return {stars:R.stars||0,pct:R.pct||0,taken:R.taken,allyUsed:!!R.allyUsed,guardsLost:island?[...islandDead]:nestGuardsLost(),jar:R.jarTaken||0,...(island?{destroyedBuildings:R.buildings.filter(b=>b.dead).map(b=>b.id),allyLost:[...allyDead],...(base.islandWar?{remainingArmy:{...R.army}}:{})}:{})};
   }};
 `);
 const field = fieldFactory();

@@ -1,6 +1,6 @@
 'use strict';
 const {DatabaseSync} = require('node:sqlite');
-const {createHash, randomInt, randomUUID} = require('node:crypto');
+const {createHash, randomInt, randomUUID, randomBytes} = require('node:crypto');
 const {field:engine,game, amounts, validLayout, stock, loot, lockFor, settlement, roster, fieldBase, validFieldBase} = require('../functions/game');
 const {bot,botName,BOT_COUNT,BOT_LAYOUT_VERSION} = require('../functions/bots');
 const INACTIVE_MS = 7 * 86400000;   // a week away: the base is left alone in matchmaking
@@ -1075,6 +1075,10 @@ const islandMethods={
       CREATE INDEX IF NOT EXISTS clan_island_attack_quota ON clan_island_attacks(war,owner,day);
       CREATE TABLE IF NOT EXISTS clan_island_reward_escrow(
         war TEXT NOT NULL, player TEXT NOT NULL, reward TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(war,player));
+      CREATE TABLE IF NOT EXISTS clan_island_account_challenges(
+        player TEXT PRIMARY KEY, challenge TEXT NOT NULL UNIQUE, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS clan_island_account_links(
+        player TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE, linked_at INTEGER NOT NULL);
     `);
   },
   islandMember(uid){
@@ -1089,6 +1093,49 @@ const islandMethods={
     return {...a,stock:JSON.parse(a.stock)};
   },
   islandSave(a){this.sql('UPDATE clan_island_state SET level=?,honey=?,stock=? WHERE clan=?').run(a.level,a.honey,JSON.stringify(a.stock),a.clan);},
+  islandAccountChallenge(uid,t){
+    return this.atomic(()=>{
+      this.islandMember(uid);
+      const prior=this.sql('SELECT player FROM clan_island_account_links WHERE player=?').get(uid);
+      if(prior)return {linked:true};
+      const active=this.sql('SELECT challenge,expires FROM clan_island_account_challenges WHERE player=? AND expires>?').get(uid,t);
+      if(active)return active;
+      const challenge=randomBytes(32).toString('hex'),expires=t+10*60000;
+      this.sql('INSERT INTO clan_island_account_challenges VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET challenge=excluded.challenge,expires=excluded.expires').run(uid,challenge,expires);
+      return {challenge,expires};
+    });
+  },
+  // Internal: the owner comes only from a trusted wallet proof verifier, never a player POST body.
+  islandAccountBindVerified(uid,challenge,owner,t){
+    return this.atomic(()=>{
+      this.islandMember(uid);
+      if(typeof owner!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner))reject('บัญชีไม่ถูกต้อง',403);
+      if(!this.sql('SELECT 1 FROM clan_island_account_challenges WHERE player=? AND challenge=? AND expires>?').get(uid,challenge,t))reject('รหัสยืนยันหมดอายุ',403);
+      const prior=this.sql('SELECT player,owner FROM clan_island_account_links WHERE player=? OR owner=?').all(uid,owner);
+      if(prior.some(x=>x.player!==uid||x.owner!==owner))reject('บัญชีผูกกับผู้เล่นอื่นแล้ว',409);
+      this.sql('INSERT OR IGNORE INTO clan_island_account_links VALUES(?,?,?)').run(uid,owner,t);
+      this.sql('DELETE FROM clan_island_account_challenges WHERE player=?').run(uid);
+      return {linked:true};
+    });
+  },
+  islandNextDelivery(){
+    if(!this.islandEnabled)return null;
+    const row=this.sql("SELECT e.war,e.player,e.reward,l.owner FROM clan_island_reward_escrow e JOIN clan_island_account_links l ON l.player=e.player WHERE COALESCE(json_extract(e.reward,'$.diamondDelivered'),0)=0 ORDER BY e.at,e.war,e.player LIMIT 1").get();
+    return row?{...row,reward:JSON.parse(row.reward)}:null;
+  },
+  islandMarkDiamondDelivery(job,result){
+    return this.atomic(()=>{
+      if(!result||result.receipt!==job.reward.receipt||result.owner!==job.owner||result.diamondDelivered!==true)throw Error('invalid wallet receipt');
+      const row=this.sql('SELECT reward FROM clan_island_reward_escrow WHERE war=? AND player=?').get(job.war,job.player);
+      if(!row)throw Error('missing escrow');
+      const reward=JSON.parse(row.reward);if(reward.receipt!==result.receipt)throw Error('receipt mismatch');
+      // Parts/blueprints remain pending until their actual inventory adapter acknowledges them.
+      const itemPending=reward.parts>0||!!reward.blueprint;
+      const next={...reward,diamondDelivered:true,itemPending,pendingDelivery:itemPending};
+      this.sql('UPDATE clan_island_reward_escrow SET reward=? WHERE war=? AND player=?').run(JSON.stringify(next),job.war,job.player);
+      return next;
+    });
+  },
   islandInventory(uid){
     const row=this.sql('SELECT * FROM clan_island_inventory WHERE player=?').get(uid);
     return row?{honey:row.honey,troops:JSON.parse(row.troops)}:{honey:0,troops:{}};
@@ -1263,13 +1310,21 @@ const islandMethods={
       const used=this.sql('SELECT count(*) n FROM clan_island_attacks WHERE owner=? AND war=? AND day=?').get(uid,w.id,islandDay(t)).n;
       if(used>=w.quota)reject('โควตาการบุกวันนี้หมดแล้ว');
       if(this.sql('SELECT 1 FROM clan_island_attacks WHERE input IS NOT NULL LIMIT 1 OFFSET 31').get())reject('รอคิวตรวจการรบ',503);
-      const enemy=this.islandEnemy(w,clan),army=checked(()=>roster(p.layout,d.army,d.resting,p.honeyVersion===1));
+      const enemy=this.islandEnemy(w,clan);
+      // The island inventory is a trusted, independent allocation. Never mint an attacking
+      // army from a client-provided local save. Reserve the chosen roster in this transaction.
+      // Hero/fitness/weapon economy is not yet linked; keep those bonuses disabled here.
+      const army=checked(()=>roster(p.layout,d.army,['h_colonel','h_king','h_queen'],p.honeyVersion===1));
+      const inv=this.islandInventory(uid);
+      for(const [k,n] of Object.entries(army.army))if(!islandUnitSpace(k)||n>(inv.troops[k]||0))reject('ทหารที่ยืนยันแล้วไม่เพียงพอ');
+      for(const [k,n] of Object.entries(army.army))inv.troops[k]-=n;
+      this.islandInventorySave(uid,inv);
       const battle={...army,buildings:enemy.buildings,field:enemy.field,cats:[],loot:amounts(()=>0),name:enemy.name,startedAt:t,seed:randomInt(1,2147483647),
-        islandWar:1,commandVersion:1,fitnessVersion:2,baseGuard:0,honeyVersion:1,nestGuards:enemy.guards,
-        fitness:checked(()=>fitnessRoster(p.layout,d.fitness||{},army.army))};
+        islandWar:1,islandReserved:1,commandVersion:1,fitnessVersion:2,baseGuard:0,honeyVersion:1,nestGuards:enemy.guards,
+        fitness:{}};
       if(p.maker||p.makers){battle.maker=p.maker;battle.makers=p.makers;battle.studioLevel=engine.stationLevel('studio',p.layout);}
       for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(p.makers?.[k]||k==='maker'&&p.maker))reject('ตรวจสอบแบบทหารก่อนบุก');
-      if(d.arms&&typeof d.arms==='object')battle.arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',p.layout));
+      // Weapon bonuses await authoritative ownership verification.
       const loan=this.islandBindLoan(clan,uid,'attack',id);if(loan){battle.ally=loan.troops;battle.islandLoan=loan.id;}
       const expires=Math.min(t+lockFor(enemy.field),w.end);
       this.sql('INSERT INTO clan_island_attacks(id,owner,clan,war,day,expires,battle) VALUES(?,?,?,?,?,?,?)').run(id,uid,clan,w.id,islandDay(t),expires,JSON.stringify(battle));
@@ -1298,6 +1353,17 @@ const islandMethods={
       const b=JSON.parse(attack.battle),valid=attack.submitted<attack.expires&&Array.isArray(sim?.destroyedBuildings);
       const result={...islandScore(b,valid?sim:null),verified:valid,participated:valid&&JSON.parse(attack.input||'{"events":[]}').events.some(e=>e.ally===1||e.k&&!e.skill),expired:attack.submitted>=attack.expires};
       if(b.islandLoan)this.islandCloseLoan(b.islandLoan,id,valid?sim.allyLost:[]);
+      // Return only units that the verified replay did not deploy. If a ticket
+      // expires or verification fails, restore the reserved roster, not the attempt.
+      // The flag protects earlier staging tickets that never reserved any troops.
+      if(b.islandReserved===1){
+        const inv=this.islandInventory(attack.owner);
+        for(const [k,n] of Object.entries(b.army)){
+          const left=valid?Math.min(n,Math.max(0,Number.isSafeInteger(sim.remainingArmy?.[k])?sim.remainingArmy[k]:0)):n;
+          inv.troops[k]=(inv.troops[k]||0)+left;
+        }
+        this.islandInventorySave(attack.owner,inv);
+      }
       this.sql('UPDATE clan_island_attacks SET result=?,input=NULL WHERE id=?').run(JSON.stringify(result),id);
     });
     return true;

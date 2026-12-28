@@ -65,9 +65,11 @@ test('actual RTS replay scores 100 without mutating any normal player resources,
   assert.throws(()=>s.allianceLeave('u1',{},t),/สงคราม/);
   assert.throws(()=>s.islandWarStart('u6',{nonce:'attack01',army:{fork:10}},t),/เข้าพันธมิตร/);
   const before=s.sql('SELECT * FROM players ORDER BY id').all();
+  assert.throws(()=>s.islandWarStart('u1',{nonce:'unfunded01',army:{fork:40}},t),/ไม่เพียงพอ/);
+  s.islandInventorySave('u1',{honey:0,troops:{fork:42}});
   const loan=s.islandWithdraw('u1',{nonce:'borrow01',k:'fork',qty:20,purpose:'attack'},t);
   const ticket=s.islandWarStart('u1',{nonce:'attack01',army:{fork:40}},t);
-  assert.equal(ticket.battle.islandLoan,loan.id);assert.equal(ticket.battle.ally.length,20);
+  assert.equal(ticket.battle.islandLoan,loan.id);assert.equal(ticket.battle.ally.length,20);assert.equal(s.islandInventory('u1').troops.fork,2);
   assert.equal(s.islandWarStart('u1',{nonce:'attack01',army:{fork:40}},t).id,ticket.id);
   assert.throws(()=>s.islandWarStart('u1',{nonce:'attack02',army:{fork:40}},t),/ยังไม่สิ้นสุด/);
   assert.throws(()=>s.islandWarFinish('u2',{id:ticket.id},t),/ไม่พบ/);
@@ -79,7 +81,7 @@ test('actual RTS replay scores 100 without mutating any normal player resources,
   const abandoned=s.islandWarStart('u1',{nonce:'attack02',army:{fork:1}},t+200000);
   s.expire(abandoned.remaining+t+200001);s.apply(abandoned.id,null,t+500000);
   assert.throws(()=>s.islandWarStart('u1',{nonce:'attack03',army:{fork:10}},t+700000),/โควตา/);
-  assert.equal(s.islandWarFinish('u1',{id:abandoned.id},t+701000).points,0);
+  assert.equal(s.islandWarFinish('u1',{id:abandoned.id},t+701000).points,0);assert.equal(s.islandInventory('u1').troops.fork,2);
   assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
   assert.throws(()=>s.islandWarClaim('u1',{id:war.id},t+DAY),/ยังไม่จบ/);
   assert.throws(()=>s.islandWarClaim('u2',{id:war.id},war.end),/เข้าร่วม/);
@@ -121,4 +123,36 @@ test('authenticated HTTP route is off by default; enabled endpoint rejects missi
     }finally{await app.close();}
   }
   fs.rmSync(dir,{recursive:true,force:true});
+});
+
+test('trusted account binding and wallet receipt survive response loss without double credit',async()=>{
+  const {bind,deliverOne}=require('../vps/island-wallet.cjs'),s=new RaidStore(':memory:',{islands:true});fixture(s);
+  const owner='11111111-2222-4333-8444-555555555555',war='a1111111-2222-4333-8444-555555555555',receipt='b1111111-2222-4333-8444-555555555555';
+  const reward={receipt,diamonds:300,parts:1,blueprint:null,pendingDelivery:true};
+  s.sql('INSERT INTO clan_island_reward_escrow VALUES(?,?,?,?)').run(war,'u1',JSON.stringify(reward),t);
+  const c=s.islandAccountChallenge('u1',t);assert.equal(c.challenge.length,64);
+  const other=s.islandAccountChallenge('u2',t);
+  assert.equal(s.islandNextDelivery(),null);
+  const proofs=new Map(),ledger=new Map();let credited=0,lose=true;
+  const wallet={lookupProof:async k=>proofs.has(k)?{owner:proofs.get(k)}:null,
+    deliver:async p=>{
+      if(ledger.has(p.p_receipt))assert.deepEqual(ledger.get(p.p_receipt),p);
+      else{ledger.set(p.p_receipt,p);credited+=p.p_diamonds;}
+      if(lose){lose=false;throw Error('network response lost after ledger commit');}
+      return {receipt:p.p_receipt,owner:p.p_owner,diamondDelivered:true,itemPending:true};
+    }};
+  await assert.rejects(bind(s,wallet,'u1',c.challenge,()=>t),/ไม่ได้ยืนยัน/);
+  proofs.set(c.challenge,owner);
+  await assert.rejects(bind(s,wallet,'u2',c.challenge,()=>t),/ไม่ตรง/);
+  assert.deepEqual(await bind(s,wallet,'u1',c.challenge,()=>t),{linked:true});
+  proofs.set(other.challenge,owner);
+  await assert.rejects(bind(s,wallet,'u2',other.challenge,()=>t),/ผู้เล่นอื่น/);
+  assert.equal(s.islandNextDelivery().owner,owner);
+  await assert.rejects(deliverOne(s,wallet),/network response lost/);
+  assert.equal(credited,300);assert.equal(s.islandNextDelivery().reward.receipt,receipt);
+  assert.equal(await deliverOne(s,wallet),true);assert.equal(credited,300);
+  assert.equal(await deliverOne(s,wallet),false);
+  const delivered=JSON.parse(s.sql('SELECT reward FROM clan_island_reward_escrow WHERE war=? AND player=?').get(war,'u1').reward);
+  assert.equal(delivered.diamondDelivered,true);assert.equal(delivered.itemPending,true);assert.equal(delivered.pendingDelivery,true);
+  s.db.close();
 });

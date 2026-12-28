@@ -29,3 +29,19 @@ The tests use synthetic local databases only, including an actual RTS replay and
 5. Verify backup procedure and restore on a separate synthetic/prepared staging database before the production migration. The feature is default off; there is no environment switch automatically starting it. Do not deploy or activate as part of this review branch.
 
 No production database has been accessed or copied by this work. No production release, systemd service, sync branch, app manifest, or Google Play listing has been changed.
+
+## Follow-up: verified allocation and wallet adapter
+War tickets now reserve the selected army from trusted inventory in the same
+transaction as issuing a ticket. Client-reported army counts cannot mint units.
+Verified replay returns unused troops; invalid/expired replay returns the
+reservation but not the attack attempt. Custom bonuses remain disabled while
+ownership is unverified. Earlier staging tickets without a reservation flag
+cannot mint refunds. The personal base and its army remain unchanged.
+The account challenge and receipt tables are additive. Only an explicitly
+injected wallet adapter can complete a challenge or deliver a durable financial
+entitlement. Production entry point still supplies no wallet. User-supplied owner
+IDs or reward amounts never reach the service-only RPC. A timeout after remote
+wallet commit retries the same receipt; pending weapon parts/blueprints are not
+credited locally. No production wallet credential, account mapping or SQL
+migration is installed. The actual inventory sync and multi-device identity
+migration remain release blockers.

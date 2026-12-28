@@ -27,13 +27,14 @@ async function verifyRaidVideo(raw) {
   const signed=decodeURIComponent(match[1].replace(/\+/g,' '));
   return verify('sha256',Buffer.from(signed),key.pem,Buffer.from(decodeURIComponent(match[2]),'base64url')) ? data : null;
 }
-function serve({file, origins, port, host='127.0.0.1',islands=false}) {
+function serve({file, origins, port, host='127.0.0.1',islands=false,wallet=null}) {
   const revisionFile=path.join(__dirname,'../revision');
   const fs=require('node:fs');
   const revision=fs.existsSync(revisionFile)?fs.readFileSync(revisionFile,'utf8').trim():null;
   const store=new RaidStore(file,{islands});
   const enabledOps=new Set(ops);
   if(islands)for(const op of ['islandState','islandDonate','islandHoney','islandUpgrade','islandWithdraw','islandRecall','islandWarQueue','islandWarStart','islandWarFinish','islandWarClaim'])enabledOps.add(op);
+  if(islands&&wallet){enabledOps.add('islandLinkChallenge');enabledOps.add('islandLinkComplete');}
   store.seed();
   const botLevels=store.sql("SELECT json_extract(state,'$.hq') hq,count(*) total FROM players WHERE bot=1 GROUP BY 1 ORDER BY 1").all();
   const worker=new Worker(path.join(__dirname,'verify.cjs'));
@@ -81,7 +82,7 @@ function serve({file, origins, port, host='127.0.0.1',islands=false}) {
       for await(const chunk of req){received+=chunk.length;if(received>((op==='finishAttack'||op==='islandWarFinish')?1048576:98304))return reply(413,{error:'ข้อมูลเกินขนาด'});chunks.push(chunk);}
       let d;try{d=JSON.parse(Buffer.concat(chunks).toString());}catch{return reply(400,{error:'ข้อมูลไม่ถูกต้อง'});}
       if(!d || typeof d!=='object'||Array.isArray(d)) return reply(400,{error:'ข้อมูลไม่ถูกต้อง'});
-      const result=store[op](uid,d,Date.now());
+      const result=op==='islandLinkChallenge'?store.islandAccountChallenge(uid,Date.now()):op==='islandLinkComplete'?await require('./island-wallet.cjs').bind(store,wallet,uid,d.challenge):store[op](uid,d,Date.now());
       reply(200,result);
       if(op==='finishAttack'||op==='islandWarFinish') setImmediate(drain);
     }catch(e){if(!e.status) console.error('Duck War request failed',e.name);if(!res.headersSent) reply(e.status||500,{error:e.status?e.message:'เชื่อมต่อฐานเป็ดไม่ได้'});}
