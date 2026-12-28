@@ -1053,6 +1053,9 @@ const islandMethods={
       clan TEXT PRIMARY KEY, level INTEGER NOT NULL DEFAULT 1, honey INTEGER NOT NULL DEFAULT 0, stock TEXT NOT NULL DEFAULT '[]');
       CREATE TABLE IF NOT EXISTS clan_island_inventory(
         player TEXT PRIMARY KEY, honey INTEGER NOT NULL DEFAULT 0, troops TEXT NOT NULL DEFAULT '{}');
+      CREATE TABLE IF NOT EXISTS clan_island_inventory_receipts(
+        receipt TEXT PRIMARY KEY, player TEXT NOT NULL, owner TEXT NOT NULL,
+        fingerprint TEXT NOT NULL, result TEXT NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS clan_island_ops(
         player TEXT NOT NULL, nonce TEXT NOT NULL, op TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
         PRIMARY KEY(player,nonce));
@@ -1140,6 +1143,48 @@ const islandMethods={
     const row=this.sql('SELECT * FROM clan_island_inventory WHERE player=?').get(uid);
     return row?{honey:row.honey,troops:JSON.parse(row.troops)}:{honey:0,troops:{}};
   },
+  // INTERNAL ONLY; upstream authority must have durably debited the original
+  // inventory and persisted the transfer before returning this verified record.
+  // Do not expose this operation to the raid HTTP routes or call it with a save.
+  islandCreditVerified(uid,record,t){
+    return this.atomic(()=>{
+      if(!this.islandEnabled)reject('ระบบเกาะยังไม่เปิด',404);
+      if(!record||typeof record!=='object'||record.status!=='debited'||
+         typeof record.receipt!=='string'||!/^[-A-Za-z0-9_:]{12,128}$/.test(record.receipt)||
+         typeof record.owner!=='string'||!['training-transfer','honey-transfer'].includes(record.kind))
+        reject('หลักฐานคลังไม่ถูกต้อง',400);
+      const link=this.sql('SELECT owner FROM clan_island_account_links WHERE player=?').get(uid);
+      if(!link||link.owner!==record.owner)reject('บัญชีคลังไม่ตรงกัน',403);
+      let k=null,qty=0,honey=0;
+      if(record.kind==='training-transfer'){
+        k=record.k;
+        if(typeof k!=='string'||!islandUnitSpace(k)||engine.isMaker(k))reject('ชนิดทหารยังไม่รองรับ',400);
+        qty=islandInt(record.qty,1,360);
+        if(qty*islandUnitSpace(k)>360)reject('กำลังพลเกินความจุ',400);
+      }else honey=islandInt(record.honey,1,100000000);
+      const fingerprint=JSON.stringify([record.kind,k,qty,honey]);
+      const prior=this.sql('SELECT * FROM clan_island_inventory_receipts WHERE receipt=?').get(record.receipt);
+      if(prior){
+        if(prior.player!==uid||prior.owner!==record.owner||prior.fingerprint!==fingerprint)reject('ใบรับคลังซ้ำไม่ตรงกัน',409);
+        return JSON.parse(prior.result);
+      }
+      this.islandMember(uid);
+      const inv=this.islandInventory(uid);
+      if(k){
+        const next=(inv.troops[k]||0)+qty;
+        const housing=Object.entries(inv.troops).reduce((n,[unit,count])=>n+islandUnitSpace(unit)*count,0);
+        if(housing+islandUnitSpace(k)*qty>360)reject('คลังทหารพันธมิตรเต็ม',409);
+        inv.troops[k]=next;
+      }else{
+        if(inv.honey+honey>1000000000)reject('คลังน้ำผึ้งเต็ม',409);
+        inv.honey+=honey;
+      }
+      this.islandInventorySave(uid,inv);
+      const result={receipt:record.receipt,credited:true,k,qty,honey};
+      this.sql('INSERT INTO clan_island_inventory_receipts VALUES(?,?,?,?,?,?)').run(record.receipt,uid,record.owner,fingerprint,JSON.stringify(result),t);
+      return result;
+    });
+  },
   islandInventorySave(uid,row){
     this.sql('INSERT INTO clan_island_inventory(player,honey,troops) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET honey=excluded.honey,troops=excluded.troops').run(uid,row.honey,JSON.stringify(row.troops));
   },
@@ -1150,6 +1195,24 @@ const islandMethods={
     const result=fn();
     this.sql('INSERT INTO clan_island_ops VALUES(?,?,?,?,?)').run(uid,nonce,op,key,JSON.stringify(result));
     return result;
+  },
+  // Atomically resolve a lost non-war response. If the earlier command won
+  // the race return its receipt; otherwise tombstone its nonce so a delayed
+  // request can never debit after the client has cleared its journal.
+  islandCancelOp(uid,d,t){
+    return this.atomic(()=>{
+      if(!this.islandEnabled)reject('ระบบเกาะยังไม่เปิด',404);
+      const nonce=islandNonce(d.nonce),op={islandDonate:'donate',islandHoney:'honey',islandUpgrade:'upgrade',islandWithdraw:'withdraw',islandRecall:'recall'}[d.name];
+      if(!op||typeof op!=='string')reject('ยกเลิกรายการนี้ไม่ได้',400);
+      const prior=this.sql('SELECT op,fingerprint,result FROM clan_island_ops WHERE player=? AND nonce=?').get(uid,nonce);
+      if(prior){
+        if(prior.op!==op)reject('คำขอซ้ำไม่ตรงกัน',409);
+        return prior.fingerprint==='!cancelled'?{cancelled:true}:{committed:true,result:JSON.parse(prior.result)};
+      }
+      this.islandMember(uid);
+      this.sql('INSERT INTO clan_island_ops VALUES(?,?,?,?,?)').run(uid,nonce,op,'!cancelled',JSON.stringify({cancelled:true}));
+      return {cancelled:true};
+    });
   },
   islandOpenLoans(clan){return this.sql('SELECT * FROM clan_island_loans WHERE clan=? AND closed=0').all(clan).map(x=>({...x,troops:JSON.parse(x.troops)}));},
   islandAvailability(a,uid,t){

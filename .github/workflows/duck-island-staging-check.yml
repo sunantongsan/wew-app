@@ -1,0 +1,20 @@
+name: Duck island staging checks (no deploy)
+on:
+  push:
+    branches: ['wip/duck-clans-island-war-server']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  isolated:
+    if: github.ref == 'refs/heads/wip/duck-clans-island-war-server'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/prepare-raid-engine.cjs
+      - run: node --test tests/clan-island-vps.cjs
+      - run: node tests/vps-raids.cjs && node tests/alliance-troops.cjs && node tests/alliances.cjs && node tests/clan-raids.cjs

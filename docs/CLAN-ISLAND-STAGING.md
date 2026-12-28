@@ -45,3 +45,23 @@ wallet commit retries the same receipt; pending weapon parts/blueprints are not
 credited locally. No production wallet credential, account mapping or SQL
 migration is installed. The actual inventory sync and multi-device identity
 migration remain release blockers.
+
+## Additional review iteration — safe transfer boundary and recovery
+- An internal verified-transfer adapter accepts only a durable upstream debit
+  lookup with a stable receipt, authenticated account link and known standard
+  troop or honey amount. The additive receipt table makes the credit atomic,
+  globally unique and replay-safe after spending or restart. The route is
+  deliberately NOT public. No real authority for the legacy local economy was
+  added; there is no authorized production writer and no old-save import.
+  Custom troop ownership remains unsupported at this funding boundary.
+- Cancel/resolve a lost non-war request on the server, not just in localStorage:
+  return its existing receipt or atomically tombstone the nonce so a delayed
+  request cannot debit after cancellation. War tickets cannot be discarded.
+- An injected test wallet now gets a single in-flight delivery worker (retry
+  after ambiguous failure, no wallet in the production process). Receipt
+  lookup / delivery stays server-authenticated. Reward equipment is still an
+  entitlement/inbox and not an applied equipment change.
+- Run `node --test tests/clan-island-vps.cjs`; 10 cases passed, including the
+  isolated real HTTP wallet worker, transfer replay across restart, and
+  cancellation race. Production enablement stays blocked on upstream economy,
+  identity recovery on another device, real items, backup/restore and phones.

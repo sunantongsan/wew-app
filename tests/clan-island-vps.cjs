@@ -156,3 +156,73 @@ test('trusted account binding and wallet receipt survive response loss without d
   assert.equal(delivered.diamondDelivered,true);assert.equal(delivered.itemPending,true);assert.equal(delivered.pendingDelivery,true);
   s.db.close();
 });
+
+test('trusted inventory transfer receipt is atomic, bound to account, persistent and cannot recreate spent units',async()=>{
+  const {transferOne}=require('../vps/island-inventory.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-transfer-')),file=path.join(dir,'synthetic.sqlite');
+  let s=new RaidStore(file,{islands:true});
+  try {
+    fixture(s);
+    const owner='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555';
+    for(const [uid,a] of [['u0',owner],['u3',other]]){
+      const c=s.islandAccountChallenge(uid,t);s.islandAccountBindVerified(uid,c.challenge,a,t);
+    }
+    const record={receipt:'training:batch-001',owner,status:'debited',kind:'training-transfer',k:'fork',qty:80};
+    const source={readDebitedTransfer:async key=>key===record.receipt?record:null};
+    const before=s.sql('SELECT * FROM players ORDER BY id').all();
+    await assert.rejects(transferOne(s,source,'u0','fake:batch-000',()=>t),/not verified/);
+    await assert.rejects(transferOne(s,source,'u3',record.receipt,()=>t),/บัญชีคลัง/);
+    const first=await transferOne(s,source,'u0',record.receipt,()=>t);assert.equal(first.qty,80);
+    assert.equal(s.islandInventory('u0').troops.fork,80);
+    s.islandDonate('u0',{nonce:'credit-donate1',k:'fork',qty:30},t);
+    s.db.close();s=new RaidStore(file,{islands:true});
+    assert.deepEqual(await transferOne(s,source,'u0',record.receipt,()=>t+1),first);
+    assert.equal(s.islandInventory('u0').troops.fork,50);
+    record.qty=81;await assert.rejects(transferOne(s,source,'u0',record.receipt,()=>t),/ซ้ำ/);record.qty=80;
+    assert.throws(()=>s.islandCreditVerified('u0',{...record,receipt:'training:batch-over',qty:360},t),/เต็ม/);
+    assert.throws(()=>s.islandCreditVerified('u0',{...record,receipt:'training:batch-custom',k:'maker'},t),/ไม่รองรับ/);
+    const honey={receipt:'honey:batch-001',owner,status:'debited',kind:'honey-transfer',honey:50000};
+    assert.equal(s.islandCreditVerified('u0',honey,t).honey,50000);
+    s.islandHoney('u0',{nonce:'credit-honey1',amount:10000},t);
+    s.islandCreditVerified('u0',honey,t);assert.equal(s.islandInventory('u0').honey,40000);
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_inventory_receipts').get().n,2);
+  } finally {try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('staging HTTP wallet worker actually delivers escrow, no public inventory credits',async()=>{
+  const token='cd'.repeat(32),uid=createHash('sha256').update('duck-war-v1:'+token).digest('hex');
+  const owner='11111111-2222-4333-8444-555555555555',war='a1111111-2222-4333-8444-555555555555',receipt='b1111111-2222-4333-8444-555555555555';
+  const calls=[];let verified;
+  const wallet={lookupProof:async c=>c===verified?{owner}:null,deliver:async p=>{
+    calls.push(p);return {receipt:p.p_receipt,owner:p.p_owner,diamondDelivered:true,itemPending:false};
+  }};
+  const app=serve({file:':memory:',origins:[],port:0,islands:true,wallet});await once(app.server,'listening');
+  try {
+    const now=Date.now();app.store.put(uid,{...bot(406,now),isBot:false,name:'Test',lockedUntil:0,onlineUntil:now-1000});app.store.allianceCreate(uid,{name:'Test Clan'},now);
+    app.store.sql('INSERT INTO clan_island_reward_escrow VALUES(?,?,?,?)').run(war,uid,JSON.stringify({receipt,diamonds:150,parts:0,blueprint:null,pendingDelivery:true}),now);
+    const post=(name,p={})=>fetch('http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/'+name,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(p)});
+    assert.equal((await post('islandCreditVerified',{receipt,owner,qty:1000})).status,404);
+    const c=await (await post('islandLinkChallenge')).json();verified=c.challenge;
+    assert.deepEqual(await (await post('islandLinkComplete',{challenge:c.challenge,owner:'attacker'})).json(),{linked:true});
+    for(let i=0;i<20&&app.store.islandNextDelivery();i++)await new Promise(r=>setTimeout(r,100));
+    assert.equal(app.store.islandNextDelivery(),null);
+    assert.equal(calls.length,1);assert.equal(calls[0].p_owner,owner);assert.equal(calls[0].p_diamonds,150);
+    assert.equal(app.store.islandInventory(uid).honey,0);
+  }finally{await app.close();}
+});
+
+test('cancel command wins or reads committed receipt, and a late mutation cannot duplicate debit',()=>{
+  const s=new RaidStore(':memory:',{islands:true});fixture(s);
+  try {
+    s.islandInventorySave('u0',{honey:0,troops:{fork:80}});
+    const a={nonce:'cancelled-001',k:'fork',qty:20};
+    assert.deepEqual(s.islandCancelOp('u0',{name:'islandDonate',nonce:a.nonce},t),{cancelled:true});
+    assert.throws(()=>s.islandDonate('u0',a,t),/ซ้ำ/);assert.equal(s.islandInventory('u0').troops.fork,80);
+    const b={nonce:'committed-001',k:'fork',qty:20},done=s.islandDonate('u0',b,t);
+    assert.deepEqual(s.islandCancelOp('u0',{name:'islandDonate',nonce:b.nonce},t),{committed:true,result:done});
+    assert.deepEqual(s.islandDonate('u0',b,t),done);assert.equal(s.islandInventory('u0').troops.fork,60);
+    assert.throws(()=>s.islandCancelOp('u0',{name:'islandWarStart',nonce:'war-start-001'},t),/ยกเลิก/);
+    assert.throws(()=>s.islandCancelOp('u0',{name:'toString',nonce:'bad-proto-001'},t),/ยกเลิก/);
+  } finally{s.db.close();}
+});

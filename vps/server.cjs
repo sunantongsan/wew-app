@@ -33,7 +33,7 @@ function serve({file, origins, port, host='127.0.0.1',islands=false,wallet=null}
   const revision=fs.existsSync(revisionFile)?fs.readFileSync(revisionFile,'utf8').trim():null;
   const store=new RaidStore(file,{islands});
   const enabledOps=new Set(ops);
-  if(islands)for(const op of ['islandState','islandDonate','islandHoney','islandUpgrade','islandWithdraw','islandRecall','islandWarQueue','islandWarStart','islandWarFinish','islandWarClaim'])enabledOps.add(op);
+  if(islands)for(const op of ['islandState','islandCancelOp','islandDonate','islandHoney','islandUpgrade','islandWithdraw','islandRecall','islandWarQueue','islandWarStart','islandWarFinish','islandWarClaim'])enabledOps.add(op);
   if(islands&&wallet){enabledOps.add('islandLinkChallenge');enabledOps.add('islandLinkComplete');}
   store.seed();
   const botLevels=store.sql("SELECT json_extract(state,'$.hq') hq,count(*) total FROM players WHERE bot=1 GROUP BY 1 ORDER BY 1").all();
@@ -49,6 +49,16 @@ function serve({file, origins, port, host='127.0.0.1',islands=false,wallet=null}
   worker.on('error',e=>{throw e;});
   worker.on('exit',code=>{if(code && !closing) process.exit(1);});
   let closing=false;
+  // Only an explicitly injected service adapter may deliver rewards. Single
+  // in-flight job; retries reuse the exact receipt after ambiguous responses.
+  let walletJob=null,nextWalletAt=0;
+  const walletTick=()=>{
+    if(closing||!islands||!wallet||walletJob||Date.now()<nextWalletAt)return;
+    walletJob=require('./island-wallet.cjs').deliverOne(store,wallet)
+      .catch(()=>{nextWalletAt=Date.now()+15000;})
+      .finally(()=>{walletJob=null;});
+  };
+  const walletTimer=islands&&wallet?setInterval(walletTick,1000):null;
   const reap=setInterval(()=>{store.expire(Date.now());drain();},15000);
   const server=http.createServer({requestTimeout:15000,headersTimeout:10000}, async(req,res)=>{
     function reply(code,value) {
@@ -85,10 +95,11 @@ function serve({file, origins, port, host='127.0.0.1',islands=false,wallet=null}
       const result=op==='islandLinkChallenge'?store.islandAccountChallenge(uid,Date.now()):op==='islandLinkComplete'?await require('./island-wallet.cjs').bind(store,wallet,uid,d.challenge):store[op](uid,d,Date.now());
       reply(200,result);
       if(op==='finishAttack'||op==='islandWarFinish') setImmediate(drain);
+      if(op==='islandLinkComplete'||op==='islandWarClaim')setImmediate(walletTick);
     }catch(e){if(!e.status) console.error('Duck War request failed',e.name);if(!res.headersSent) reply(e.status||500,{error:e.status?e.message:'เชื่อมต่อฐานเป็ดไม่ได้'});}
   });
   server.listen(port,host,drain);
-  return {server,store,async close(){closing=true;clearInterval(reap);await new Promise(r=>server.close(r));await worker.terminate();store.db.close();}};
+  return {server,store,async close(){closing=true;clearInterval(reap);if(walletTimer)clearInterval(walletTimer);await new Promise(r=>server.close(r));if(walletJob)await walletJob;await worker.terminate();store.db.close();}};
 }
 if(require.main===module){
   const app=serve({file:process.env.DUCK_DB||'/var/lib/duck-war/raids.sqlite',
