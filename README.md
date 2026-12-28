@@ -9,7 +9,15 @@
 - โค้ดเกม: `src/game.html` · รูป: `art/duck/sprites` · รวมเป็นไฟล์เดียวด้วย `python tools/build.py` → `app/src/main/assets/index.html` (ห้ามแก้ไฟล์นี้ตรง ๆ)
 - ปั้นภาพใหม่: `pip install bpy==5.1.2 pillow` → `python art/duck/duckville.py [ชื่อภาพ]` → `python tools/pack_duck.py` → `python tools/build.py`
 - อาคาร ราคา จำนวนเป็ดที่ปลดล็อก อยู่ในตัวแปร `B` · ภัยอยู่ใน `FOE` · ระดับเมืองอยู่ใน `TIER` · แปลงที่ดินคำนวณเองใน `LOTS` · ภารกิจอยู่ใน `QUEST` · เรื่องป่วนอยู่ใน `TROUBLE` · เหตุผลที่ต้องยืมของแต่ละชิ้นอยู่ใน `STORY` และจดหมายจากเจ้าของบ้านอยู่ใน `NOTE` · เซฟอยู่ที่ `duckVillage1` ใน localStorage
-- ยังไม่มีโฆษณาและระบบซื้อของ
+- รายได้: วิดีโอแลกรางวัล (`watch`) และร้านค้า (`SHOP` `PASS` `STARTER`) ไม่มีโฆษณาคั่น · ฝั่งแอปอยู่ใน `DuckStore.java` (AdMob + Play Billing)
+- APK แบบ debug ใช้โฆษณาทดสอบของ Google และจำลองการซื้อ ไม่คิดเงินจริง
+
+## ก่อนขึ้น Google Play
+
+1. AdMob: สร้างแอปและหน่วยโฆษณาแบบ Rewarded แล้วส่งค่าตอน build: `-PadmobAppId=ca-app-pub-xxx~yyy -PadmobRewardId=ca-app-pub-xxx/zzz`
+2. AdMob → Privacy & messaging: สร้างข้อความ GDPR (แสดงเฉพาะประเทศที่กฎหมายบังคับ)
+3. Play Console → สินค้าในแอป (ซื้อซ้ำได้): `starter` $2, `pass_7` $3, `pass_30` $8, `gems_1000` $1, `gems_5500` $5, `gems_12000` $10, `gems_26000` $20
+4. เซ็นด้วยกุญแจ release และแจ้งข้อมูลโฆษณา/การซื้อใน Data safety
 
 ## ระบบแพตช์
 

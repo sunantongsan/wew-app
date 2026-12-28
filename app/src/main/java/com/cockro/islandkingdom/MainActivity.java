@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
     private WebView web;
+    private DuckStore store;
     private static final int HEADER_BYTES = 4096;
     private static final Object PATCH_LOCK = new Object();
     private View welcome;
@@ -56,6 +57,8 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " IslandSafeViewport");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        store = new DuckStore(this, web);
+        web.addJavascriptInterface(store, "DuckStore");
         web.setBackgroundColor(Color.rgb(43, 143, 214));
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -105,7 +108,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        store.resume();
         if (System.currentTimeMillis() - lastCheck > CHECK_EVERY_MS) checkPatch();
+    }
+
+    @Override
+    protected void onDestroy() {
+        store.destroy();
+        web.destroy();
+        super.onDestroy();
     }
 
     @Override

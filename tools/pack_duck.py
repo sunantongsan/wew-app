@@ -13,6 +13,7 @@ for k in range(4): H[f'gull{k}']=(1.0,4.6)
 for k in range(6): H[f'cw{k}']=(1.7,5.6)
 H.update({'battery':(1.25,4.4),'fan':(1.7,5.2),'faucet':(1.25,4.4),'bottle':(1.65,5.2),'guard':(1.05,4.0),'assist':(1.15,4.4),'washer':(1.55,5.2),'blender':(1.5,5.0),'harbor':(1.5,5.0),'ship':(1.1,4.8)})
 for k in range(6): H[f'tc{k}']=(1.7,5.6)
+H.update({'airport':(1.4,4.9),'plane':(1.0,4.0),'golden':(1.8,5.2),'balloon':(2.2,5.6)})
 H.update({'cat0':(.8,4.4),'cat1':(1.0,4.4)})
 meta={}
 for n,(h,span) in H.items():

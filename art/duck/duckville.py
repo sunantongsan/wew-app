@@ -659,6 +659,51 @@ def icon2(k):
         for q in(-1,1): ball('bw',(q*.24,0,1.68),(.5,.26,.34),'red')
         ball('p',(.35,-.57,.6),(.3,.1,.3),'pop'); ball('b1',(-.38,-.57,.6),(.26,.1,.26),'berry')
 
+# ---------- big-ticket things ----------
+S.PALETTE.update({'gem':'4fd6f2','gemd':'2aa5d8'})
+def airport():
+    pad(1.7,'silver'); step(-1.25,w=.8)
+    box('hs',(-.45,.15,.55),(1.7,1.2,.95),'rubber',.08); box('gl',(-.45,-.46,.68),(1.4,.04,.42),'foam',.04); box('rf',(-.45,.15,1.08),(1.9,1.4,.14),'blue2',.05); door(-.45,-.48,.12,.85,'navy')
+    lathe('mill',[(.42,.1),(.46,.2),(.3,.7),(.36,1.2),(.28,1.7),(.5,2.0),(.56,2.1)],'wood',(.95,.1,0)); lathe('gls',[(.56,2.1),(.66,2.5),(.01,2.5)],'foam',(.95,.1,0)); lathe('cap',[(.72,2.5),(.7,2.6),(.4,2.85),(.01,2.9)],'red',(.95,.1,0)); ball('tp',(.95,.1,2.98),(.24,.24,.24),'gold')
+    for i in range(6): a=TAU*i/6; rod('fr',(.95+.56*math.cos(a),.1+.56*math.sin(a),2.1),(.95+.66*math.cos(a),.1+.66*math.sin(a),2.5),.03,'red')
+    rod('ws',(-1.25,-.75,.1),(-1.25,-.75,1.3),.04,'pot'); 
+    for i in range(3): rod('wk',(-1.25-.2*i,-.75,1.25-.03*i),(-1.45-.2*i,-.75,1.22-.03*i),.15-.025*i,'red' if i%2==0 else 'rubber',end=.13-.025*i)
+    flower(1.3,-.95)
+def plane():
+    b=ball('b',(0,0,1),(.8,2.6,.8),'rubber'); box('st',(0,-.05,1),(.82,1.5,.12),'red',.05); ball('ns',(0,-1.15,1),(.5,.4,.5),'red')
+    for q in(-1,1):
+        w=box('w',(q*1.05,.05,.95),(1.7,.6,.1),'red',.05); w.rotation_euler.z=q*.12; ball('en',(q*.85,-.28,.85),(.26,.5,.26),'gold')
+        box('tw',(q*.42,1.1,1.1),(.7,.34,.07),'red',.03)
+    box('fn',(0,1.12,1.42),(.09,.42,.6),'red',.03)
+    for q in(-.06,.06): ball('pp',(q*9*0,-1.4,1),(.1 if q<0 else 1.1,.05,1.1 if q<0 else .1),'silver')
+    box('cb',(0,-.3,1.42),(.5,.5,.1),'woodl',.05); babyduck(0,-.35,1.3,.42); box('cg',(0,.4,1.45),(.4,.36,.32),'gold',.03)
+def golden():
+    pad(1.6,'cream')
+    for i,(r,h) in enumerate(((1.25,.3),(1.0,.3),(.78,.3))): rod('pl',(0,0,.1+i*.3),(0,0,.4+i*.3),r,'porc' if i%2==0 else 'lav',sides=40); torus('rg',(0,0,.4+i*.3),r,.05,'gold')
+    z=1.0; ball('b',(0,.1,z+.7),(1.5,1.7,1.3),'gold'); ball('tl',(0,.95,z+1.05),(.5,.7,.4),'gold').rotation_euler.x=.7; ball('h',(0,-.35,z+1.75),(1.15,1.1,1.08),'gold'); ball('bk',(0,-.98,z+1.62),(.55,.55,.2),'beak')
+    for q in(-1,1): ball('w',(q*.74,.1,z+.75),(.3,1.1,.75),'honey'); ball('e',(q*.27,-.83,z+1.9),(.2,.12,.26),'black')
+    for i in range(5): a=TAU*i/5+.3; rod('cr',(.3*math.cos(a),-.32+.3*math.sin(a),z+2.2),(.36*math.cos(a),-.32+.36*math.sin(a),z+2.6),.09,'sun',end=.02); ball('jw',(.36*math.cos(a),-.32+.36*math.sin(a),z+2.62),(.12,)*3,'red')
+    torus('cb',(0,-.32,z+2.22),.32,.07,'sun')
+    for i in range(4): a=TAU*i/4+.78; flower(1.42*math.cos(a),1.42*math.sin(a),m='red')
+def balloon():
+    pad(1.55,'silver'); n=12
+    for i in range(n):
+        v=[];f=[];rows=12
+        for j in range(rows+1):
+            t=j/rows; ph=math.pi*t; r=1.35*math.sin(ph)**.9*(1 if t<.5 else 1-.18*(t-.5)*2)+.16*(t>.9); z=3.0+1.5*math.cos(ph)*(1 if t<.5 else 1.12)
+            for k in range(4): a=TAU*(i+k/3)/n; b=1+.03*math.sin(math.pi*k/3); v.append((r*b*math.cos(a),r*b*math.sin(a),z))
+        for j in range(rows):
+            for k in range(3): f.append((j*4+k,(j+1)*4+k,(j+1)*4+k+1,j*4+k+1))
+        smooth(mesh('g',v,f,('red','duck','teal','rubber')[i%4]))
+    for i in range(4): a=TAU*i/4+.78; rod('rp',(.42*math.cos(a),.42*math.sin(a),.85),(.55*math.cos(a),.55*math.sin(a),1.6),.025,'wood')
+    lathe('bk',[(.42,.22),(.52,.3),(.56,.85),(.48,.85),(.4,.5),(.01,.5)],'honey'); torus('br',(0,0,.86),.53,.06,'wood'); babyduck(-.12,-.1,.55,.42,False); babyduck(.24,.12,.55,.36,False)
+    line('rp2',[(.5,-.1,.6),(1.0,-.5,.2)],.03,'wood'); rod('pg',(1.0,-.5,.08),(1.0,-.5,.36),.05,'red'); flower(-1.15,-.8); flower(1.2,-.95,m='lav')
+def gem():
+    n=8; v=[(0,0,.1)]+[(.95*math.cos(TAU*i/n),.95*math.sin(TAU*i/n),1.15) for i in range(n)]+[(.58*math.cos(TAU*(i+.5)/n),.58*math.sin(TAU*(i+.5)/n),1.6) for i in range(n)]
+    f=[(0,1+(i+1)%n,1+i) for i in range(n)]+[(1+i,1+(i+1)%n,1+n+i) for i in range(n)]+[(1+(i+1)%n,1+n+(i+1)%n,1+n+i) for i in range(n)]+[tuple(1+n+i for i in range(n))]
+    o=mesh('gm',v,f,'gem'); o.data.materials.append(S.color('gemd')); o.data.materials.append(S.color('foam'))
+    for i,p in enumerate(o.data.polygons): p.material_index=(1 if i%2 else 0) if i<n else (2 if i%2 else 0)
+
 OUTDIR=Path(__file__).resolve().parent/'raw'; OUTDIR.mkdir(exist_ok=True); S.OUT=OUTDIR
 def shot(name,fn,h,span,px,samples=28,offset=(5,-8,5.6)):
     S.materials.clear(); bpy.ops.outliner.orphans_purge(do_recursive=True)
@@ -682,6 +727,7 @@ for n,f,h,sp in [('battery',battery,1.25,4.4),('fan',fan,1.7,5.2),('faucet',fauc
     JOBS[n]=(f,h,sp,400)
 for i in range(6): JOBS[f'tc{i}']=((lambda i=i:thief(i)),1.7,5.6,300)
 for k in('pillow','snack'): JOBS['ic_'+k]=((lambda k=k:icon2(k)),.95,2.6,128)
+JOBS['airport']=(airport,1.4,4.9,400); JOBS['plane']=(plane,1.0,4.0,260); JOBS['golden']=(golden,1.8,5.2,400); JOBS['balloon']=(balloon,2.2,5.6,420); JOBS['ic_gem']=(gem,.9,2.2,128)
 JOBS['lamp']=(lamp,.95,2.7,170); JOBS['planter']=(planter,.45,1.8,120); JOBS['bench']=(bench,.4,1.9,120)
 JOBS['car_x']=(car,.5,2.4,130)
 def turned(f,r):
