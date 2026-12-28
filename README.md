@@ -30,3 +30,23 @@
 ## หลักการออกแบบ
 
 เกมต้องเล่นง่าย: แกนหลักคือการสร้างเมืองและสร้างป้อมรับภัย แตะอย่างเดียว ไม่มีแพ้ถาวร แถบภารกิจพาไปขั้นถัดไปได้เสมอ ข้อความสั้น 1–2 ประโยค ทุกอย่างที่ให้ทำต้องมีเหตุผลในเรื่อง
+
+## Construction time (patch 167)
+
+Every building and upgrade takes `cost / 10` seconds, from 4 seconds up to 2 hours (`workSec`). Time runs while the game is closed.
+Two builder ducks work at once; a third and fourth cost 800 and 1,600 gems. A job can be finished with gems (2 per minute left) or a
+video (takes off up to 30 minutes). A building keeps working while it is being upgraded.
+
+## Neighbours (patch 167)
+
+`server/duck_village.sql` holds the tables (`dv_towns`, `dv_friends`, `dv_raids`) and the one function the game may call, `dv_call`.
+They live in the Supabase project shared with Duck Clans; nothing of that game is touched. `server/duck_village_bots.sql` adds ten towns
+that the game labels as computer towns.
+
+- Opens at 14 ducks with a market, and only after the player agrees to join. Settings has a button to leave, which deletes the server data.
+- The server rolls the dice: 6% risk + 2.5% per guard level, +5% for each thing taken. Stealing back halves it.
+- Caught: the bag is lost and the fine goes to the owner (at most 300 coins or a quarter of the thief's coins).
+- Limits: 5 free trips a day, 5 more by video, one trip per town every 4 hours, and a shield after 3 thefts in 8 hours.
+- Names are drawn from word lists so players cannot write anything to each other.
+- Coins and goods still live in the phone's save, so a hacked phone can cheat itself. The dice and the history cannot be changed from the game.
+- For Google Play: the Data safety form must now say that the town's layout, goods and coins are sent to a server under a random ID.
