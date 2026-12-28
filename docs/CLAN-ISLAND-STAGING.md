@@ -65,3 +65,11 @@ migration remain release blockers.
   isolated real HTTP wallet worker, transfer replay across restart, and
   cancellation race. Production enablement stays blocked on upstream economy,
   identity recovery on another device, real items, backup/restore and phones.
+- A synthetic SQLite backup/restore rehearsal passes: pre-feature VACUUM INTO
+  snapshot, separate migration, post-feature snapshot with pending loan and
+  donation receipt, restart and retry, original snapshot restoration to a new
+  file. All original player/nest/member/request rows remain byte-identical
+  in these fixtures. This is not permission to restore a live database.
+  A real backup verification with the maintainer's isolated environment,
+  cutover/rollback plan preserving post-cutover user transactions, and native
+  device tests must still precede any production change.

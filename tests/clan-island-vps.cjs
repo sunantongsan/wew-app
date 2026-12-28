@@ -226,3 +226,24 @@ test('cancel command wins or reads committed receipt, and a late mutation cannot
     assert.throws(()=>s.islandCancelOp('u0',{name:'toString',nonce:'bad-proto-001'},t),/ยกเลิก/);
   } finally{s.db.close();}
 });
+
+test('synthetic backup/restore rehearsal supports pre-migration rollback and preserves post-migration receipts',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-restore-'));
+  const original=path.join(dir,'old.sqlite'),backup=path.join(dir,'before.sqlite'),stage=path.join(dir,'stage.sqlite'),after=path.join(dir,'after.sqlite'),rollback=path.join(dir,'rollback.sqlite');
+  const tables=['players','alliances','alliance_members','alliance_nest','alliance_requests'];
+  const read=s=>Object.fromEntries(tables.map(k=>[k,s.sql('SELECT * FROM '+k+' ORDER BY rowid').all()]));
+  let s=new RaidStore(original);
+  try{
+    fixture(s);const before=read(s);
+    s.sql('VACUUM INTO ?').run(backup);s.db.close();
+    fs.copyFileSync(backup,stage);s=new RaidStore(stage,{islands:true});assert.deepEqual(read(s),before);
+    const don=stock(s,'u0',80);const loan=s.islandWithdraw('u1',{nonce:'restore-loan-01',k:'fork',qty:20,purpose:'attack'},t);
+    s.sql('VACUUM INTO ?').run(after);s.db.close();
+    s=new RaidStore(after,{islands:true});assert.deepEqual(read(s),before);
+    assert.equal(s.islandState('u1',{},t).loans[0].id,loan.id);
+    assert.deepEqual(s.islandDonate('u0',{nonce:'donate01',k:'fork',qty:80},t),don);
+    assert.equal(s.islandState('u1',{},t).limits.stock,60);s.db.close();
+    fs.copyFileSync(backup,rollback);s=new RaidStore(rollback);assert.deepEqual(read(s),before);
+    assert.equal(s.sql("SELECT count(*) n FROM sqlite_master WHERE name LIKE 'clan_island_%'").get().n,0);
+  }finally{try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});
