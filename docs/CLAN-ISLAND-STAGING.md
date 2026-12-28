@@ -1,0 +1,31 @@
+# Duck Clans alliance islands — staging backend (not live)
+
+Base: existing Duck War VPS deployment branch, revision 6f9577086274adfe721dd71fa8dcffd9dd758033. This is a separate review branch. Do not merge into duck-war-deploy or main, which are production-connected. The process entry point does not enable islands. To test, instantiate RaidStore(file, {islands:true}) or serve({file, origins, port, islands:true}) with a NEW temporary SQLite file. Do not pass an actual player database.
+
+## Delivered
+- Additive, opt-in SQLite schema: independent island inventory, stock, request receipts, loans, matchmaking queue, frozen teams, war tickets and reward escrow. No rewrite of existing players, personal nest, member, mission, chat or raid tables by the island migration.
+- Shared support trips by island level 1–15: 20/1, 40/2, 60/3, 80/4, 100/5, 120/6. Weighted housing, 30% reserve, one loan of each purpose, server-owned time/IDs, request replay protection, recall and verified casualty return. For updated modern PVP tickets with islandVersion=1, a loan is bound to the normal battle and personal nest troops are kept separate. Old clients retain old behavior.
+- Real coral-island map 13, layout generated and collision-checked for each level with the actual Duck RTS field engine. The separate overview illustration in nova-striker draft PR #100 is not a replacement for its navigable terrain.
+- Twice-weekly fixed UTC war rounds, queue in first 24 hours, equal 3–15 real-member rosters (current clan membership cap is still ten), equal attack quotas, HQ/level balance, one active war per clan. No player bots used for matching; an NPC garrison objective exists when island guard stock is empty. Roster frozen during battle round.
+- War attacks use existing deterministic replay worker and actual combat, no client-provided scores. Per attack: buildings 40, HQ 30, towers 20, guards 10. Unique destroyed IDs, persist ticket/score, time and participation checks. Expired/abandoned tickets consume a daily attempt. War settlement does not modify regular raids, player honey, medals or the enemy's home.
+- Rewards are durable escrow entitlements, not actual diamonds or items: 300/150/50 win/draw/loss; part for winner; optional frozen opponent blueprint for top scorer if an eligible blueprint exists. Delivery is deliberately disabled.
+
+## Run
+Node 24, existing server engine files. Prepare the legacy fixture engine with node scripts/prepare-raid-engine.cjs. Run:
+- node --test tests/clan-island-vps.cjs
+- node tests/vps-raids.cjs
+- node tests/alliance-troops.cjs
+- node tests/alliances.cjs
+- node tests/clan-raids.cjs
+- additional existing simulation tests.
+
+The tests use synthetic local databases only, including an actual RTS replay and same-record replay, migration comparison, auth, old clients, restart, shared withdrawal and real support tickets.
+
+## Must finish before production
+1. Bind the new trusted inventory boundary to the actual training and honey economy. Existing RaidStore stores a client-reported base and honey, not authoritative trained army or diamond balance. Island APIs reject unverified troop/honey contributions; tests fund a separate synthetic inventory internally. No public endpoint grants that inventory. Do not weaken this just to make the UI appear functional.
+2. Connect new claim receipts to the persistent authenticated gem, part, and blueprint delivery ledger. Use one atomic durable idempotent receipt for delivery; keep pending entitlements available until acknowledged. Do not simply add gems client-side from a repeated network result.
+3. Wire nova-striker's native 53–70 and 71 client to the new API, loan display, modern combat support, war ticket/resume, separate war finish (no normal loot/medals), actual island map renderer, and reward states. Existing lab UI remains isolated. Ensure client's shared engine cap supports 120 small ally units when explicitly indicated by a new ticket. Test all locales and physical mobile performance.
+4. Validate identity/account migration and multi-device save flow, large fights, rank/weapon ownership, and clan departure with a funded real inventory. Test two devices and all replay failure paths. Keep v1 membership/nest path enabled unchanged.
+5. Verify backup procedure and restore on a separate synthetic/prepared staging database before the production migration. The feature is default off; there is no environment switch automatically starting it. Do not deploy or activate as part of this review branch.
+
+No production database has been accessed or copied by this work. No production release, systemd service, sync branch, app manifest, or Google Play listing has been changed.

@@ -1,0 +1,124 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createHash}=require('node:crypto'),{once}=require('node:events');
+const {RaidStore,islandLayout,islandScore}=require('../vps/store.cjs');
+const {replay,field,fieldBase}=require('../functions/game'),{bot}=require('../functions/bots');
+const {serve}=require('../vps/server.cjs');
+const DAY=86400000,t=Date.UTC(2026,11,28,9),land={x:71.5,y:9.5};
+function fixture(s){
+  for(let i=0;i<7;i++){const b=bot(406,t);s.put('u'+i,{...b,isBot:false,name:'Player '+i,visitKey:('0000000000000000000000000000000'+i).slice(-32),lockedUntil:0,onlineUntil:t-1000});}
+  const a=s.allianceCreate('u0',{name:'Island A'},t).alliance,b=s.allianceCreate('u3',{name:'Island B'},t).alliance;
+  for(const i of [1,2])s.allianceJoin('u'+i,{id:a.id},t);
+  for(const i of [4,5])s.allianceJoin('u'+i,{id:b.id},t);
+  return [a,b];
+}
+function match(s){assert.equal(s.islandWarQueue('u0',{size:3},t).status,'queued');return s.islandWarQueue('u3',{size:3},t);}
+function stock(s,uid,qty){s.islandInventorySave(uid,{honey:100000,troops:{fork:qty}});return s.islandDonate(uid,{nonce:'donate01',k:'fork',qty},t);}
+function settle(s,ticket,uid,events,time=t,ticks=3200){
+  const verdict=replay(ticket.battle,events,ticks,ticks*50+1000);
+  assert.deepEqual(replay(ticket.battle,events,ticks,ticks*50+1000),verdict);
+  const done=time+ticks*50+1000;
+  assert.deepEqual(s.islandWarFinish(uid,{id:ticket.id,events,ticks},done),{pending:true});
+  assert.equal(s.nextJob().id,ticket.id);s.apply(ticket.id,verdict,done);
+  return s.islandWarFinish(uid,{id:ticket.id},done+1);
+}
+test('all island levels have real collision-checked land, unique targets and HQ',()=>{
+  for(let l=1;l<=15;l++){const x=islandLayout(l);assert.equal(x.field.map,13);assert.equal(x.buildings.filter(b=>b.k==='hq').length,1);assert.equal(new Set(x.buildings.map(b=>b.id)).size,x.buildings.length);}
+});
+test('opt-in SQLite migration leaves all old player, nest, membership and mission rows unchanged; repeat and restart',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-migration-')),file=path.join(dir,'synthetic.sqlite');
+  let s=new RaidStore(file);
+  try{
+    fixture(s);const tables=['players','alliances','alliance_members','alliance_nest','alliance_requests'];
+    const before=Object.fromEntries(tables.map(k=>[k,s.sql('SELECT * FROM '+k+' ORDER BY rowid').all()]));
+    assert.throws(()=>s.islandState('u0',{},t),/ยังไม่เปิด/);
+    assert.equal(s.sql("SELECT count(*) n FROM sqlite_master WHERE name LIKE 'clan_island_%'").get().n,0);s.db.close();
+    s=new RaidStore(file,{islands:true});const after=Object.fromEntries(tables.map(k=>[k,s.sql('SELECT * FROM '+k+' ORDER BY rowid').all()]));
+    assert.deepEqual(after,before);assert.equal(s.islandState('u0',{},t).level,1);
+    stock(s,'u0',80);s.db.close();s=new RaidStore(file,{islands:true});
+    assert.equal(s.islandState('u1',{},t).limits.stock,80);
+    assert.deepEqual(Object.fromEntries(tables.map(k=>[k,s.sql('SELECT * FROM '+k+' ORDER BY rowid').all()])),before);
+  }finally{try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});
+test('unverified requests cannot create inventory; debit, duplicate, conflicting nonce, reserve, shared quotas and recall',()=>{
+  const s=new RaidStore(':memory:',{islands:true});fixture(s);
+  assert.throws(()=>s.islandDonate('u0',{nonce:'donate01',k:'fork',qty:80},t),/ไม่เพียงพอ/);
+  assert.throws(()=>s.islandState('u6',{},t),/เข้าพันธมิตร/);
+  const given=stock(s,'u0',80);assert.deepEqual(s.islandDonate('u0',{nonce:'donate01',k:'fork',qty:80},t),given);
+  assert.throws(()=>s.islandDonate('u0',{nonce:'donate01',k:'fork',qty:1},t),/ซ้ำ/);
+  const a=s.islandWithdraw('u1',{nonce:'borrow01',k:'fork',qty:20,purpose:'attack'},t);
+  s.islandWithdraw('u2',{nonce:'borrow02',k:'fork',qty:20,purpose:'defense'},t);
+  assert.throws(()=>s.islandWithdraw('u1',{nonce:'borrow03',k:'fork',qty:1,purpose:'defense'},t),/โควตา/);
+  assert.throws(()=>s.islandWithdraw('u0',{nonce:'borrow04',k:'fork',qty:20,purpose:'attack'},t),/รักษาเกาะ/);
+  assert.throws(()=>s.allianceLeave('u1',{},t),/เรียกกำลัง/);
+  s.islandRecall('u1',{nonce:'recall01',id:a.id},t);s.islandRecall('u1',{nonce:'recall01',id:a.id},t);
+  assert.equal(s.islandState('u0',{},t).limits.stock,60);assert.equal(s.islandState('u1',{},t).limits.remaining,0);
+  assert.equal(s.islandState('u1',{},t+DAY).limits.remaining,1);
+  s.islandHoney('u0',{nonce:'honey001',amount:10000},t);assert.throws(()=>s.islandUpgrade('u1',{nonce:'upgrade1'},t),/หัวหน้า/);
+  assert.equal(s.islandUpgrade('u0',{nonce:'upgrade1'},t).level,2);
+  s.db.close();
+});
+test('actual RTS replay scores 100 without mutating any normal player resources, quota, expiry and reward escrow',()=>{
+  const s=new RaidStore(':memory:',{islands:true});fixture(s);stock(s,'u0',80);
+  const war=match(s);assert.equal(war.status,'active');
+  assert.throws(()=>s.allianceLeave('u1',{},t),/สงคราม/);
+  assert.throws(()=>s.islandWarStart('u6',{nonce:'attack01',army:{fork:10}},t),/เข้าพันธมิตร/);
+  const before=s.sql('SELECT * FROM players ORDER BY id').all();
+  const loan=s.islandWithdraw('u1',{nonce:'borrow01',k:'fork',qty:20,purpose:'attack'},t);
+  const ticket=s.islandWarStart('u1',{nonce:'attack01',army:{fork:40}},t);
+  assert.equal(ticket.battle.islandLoan,loan.id);assert.equal(ticket.battle.ally.length,20);
+  assert.equal(s.islandWarStart('u1',{nonce:'attack01',army:{fork:40}},t).id,ticket.id);
+  assert.throws(()=>s.islandWarStart('u1',{nonce:'attack02',army:{fork:40}},t),/ยังไม่สิ้นสุด/);
+  assert.throws(()=>s.islandWarFinish('u2',{id:ticket.id},t),/ไม่พบ/);
+  const events=[{t:1,ally:1,...land},...Array.from({length:40},(_,i)=>({t:i+2,k:'fork',...land}))];
+  const proof=replay(ticket.battle,events,3200,161000);assert.equal(proof.allyUsed,true);
+  const result=settle(s,ticket,'u1',events);assert.equal(result.points,100);assert.deepEqual(result.breakdown,{hq:30,structures:40,towers:20,guards:10});
+  assert.equal(result.participated,true);assert.equal(s.islandState('u0',{},t+200000).limits.stock,80-proof.allyLost.length);
+  s.apply(ticket.id,{destroyedBuildings:[]},t+201000);assert.deepEqual(s.islandWarFinish('u1',{id:ticket.id},t+202000),result);
+  const abandoned=s.islandWarStart('u1',{nonce:'attack02',army:{fork:1}},t+200000);
+  s.expire(abandoned.remaining+t+200001);s.apply(abandoned.id,null,t+500000);
+  assert.throws(()=>s.islandWarStart('u1',{nonce:'attack03',army:{fork:10}},t+700000),/โควตา/);
+  assert.equal(s.islandWarFinish('u1',{id:abandoned.id},t+701000).points,0);
+  assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
+  assert.throws(()=>s.islandWarClaim('u1',{id:war.id},t+DAY),/ยังไม่จบ/);
+  assert.throws(()=>s.islandWarClaim('u2',{id:war.id},war.end),/เข้าร่วม/);
+  const claim=s.islandWarClaim('u1',{id:war.id},war.end);assert.equal(claim.diamonds,300);assert.equal(claim.parts,1);assert.equal(claim.pendingDelivery,true);
+  assert.deepEqual(s.islandWarClaim('u1',{id:war.id},war.end+1),claim);
+  assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);s.db.close();
+});
+test('ordinary modern raid can carry attack and defense loans without consuming existing nest stock',()=>{
+  const s=new RaidStore(':memory:',{islands:true});fixture(s);
+  for(const uid of ['u1','u4']){
+    const p=s.player(uid),base=fieldBase(p.layout.concat([{id:10000,k:'alliance',x:0,y:0,lv:2}]),null,0);
+    s.put(uid,{...p,...base,honeyVersion:1,kitVersion:1,res:{honey:100000,veggie:0,syrup:0}});
+  }
+  stock(s,'u0',80);stock(s,'u3',80);
+  const nest1={troops:[{id:'old-attacker-nest',k:'fork',rank:0}],next:0},nest2={troops:[{id:'old-defender-nest',k:'fork',rank:0}],next:0};
+  s.nestSave('u1',nest1);s.nestSave('u4',nest2);
+  s.islandWithdraw('u1',{nonce:'borrow01',purpose:'attack',k:'fork',qty:20},t);
+  s.islandWithdraw('u4',{nonce:'borrow01',purpose:'defense',k:'fork',qty:20},t);
+  const ticket=s.startAttack('u1',{nonce:'raid01',target:'u4',army:{fork:10},fieldVersion:1,honeyVersion:1,allianceVersion:1,guardVersion:1,landVersion:2,kitVersion:1,islandVersion:1},t);
+  assert.equal(ticket.battle.ally.length,20);assert.equal(ticket.battle.nestGuards.length,20);
+  assert.equal(ticket.battle.islandSupport,1);
+  const sim=replay(ticket.battle,[],200,11000);
+  s.finishAttack('u1',{id:ticket.id,events:[],ticks:200},t+11000);s.apply(ticket.id,sim,t+11000);
+  assert.equal(s.islandState('u1',{},t+12000).limits.stock,80);
+  assert.equal(s.islandState('u4',{},t+12000).limits.stock,80);
+  assert.deepEqual(s.nestOf('u1').troops,nest1.troops);assert.deepEqual(s.nestOf('u4').troops,nest2.troops);
+  s.db.close();
+});
+test('authenticated HTTP route is off by default; enabled endpoint rejects missing token and outsider',async()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-http-'));const token='ab'.repeat(32),uid=createHash('sha256').update('duck-war-v1:'+token).digest('hex');
+  for(const islands of [false,true]){
+    const app=serve({file:path.join(dir,islands?'yes.sqlite':'no.sqlite'),origins:[],port:0,islands});await once(app.server,'listening');
+    try{
+      const url='http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/islandState';
+      assert.equal((await fetch(url,{method:'POST',body:'{}'})).status,islands?401:404);
+      assert.equal((await fetch(url,{method:'POST',body:'{}',headers:{Authorization:'Bearer '+token}})).status,islands?403:404);
+      if(islands){app.store.put(uid,{...bot(406,t),isBot:false,name:'Test',lockedUntil:0,onlineUntil:t-1000});app.store.allianceCreate(uid,{name:'Test Clan'},t);
+        const res=await fetch(url,{method:'POST',body:'{}',headers:{Authorization:'Bearer '+token}});assert.equal(res.status,200);assert.equal((await res.json()).level,1);}
+    }finally{await app.close();}
+  }
+  fs.rmSync(dir,{recursive:true,force:true});
+});

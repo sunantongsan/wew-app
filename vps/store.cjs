@@ -96,7 +96,8 @@ function fitnessRoster(layout, submitted, army) {
 const rankedScore = "medals + 2 * COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq'),1)";
 const REVENGE_MS=24*3600000, REPLAY_MS=7*86400000;
 class RaidStore {
-  constructor(file) {
+  constructor(file,{islands=false}={}) {
+    this.islandEnabled=islands===true;
     this.db = new DatabaseSync(file);
     this.db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=2500;
       CREATE TABLE IF NOT EXISTS players (
@@ -128,6 +129,7 @@ class RaidStore {
       at INTEGER NOT NULL, lost INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0, battle TEXT NOT NULL, input TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS replay_owner ON replays(owner,at DESC);`);
     this.allianceSetup();
+    if(this.islandEnabled)this.atomic(()=>this.islandSetup());
   }
   sql(q) { if (!this.statements.has(q)) this.statements.set(q,this.db.prepare(q)); return this.statements.get(q); }
   atomic(fn) {
@@ -294,6 +296,7 @@ class RaidStore {
     if(typeof d.nonce!=='string'||!/^[-\w]{1,128}$/.test(d.nonce)||typeof d.target!=='string') reject('รหัสการบุกไม่ถูกต้อง',400);
     const id=createHash('sha256').update(uid+'|'+d.nonce).digest('hex');
     return this.atomic(()=>{
+      if(this.islandAttackActive(uid,t))reject('กำลังรบในสงครามพันธมิตร');
       const old=this.sql('SELECT * FROM attacks WHERE id=?').get(id);
       if(old){
         if(old.target===d.target && old.expires>t && old.submitted===null) return {id,battle:JSON.parse(old.battle),remaining:old.expires-t};
@@ -324,6 +327,13 @@ class RaidStore {
       if(strike){battle.revenge={id:strike.id,back:strike.lost};this.sql('UPDATE replays SET used=1 WHERE id=?').run(strike.id);}
       if(d.aidVersion===1) battle.aids=checked(()=>aidRoster(me.layout,d.aids));
       if(d.allianceVersion===1) Object.assign(battle,this.allianceBattle(uid,d.target,p));
+      if(this.islandEnabled&&modern&&d.islandVersion===1){
+        const mine=this.allianceMine(uid),theirs=this.allianceMine(d.target);
+        const attack=mine&&this.islandBindLoan(mine.alliance,uid,'attack',id);
+        const defend=theirs&&!p.isBot&&nestLevel(p.layout)&&this.islandBindLoan(theirs.alliance,d.target,'defense',id);
+        if(attack){battle.islandSupport=1;battle.islandLoan=attack.id;battle.ally=attack.troops;}
+        if(defend){battle.islandSupport=1;battle.islandDefenseLoan=defend.id;battle.nestGuards=defend.troops;}
+      }
       this.sql('INSERT INTO attacks(id,owner,target,expires,battle) VALUES(?,?,?,?,?)').run(id,uid,d.target,expires,JSON.stringify(battle));
       this.put(uid,{...me,active:id,onlineUntil:expires});this.put(d.target,{...p,lockedUntil:expires,lock:id});
       return {id,battle,remaining:lock};
@@ -343,13 +353,16 @@ class RaidStore {
     return {pending:true};
   }
   expire(t) {
+    this.islandExpire(t);
     this.sql(`UPDATE attacks SET submitted=?,input='{"ticks":0,"events":[]}' WHERE id IN
       (SELECT id FROM attacks WHERE submitted IS NULL AND expires<=? ORDER BY expires LIMIT 16)`).run(t,t);
   }
   nextJob() {
-    return this.sql('SELECT id,battle,input,submitted,expires FROM attacks WHERE input IS NOT NULL ORDER BY submitted LIMIT 1').get();
+    const normal=this.sql('SELECT id,battle,input,submitted,expires FROM attacks WHERE input IS NOT NULL ORDER BY submitted LIMIT 1').get(),war=this.islandJob();
+    return war&&(!normal||war.submitted<normal.submitted)?war:normal;
   }
   apply(id,sim,t) {
+    if(this.islandApply(id,sim,t))return;
     return this.atomic(()=>{
       const a=this.sql('SELECT * FROM attacks WHERE id=?').get(id);
       if(!a||a.result||a.submitted===null) return;
@@ -389,6 +402,10 @@ class RaidStore {
         this.sql('INSERT INTO raid_videos(ticket,attack,issued) VALUES(?,?,?)').run(result.videoTicket,id,t);
       }
       if(timely) this.allianceSettle(a.owner,a.target,battle,sim||{});
+      if(this.islandEnabled&&battle.islandSupport){
+        if(battle.islandLoan)this.islandCloseLoan(battle.islandLoan,id,timely?sim?.allyLost:[]);
+        if(battle.islandDefenseLoan)this.islandCloseLoan(battle.islandDefenseLoan,id,timely?sim?.guardsLost:[]);
+      }
       this.sql('UPDATE attacks SET result=?,input=NULL,battle=NULL WHERE id=?').run(JSON.stringify(result),id);
     });
   }
@@ -783,6 +800,7 @@ const allianceMethods={
     });
   },
   allianceDepart(pid,a,t,kind){
+    this.islandDepartCheck(pid,a.id,t);
     const me=this.allianceMine(pid);
     this.sql('DELETE FROM alliance_members WHERE player=?').run(pid);
     this.sql('UPDATE alliance_requests SET open=0 WHERE player=? AND open=1').run(pid);
@@ -984,4 +1002,328 @@ const allianceMethods={
   allianceWelcome(a,t){ if(a.bots.length) this.allianceSay(a,t+1,a.bots[Math.floor(Math.random()*a.bots.length)],'msg',9); }
 };
 Object.assign(RaidStore.prototype,allianceMethods);
-module.exports={RaidStore,zero};
+// Alliance islands: staged, opt-in schema. No legacy row is rewritten by this migration.
+// The only funding boundary is trusted training/wallet integration; clients cannot mint inventory.
+// All operations are synchronous in the existing BEGIN IMMEDIATE transaction.
+const ISLAND_DAY=86400000, ISLAND_MAP=13, ISLAND_WEIGHTS={structures:40,hq:30,towers:20,guards:10};
+const islandDay=t=>Math.floor(t/ISLAND_DAY);
+function islandWindow(t){
+  const d=islandDay(t),w=((d+3)%7+7)%7;
+  if(w===6)return null;
+  const start=(d-w+(w>=3?3:0))*ISLAND_DAY;
+  return {start,end:start+3*ISLAND_DAY};
+}
+function islandLimits(level){const trips=level===15?6:Math.floor((level-1)/3)+1;return {trips,housing:20*trips,capacity:100*level,attacks:Math.ceil(level/5)+1};}
+function islandInt(n,min,max){if(!Number.isSafeInteger(n)||n<min||n>max)reject('จำนวนไม่ถูกต้อง',400);return n;}
+function islandNonce(n){if(typeof n!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(n))reject('คำขอไม่ถูกต้อง',400);return n;}
+const islandUnitSpace=k=>Object.hasOwn(game.U,k)&&!game.U[k].hero&&!game.U[k].hidden?game.U[k].space:0;
+const islandSpace=units=>units.reduce((n,u)=>n+islandUnitSpace(u.k),0);
+function islandScore(battle,sim){
+  if(!sim||!Array.isArray(sim.destroyedBuildings)||!Array.isArray(sim.guardsLost))return {points:0,breakdown:{structures:0,hq:0,towers:0,guards:0}};
+  const dead=new Set(sim.destroyedBuildings),lost=new Set(sim.guardsLost),groups={hq:[],structures:[],towers:[],guards:[]};
+  for(const b of battle.buildings){
+    if(b.k==='wall')continue;
+    const cat=b.k==='hq'?'hq':fieldKind(b.k)==='defense'?'towers':'structures';
+    groups[cat].push(b.id);
+  }
+  groups.guards=(battle.nestGuards||[]).map(x=>x.id);
+  const breakdown=Object.fromEntries(Object.entries(groups).map(([k,ids])=>[k,ids.length?Math.floor(ISLAND_WEIGHTS[k]*ids.filter(id=>(k==='guards'?lost:dead).has(id)).length/ids.length):0]));
+  return {points:Object.values(breakdown).reduce((a,n)=>a+n,0),breakdown};
+}
+const fieldKind=k=>engine.B[k]?.kind;
+// Uses the existing real coral island terrain and nav mesh. Separate from personal bases.
+function islandLayout(level){
+  const kinds=['hq','alliance','camp','barracks','honeypump','slingshot','boxtower'];
+  for(let i=3;i<=level;i+=3) kinds.push(['carrottower','mortar','watergun','chili','flamecrew'][(i/3-1)%5],'honeyjar');
+  const raw=kinds.map((k,i)=>({id:i+1,k,lv:level,x:0,y:0}));
+  const layout=engine.spreadLayout(raw,ISLAND_MAP);
+  if(layout.length!==raw.length)throw Error('island placement incomplete');
+  const m=engine.FIELDS[ISLAND_MAP],occupied=new Set();
+  for(const b of layout){const size=engine.B[b.k].size;
+    for(let y=b.y;y<b.y+size;y++)for(let x=b.x;x<b.x+size;x++){
+      const i=y*m.size+x;
+      if(x<0||y<0||x>=m.size||y>=m.size||m.terrain[i]||occupied.has(i))throw Error('invalid island terrain');occupied.add(i);
+    }
+  }
+  return {buildings:layout,field:{v:1,map:ISLAND_MAP,guards:[]}};
+}
+const islandMethods={
+  islandSetup(){
+    this.db.exec(`CREATE TABLE IF NOT EXISTS clan_island_state(
+      clan TEXT PRIMARY KEY, level INTEGER NOT NULL DEFAULT 1, honey INTEGER NOT NULL DEFAULT 0, stock TEXT NOT NULL DEFAULT '[]');
+      CREATE TABLE IF NOT EXISTS clan_island_inventory(
+        player TEXT PRIMARY KEY, honey INTEGER NOT NULL DEFAULT 0, troops TEXT NOT NULL DEFAULT '{}');
+      CREATE TABLE IF NOT EXISTS clan_island_ops(
+        player TEXT NOT NULL, nonce TEXT NOT NULL, op TEXT NOT NULL, fingerprint TEXT NOT NULL, result TEXT NOT NULL,
+        PRIMARY KEY(player,nonce));
+      CREATE TABLE IF NOT EXISTS clan_island_loans(
+        id TEXT PRIMARY KEY, clan TEXT NOT NULL, player TEXT NOT NULL, purpose TEXT NOT NULL, at INTEGER NOT NULL,
+        day INTEGER NOT NULL, troops TEXT NOT NULL, battle TEXT, closed INTEGER NOT NULL DEFAULT 0);
+      CREATE INDEX IF NOT EXISTS clan_island_loan_player ON clan_island_loans(player,day);
+      CREATE INDEX IF NOT EXISTS clan_island_active_loan ON clan_island_loans(clan,closed);
+      CREATE TABLE IF NOT EXISTS clan_island_queue(
+        clan TEXT PRIMARY KEY, window INTEGER NOT NULL, level INTEGER NOT NULL, avg REAL NOT NULL, members TEXT NOT NULL, queued INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS clan_island_wars(
+        id TEXT PRIMARY KEY, start INTEGER NOT NULL, end INTEGER NOT NULL, left_clan TEXT NOT NULL, right_clan TEXT NOT NULL,
+        quota INTEGER NOT NULL, left_team TEXT NOT NULL, right_team TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS clan_island_war_left ON clan_island_wars(left_clan,start);
+      CREATE INDEX IF NOT EXISTS clan_island_war_right ON clan_island_wars(right_clan,start);
+      CREATE TABLE IF NOT EXISTS clan_island_attacks(
+        id TEXT PRIMARY KEY, owner TEXT NOT NULL, clan TEXT NOT NULL, war TEXT NOT NULL, day INTEGER NOT NULL, expires INTEGER NOT NULL,
+        battle TEXT NOT NULL, input TEXT, submitted INTEGER, result TEXT);
+      CREATE INDEX IF NOT EXISTS clan_island_attack_queue ON clan_island_attacks(submitted) WHERE input IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS clan_island_attack_quota ON clan_island_attacks(war,owner,day);
+      CREATE TABLE IF NOT EXISTS clan_island_reward_escrow(
+        war TEXT NOT NULL, player TEXT NOT NULL, reward TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(war,player));
+    `);
+  },
+  islandMember(uid){
+    if(!this.islandEnabled)reject('ระบบเกาะยังไม่เปิด',404);
+    const m=this.allianceMine(uid),p=this.player(uid);
+    if(!m||!p||p.isBot)reject('เข้าพันธมิตรก่อน',403);
+    return {m,p};
+  },
+  islandRow(clan){
+    this.sql('INSERT OR IGNORE INTO clan_island_state(clan) VALUES(?)').run(clan);
+    const a=this.sql('SELECT * FROM clan_island_state WHERE clan=?').get(clan);
+    return {...a,stock:JSON.parse(a.stock)};
+  },
+  islandSave(a){this.sql('UPDATE clan_island_state SET level=?,honey=?,stock=? WHERE clan=?').run(a.level,a.honey,JSON.stringify(a.stock),a.clan);},
+  islandInventory(uid){
+    const row=this.sql('SELECT * FROM clan_island_inventory WHERE player=?').get(uid);
+    return row?{honey:row.honey,troops:JSON.parse(row.troops)}:{honey:0,troops:{}};
+  },
+  islandInventorySave(uid,row){
+    this.sql('INSERT INTO clan_island_inventory(player,honey,troops) VALUES(?,?,?) ON CONFLICT(player) DO UPDATE SET honey=excluded.honey,troops=excluded.troops').run(uid,row.honey,JSON.stringify(row.troops));
+  },
+  islandOp(uid,op,d,fingerprint,fn){
+    const nonce=islandNonce(d.nonce), key=JSON.stringify(fingerprint);
+    const old=this.sql('SELECT op,fingerprint,result FROM clan_island_ops WHERE player=? AND nonce=?').get(uid,nonce);
+    if(old){if(old.op!==op||old.fingerprint!==key)reject('คำขอซ้ำไม่ตรงกัน',409);return JSON.parse(old.result);}
+    const result=fn();
+    this.sql('INSERT INTO clan_island_ops VALUES(?,?,?,?,?)').run(uid,nonce,op,key,JSON.stringify(result));
+    return result;
+  },
+  islandOpenLoans(clan){return this.sql('SELECT * FROM clan_island_loans WHERE clan=? AND closed=0').all(clan).map(x=>({...x,troops:JSON.parse(x.troops)}));},
+  islandAvailability(a,uid,t){
+    const limits=islandLimits(a.level),stock=islandSpace(a.stock),outstanding=this.islandOpenLoans(a.clan).reduce((n,x)=>n+islandSpace(x.troops),0);
+    const used=this.sql('SELECT count(*) n FROM clan_island_loans WHERE player=? AND day=?').get(uid,islandDay(t)).n;
+    const reserve=Math.ceil((stock+outstanding)*.3);
+    return {...limits,stock,outstanding,reserve,available:Math.max(0,stock-reserve),remaining:Math.max(0,limits.trips-used)};
+  },
+  islandState(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid),a=this.islandRow(m.alliance),inv=this.islandInventory(uid);
+      const loans=this.islandOpenLoans(a.clan).filter(x=>x.player===uid).map(({id,purpose,at,battle,troops})=>({id,purpose,at,inBattle:!!battle,troops:troops.map(({k,rank})=>({k,rank}))}));
+      const group={};for(const u of a.stock)group[u.k]=(group[u.k]||0)+1;
+      return {level:a.level,honey:a.honey,role:m.role,limits:this.islandAvailability(a,uid,t),stock:group,loans,inventory:inv,map:islandLayout(a.level),war:this.islandWarView(uid,m.alliance,t)};
+    });
+  },
+  islandDonate(uid,d,t){
+    return this.atomic(()=>{
+      const {m,p}=this.islandMember(uid),k=String(d.k||''),qty=islandInt(d.qty,1,120);
+      if(!islandUnitSpace(k)||!donatable(k,p.layout))reject('ทหารชนิดนี้ไม่พร้อมส่ง',400);
+      return this.islandOp(uid,'donate',d,[m.alliance,k,qty],()=>{
+        const a=this.islandRow(m.alliance),inv=this.islandInventory(uid),avail=this.islandAvailability(a,uid,t);
+        if((inv.troops[k]||0)<qty)reject('ทหารที่ยืนยันแล้วไม่เพียงพอ');
+        if(avail.stock+avail.outstanding+qty*islandUnitSpace(k)>avail.capacity)reject('เกาะเต็มแล้ว');
+        inv.troops[k]-=qty;this.islandInventorySave(uid,inv);
+        for(let i=0;i<qty;i++)a.stock.push({id:randomUUID(),k,rank:0});
+        this.islandSave(a);
+        return {ok:true,debit:{k,qty},stock:islandSpace(a.stock)};
+      });
+    });
+  },
+  islandHoney(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid),amount=islandInt(d.amount,1,100000000);
+      return this.islandOp(uid,'honey',d,[m.alliance,amount],()=>{
+        const a=this.islandRow(m.alliance),inv=this.islandInventory(uid);
+        if(inv.honey<amount)reject('น้ำผึ้งที่ยืนยันแล้วไม่เพียงพอ');
+        inv.honey-=amount;a.honey+=amount;this.islandInventorySave(uid,inv);this.islandSave(a);
+        return {ok:true,honey:a.honey};
+      });
+    });
+  },
+  islandUpgrade(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid);
+      return this.islandOp(uid,'upgrade',d,[m.alliance],()=>{
+        if(rank(m.role)<2)reject('หัวหน้าหรือรองหัวหน้าเท่านั้น',403);
+        const a=this.islandRow(m.alliance),cost=10000*a.level*a.level;
+        if(a.level>=15||a.honey<cost)reject('อัปเกรดไม่ได้');
+        a.honey-=cost;a.level++;this.islandSave(a);return {level:a.level,honey:a.honey};
+      });
+    });
+  },
+  islandWithdraw(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid),purpose=d.purpose,k=String(d.k||''),qty=islandInt(d.qty,1,120);
+      if(!['attack','defense'].includes(purpose)||!islandUnitSpace(k))reject('เลือกทหารและหน้าที่ให้ถูกต้อง',400);
+      return this.islandOp(uid,'withdraw',d,[m.alliance,purpose,k,qty],()=>{
+        const a=this.islandRow(m.alliance),avail=this.islandAvailability(a,uid,t),space=qty*islandUnitSpace(k);
+        if(!avail.remaining||space>avail.housing||space>avail.available)reject('เกินโควตาหรือกองรักษาเกาะ');
+        if(this.islandOpenLoans(a.clan).some(x=>x.player===uid&&x.purpose===purpose))reject('มีหน่วยสนับสนุนอยู่แล้ว');
+        const troops=a.stock.filter(x=>x.k===k).slice(0,qty);
+        if(troops.length!==qty)reject('ทหารในเกาะไม่พอ');
+        const ids=new Set(troops.map(x=>x.id));a.stock=a.stock.filter(x=>!ids.has(x.id));this.islandSave(a);
+        const id=randomUUID();this.sql('INSERT INTO clan_island_loans(id,clan,player,purpose,at,day,troops) VALUES(?,?,?,?,?,?,?)').run(id,a.clan,uid,purpose,t,islandDay(t),JSON.stringify(troops));
+        return {id,purpose,qty,k};
+      });
+    });
+  },
+  islandCloseLoan(id,battle,lost){
+    const loan=this.sql('SELECT * FROM clan_island_loans WHERE id=? AND closed=0').get(id);
+    if(!loan||loan.battle!==battle)return;
+    const a=this.islandRow(loan.clan),dead=new Set(lost||[]);
+    a.stock.push(...JSON.parse(loan.troops).filter(x=>!dead.has(x.id)));
+    this.islandSave(a);this.sql('UPDATE clan_island_loans SET closed=1 WHERE id=?').run(id);
+  },
+  islandRecall(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid);
+      return this.islandOp(uid,'recall',d,[m.alliance,String(d.id||'')],()=>{
+        const loan=this.sql('SELECT * FROM clan_island_loans WHERE id=? AND player=? AND clan=? AND closed=0').get(String(d.id||''),uid,m.alliance);
+        if(!loan||loan.battle)reject('เรียกกลับไม่ได้ขณะกำลังรบ');
+        this.islandCloseLoan(loan.id,null,[]);return {ok:true};
+      });
+    });
+  },
+  islandBindLoan(clan,uid,purpose,id){
+    const loan=this.sql('SELECT * FROM clan_island_loans WHERE clan=? AND player=? AND purpose=? AND closed=0 AND battle IS NULL ORDER BY at LIMIT 1').get(clan,uid,purpose);
+    if(!loan)return null;
+    this.sql('UPDATE clan_island_loans SET battle=? WHERE id=?').run(id,loan.id);
+    return {id:loan.id,troops:JSON.parse(loan.troops)};
+  },
+  islandDepartCheck(uid,clan,t){
+    if(!this.islandEnabled)return;
+    if(this.islandOpenLoans(clan).some(x=>x.player===uid))reject('เรียกกำลังสนับสนุนกลับก่อนออกจากพันธมิตร');
+    const war=this.islandCurrentWar(clan,t);
+    if(war&&this.islandTeam(war,clan).members.includes(uid))reject('ออกจากพันธมิตรหลังสงครามจบ');
+    this.sql('DELETE FROM clan_island_queue WHERE clan=?').run(clan);
+  },
+  islandCurrentWar(clan,t){
+    return this.sql('SELECT * FROM clan_island_wars WHERE (left_clan=? OR right_clan=?) AND start<=? AND end>? ORDER BY start DESC LIMIT 1').get(clan,clan,t,t);
+  },
+  islandTeam(w,clan){return JSON.parse(w.left_clan===clan?w.left_team:w.right_team);},
+  islandEnemy(w,clan){return this.islandTeam(w,w.left_clan===clan?w.right_clan:w.left_clan);},
+  islandTargets(a,members){
+    const layout=islandLayout(a.level);
+    // War snapshots keep guards fixed; no repeated damage to the home stock.
+    const reserve=Math.ceil(islandSpace(a.stock)*.3),guards=[];let space=0;
+    for(const u of a.stock){if(guards.length>=60||space+islandUnitSpace(u.k)>reserve)continue;guards.push(u);space+=islandUnitSpace(u.k);}
+    // A small fixed garrison gives every island a defendable 10-point objective.
+    if(!guards.length)guards.push({id:'garrison-'+a.clan,k:'fork',rank:0});
+    const leader=this.player(members[0]);
+    return {...layout,clan:a.clan,name:this.allianceRow(a.clan).name,level:a.level,members,guards,
+      blueprint:(()=>{const parts=leader?.makers?.maker||leader?.maker;return Array.isArray(parts)&&engine.kitLevel(parts,false)>0&&engine.kitLevel(parts,false)<=engine.stationLevel('studio',leader.layout)?parts.slice():null;})()};
+  },
+  islandWarView(uid,clan,t){
+    const window=islandWindow(t),q=this.sql('SELECT window,members FROM clan_island_queue WHERE clan=?').get(clan);
+    const w=this.sql('SELECT * FROM clan_island_wars WHERE left_clan=? OR right_clan=? ORDER BY start DESC LIMIT 1').get(clan,clan);
+    if(!w||(window&&q?.window===window.start&&w.end<=t))return {status:window&&q?.window===window.start?'queued':'idle',window};
+    const team=this.islandTeam(w,clan),enemy=this.islandEnemy(w,clan),total=id=>this.sql("SELECT COALESCE(sum(json_extract(result,'$.points')),0) points FROM clan_island_attacks WHERE war=? AND clan=?").get(w.id,id).points;
+    const used=this.sql('SELECT count(*) n FROM clan_island_attacks WHERE war=? AND owner=? AND day=?').get(w.id,uid,islandDay(t)).n;
+    const claim=this.sql('SELECT reward FROM clan_island_reward_escrow WHERE war=? AND player=?').get(w.id,uid);
+    return {status:t<w.end?'active':'ended',id:w.id,start:w.start,end:w.end,quota:w.quota,remaining:Math.max(0,w.quota-used),eligible:team.members.includes(uid),myScore:total(clan),enemyScore:total(enemy.clan),enemy:{name:enemy.name,level:enemy.level,map:enemy.field},claimed:!!claim,window};
+  },
+  islandWarQueue(uid,d,t){
+    return this.atomic(()=>{
+      const {m}=this.islandMember(uid),clan=m.alliance;
+      if(rank(m.role)<2)reject('หัวหน้าหรือรองหัวหน้าเท่านั้น',403);
+      const win=islandWindow(t);
+      if(!win||t>=win.start+ISLAND_DAY)reject('เปิดจับคู่ในวันแรกของสงครามเท่านั้น');
+      if(this.islandCurrentWar(clan,t))reject('กำลังทำสงคราม');
+      const real=this.allianceReal(clan).map(x=>x.player).filter(x=>this.player(x)&&!this.player(x).isBot);
+      const members=real.slice(0,Math.min(real.length,islandInt(d.size,3,15)));
+      if(members.length!==d.size)reject('สมาชิกจริงไม่เพียงพอ');
+      const a=this.islandRow(clan),avg=members.reduce((n,x)=>n+this.player(x).hq,0)/members.length,limits=islandLimits(a.level);
+      this.sql('INSERT INTO clan_island_queue VALUES(?,?,?,?,?,?) ON CONFLICT(clan) DO UPDATE SET window=excluded.window,level=excluded.level,avg=excluded.avg,members=excluded.members,queued=excluded.queued').run(clan,win.start,a.level,avg,JSON.stringify(members),t);
+      for(const q of this.sql('SELECT * FROM clan_island_queue WHERE clan<>? AND window=? ORDER BY queued,clan').all(clan,win.start)){
+        const rival=this.allianceRow(q.clan),rivalMembers=JSON.parse(q.members),rivalReal=new Set(this.allianceReal(q.clan).map(x=>x.player));
+        if(!rival||rivalMembers.length!==members.length||rivalMembers.some(x=>!rivalReal.has(x))||this.islandCurrentWar(q.clan,t))continue;
+        const b=this.islandRow(q.clan),qavg=rivalMembers.reduce((n,x)=>n+(this.player(x)?.hq||0),0)/rivalMembers.length;
+        if(Math.abs(a.level-b.level)>2||islandLimits(b.level).attacks!==limits.attacks||Math.abs(avg-qavg)>2)continue;
+        const id=randomUUID(),left=this.islandTargets(a,members),right=this.islandTargets(b,rivalMembers);
+        this.sql('INSERT INTO clan_island_wars VALUES(?,?,?,?,?,?,?,?)').run(id,win.start,win.end,clan,q.clan,limits.attacks,JSON.stringify(left),JSON.stringify(right));
+        this.sql('DELETE FROM clan_island_queue WHERE clan IN (?,?)').run(clan,q.clan);
+        break;
+      }
+      return this.islandWarView(uid,clan,t);
+    });
+  },
+  islandWarStart(uid,d,t){
+    return this.atomic(()=>{
+      const {m,p}=this.islandMember(uid),clan=m.alliance,w=this.islandCurrentWar(clan,t),nonce=islandNonce(d.nonce);
+      if(!w||!this.islandTeam(w,clan).members.includes(uid))reject('ไม่อยู่ในรายชื่อสงคราม',403);
+      const id=createHash('sha256').update('island:'+w.id+':'+uid+':'+nonce).digest('hex');
+      const previous=this.sql('SELECT * FROM clan_island_attacks WHERE id=?').get(id);
+      if(previous){if(previous.result||previous.expires<=t||previous.submitted!==null)reject('การบุกนี้สิ้นสุดแล้ว');return {id,battle:JSON.parse(previous.battle),remaining:previous.expires-t};}
+      if(p.active||p.lockedUntil>t||this.islandAttackActive(uid,t))reject('มีการบุกที่ยังไม่สิ้นสุด');
+      const used=this.sql('SELECT count(*) n FROM clan_island_attacks WHERE owner=? AND war=? AND day=?').get(uid,w.id,islandDay(t)).n;
+      if(used>=w.quota)reject('โควตาการบุกวันนี้หมดแล้ว');
+      if(this.sql('SELECT 1 FROM clan_island_attacks WHERE input IS NOT NULL LIMIT 1 OFFSET 31').get())reject('รอคิวตรวจการรบ',503);
+      const enemy=this.islandEnemy(w,clan),army=checked(()=>roster(p.layout,d.army,d.resting,p.honeyVersion===1));
+      const battle={...army,buildings:enemy.buildings,field:enemy.field,cats:[],loot:amounts(()=>0),name:enemy.name,startedAt:t,seed:randomInt(1,2147483647),
+        islandWar:1,commandVersion:1,fitnessVersion:2,baseGuard:0,honeyVersion:1,nestGuards:enemy.guards,
+        fitness:checked(()=>fitnessRoster(p.layout,d.fitness||{},army.army))};
+      if(p.maker||p.makers){battle.maker=p.maker;battle.makers=p.makers;battle.studioLevel=engine.stationLevel('studio',p.layout);}
+      for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(p.makers?.[k]||k==='maker'&&p.maker))reject('ตรวจสอบแบบทหารก่อนบุก');
+      if(d.arms&&typeof d.arms==='object')battle.arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',p.layout));
+      const loan=this.islandBindLoan(clan,uid,'attack',id);if(loan){battle.ally=loan.troops;battle.islandLoan=loan.id;}
+      const expires=Math.min(t+lockFor(enemy.field),w.end);
+      this.sql('INSERT INTO clan_island_attacks(id,owner,clan,war,day,expires,battle) VALUES(?,?,?,?,?,?,?)').run(id,uid,clan,w.id,islandDay(t),expires,JSON.stringify(battle));
+      return {id,battle,remaining:expires-t};
+    });
+  },
+  islandAttackActive(uid,t){return this.islandEnabled&&!!this.sql('SELECT 1 FROM clan_island_attacks WHERE owner=? AND result IS NULL').get(uid);},
+  islandWarFinish(uid,d,t){
+    if(!this.islandEnabled)reject('ระบบเกาะยังไม่เปิด',404);
+    const row=this.sql('SELECT owner,result,submitted,expires FROM clan_island_attacks WHERE id=?').get(String(d.id||''));
+    if(!row||row.owner!==uid)reject('ไม่พบการบุก',404);
+    if(row.result)return JSON.parse(row.result);
+    if(row.submitted===null){
+      if(t<row.expires&&(!Array.isArray(d.events)||d.events.length>5000||!Number.isInteger(d.ticks)||d.ticks<0||d.ticks>7201))reject('ข้อมูลผลการบุกไม่ถูกต้อง',400);
+      this.sql('UPDATE clan_island_attacks SET submitted=?,input=? WHERE id=? AND submitted IS NULL').run(t,JSON.stringify(t>=row.expires?{ticks:0,events:[]}:{ticks:d.ticks,events:d.events}),d.id);
+    }
+    return {pending:true};
+  },
+  islandExpire(t){if(this.islandEnabled)this.sql('UPDATE clan_island_attacks SET submitted=?,input=\'{"ticks":0,"events":[]}\' WHERE id IN (SELECT id FROM clan_island_attacks WHERE submitted IS NULL AND expires<=? ORDER BY expires LIMIT 16)').run(t,t);},
+  islandJob(){return this.islandEnabled?this.sql('SELECT id,battle,input,submitted,expires FROM clan_island_attacks WHERE input IS NOT NULL ORDER BY submitted LIMIT 1').get():null;},
+  islandApply(id,sim,t){
+    if(!this.islandEnabled)return false;
+    const attack=this.sql('SELECT * FROM clan_island_attacks WHERE id=?').get(id);if(!attack)return false;
+    if(attack.result||attack.submitted===null)return true;
+    this.atomic(()=>{
+      const b=JSON.parse(attack.battle),valid=attack.submitted<attack.expires&&Array.isArray(sim?.destroyedBuildings);
+      const result={...islandScore(b,valid?sim:null),verified:valid,participated:valid&&JSON.parse(attack.input||'{"events":[]}').events.some(e=>e.ally===1||e.k&&!e.skill),expired:attack.submitted>=attack.expires};
+      if(b.islandLoan)this.islandCloseLoan(b.islandLoan,id,valid?sim.allyLost:[]);
+      this.sql('UPDATE clan_island_attacks SET result=?,input=NULL WHERE id=?').run(JSON.stringify(result),id);
+    });
+    return true;
+  },
+  islandWarClaim(uid,d,t){
+    return this.atomic(()=>{
+      if(!this.islandEnabled)reject('ระบบเกาะยังไม่เปิด',404);
+      const w=this.sql('SELECT * FROM clan_island_wars WHERE id=?').get(String(d.id||''));
+      if(!w||t<w.end)reject('สงครามยังไม่จบ');
+      const left=this.islandTeam(w,w.left_clan),right=this.islandTeam(w,w.right_clan),team=left.members.includes(uid)?left:right.members.includes(uid)?right:null;
+      if(!team)reject('ไม่อยู่ในสงคราม',403);
+      if(this.sql('SELECT 1 FROM clan_island_attacks WHERE war=? AND result IS NULL LIMIT 1').get(w.id))reject('กำลังตรวจผลการรบ');
+      const previous=this.sql('SELECT reward FROM clan_island_reward_escrow WHERE war=? AND player=?').get(w.id,uid);
+      if(previous)return JSON.parse(previous.reward);
+      const rows=this.sql('SELECT owner,clan,result FROM clan_island_attacks WHERE war=? AND result IS NOT NULL').all(w.id).map(x=>({...x,result:JSON.parse(x.result)}));
+      if(!rows.some(x=>x.owner===uid&&x.result.verified&&x.result.participated))reject('ต้องเข้าร่วมการรบที่ตรวจสอบแล้ว');
+      const score=clan=>rows.filter(x=>x.clan===clan).reduce((n,x)=>n+x.result.points,0),enemy=team.clan===left.clan?right:left;
+      const my=score(team.clan),other=score(enemy.clan),win=my>other;
+      const best=team.members.map(p=>({p,score:rows.filter(x=>x.owner===p).reduce((n,x)=>n+x.result.points,0)})).sort((a,b)=>b.score-a.score||a.p.localeCompare(b.p))[0];
+      // Escrow only. The authenticated wallet/weapon ledger must atomically deliver this entitlement before production enablement.
+      const reward={receipt:randomUUID(),diamonds:win?300:my===other?150:50,parts:win?1:0,blueprint:win&&best.p===uid&&best.score>0?enemy.blueprint:null,pendingDelivery:true};
+      this.sql('INSERT INTO clan_island_reward_escrow VALUES(?,?,?,?)').run(w.id,uid,JSON.stringify(reward),t);
+      return reward;
+    });
+  }
+};
+Object.assign(RaidStore.prototype,islandMethods);
+
+module.exports={RaidStore,zero,islandLayout,islandScore};

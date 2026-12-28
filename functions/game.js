@@ -1629,7 +1629,7 @@ const fieldSource = [
 "  var hq = R.buildings.find(function (b) { return b.k === 'hq'; });",
 "  R.headquarters = hq;",
 "  if (online && online.baseGuard===1 && hq) spawnBaseColonel(hq);",
-"  R.ally = allyRoster(online ? online.ally : (typeof allianceNestTroops === 'function' ? allianceNestTroops() : null)); R.allyUsed = false;",
+"  R.ally = allyRoster(online ? online.ally : (typeof allianceNestTroops === 'function' ? allianceNestTroops() : null), online && (online.islandWar || online.islandSupport) ? 120 : 60); R.allyUsed = false;",
 "  prepareNestGuards(online);",
 "  base.cats.forEach(function (k, i) { var c = CATS[k], sp = freeSpot(hq.x + 1.5, hq.y + 1.5, 2.2 + i * .6, i); R.troops.push({ side: 'cat', kind: k, x: sp.x, y: sp.y, hp: c.hp, max: c.hp, cool: 0, home: { x: hq.x + 1.5, y: hq.y + 1.5 }, dir: 2 }); });",
 "  R.heroes = {}; HERO_KEYS.forEach(function (k) { if (heroOpen(k) && !heroRest(k)) R.heroes[k] = { state: 'ready', lv: hallLv() }; });",
@@ -2129,8 +2129,8 @@ const fieldSource = [
 "}",
 "// Alliance troops. The attacker's nest group lands together with one tap; the defender's nest guards",
 "// come out once a raider gets close to the nest (or the nest falls). Positions are fixed so replays match.",
-"function allyRoster(list) {",
-"  return (Array.isArray(list) ? list : []).filter(function (a) { return a && Object.prototype.hasOwnProperty.call(U, a.k) && !U[a.k].hero && !U[a.k].hidden; }).slice(0, 60);",
+"function allyRoster(list, cap) {",
+"  return (Array.isArray(list) ? list : []).filter(function (a) { return a && Object.prototype.hasOwnProperty.call(U, a.k) && !U[a.k].hero && !U[a.k].hidden; }).slice(0, cap || 60);",
 "}",
 "function deployAlly(x, y) {",
 "  if (!R || R.over || !R.ally || !R.ally.length || R.allyUsed) return false;",
@@ -2141,7 +2141,7 @@ const fieldSource = [
 "  R.ally.forEach(function (a, i) {",
 "    var ang = i * 2.39996, r = i ? Math.min(.9, .3 + .15 * Math.sqrt(i)) : 0;",
 "    var rank = Math.max(0, Math.min(5, a.rank | 0)), hp = Math.round(uHp(a.k, 1) * battleFitnessFactor(rank, .15));",
-"    var t = { side: 'duck', kind: a.k, x: x + Math.cos(ang) * r, y: y + Math.sin(ang) * r, hp: hp, max: hp, lv: 1, fitness: rank, cool: .2, dir: 2, born: battleClock(), ally: true };",
+"    var t = { side: 'duck', kind: a.k, x: x + Math.cos(ang) * r, y: y + Math.sin(ang) * r, hp: hp, max: hp, lv: 1, fitness: rank, cool: .2, dir: 2, born: battleClock(), ally: true, islandUnitId: a.id };",
 "    t.commandId = R.nextDuck++; R.deployed++; R.troops.push(t);",
 "  });",
 "  R.started = true;",
@@ -2151,7 +2151,7 @@ const fieldSource = [
 "}",
 "function prepareNestGuards(online) {",
 "  R.nestGuards = null;",
-"  var list = online && allyRoster(online.nestGuards), nest = R.buildings.find(function (b) { return b.k === 'alliance'; });",
+"  var list = online && allyRoster(online.nestGuards, online.islandSupport ? 120 : 60), nest = R.buildings.find(function (b) { return b.k === 'alliance'; });",
 "  if (nest && list && list.length) R.nestGuards = { nest: nest, list: list, out: false };",
 "}",
 "function nestGuardTick() {",
@@ -3117,6 +3117,8 @@ var noop=()=>{}, sfx=noop, toast=noop, buzz=noop, burst=noop, crashFx=noop, muzz
 return { B, U, isMaker, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTotal, honeyRoom, jarTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
   replay(base, events, ticks) {
     D={buildings:[],army:{}}; setField(base.field.map); startRaid(0,base); var i=0;
+    const island=base.islandWar||base.islandSupport, islandDead=new Set(), allyDead=new Set();
+    const track=()=>{if(island)for(const u of R.troops){if(u.dead&&u.guardUnit)islandDead.add(u.guardId);if(u.dead&&u.ally&&u.islandUnitId)allyDead.add(u.islandUnitId);}};
     for(var tick=0;tick<=ticks;tick++){
       while(i<events.length && events[i].t===tick) {
         var e=events[i++]; if(R.over) throw Error('event after end');
@@ -3127,10 +3129,10 @@ return { B, U, isMaker, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTot
         else {R.pick=e.k;if(!deploy(e.x,e.y)) throw Error('deployment');}
       }
       if(tick===ticks || R.over) break;
-      raidTick(.05); R.fx.length=0;
+      raidTick(.05); track(); R.fx.length=0;
     }
     if(i!==events.length) throw Error('event order');
-    return {stars:R.stars||0,pct:R.pct||0,taken:R.taken,allyUsed:!!R.allyUsed,guardsLost:nestGuardsLost(),jar:R.jarTaken||0};
+    return {stars:R.stars||0,pct:R.pct||0,taken:R.taken,allyUsed:!!R.allyUsed,guardsLost:island?[...islandDead]:nestGuardsLost(),jar:R.jarTaken||0,...(island?{destroyedBuildings:R.buildings.filter(b=>b.dead).map(b=>b.id),allyLost:[...allyDead]}:{})};
   }};
 `);
 const field = fieldFactory();
