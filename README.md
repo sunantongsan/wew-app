@@ -1,21 +1,18 @@
-# อาณาจักรเกาะ (Island Kingdom) — เวอร์ชันใหม่
+# หมู่บ้านเป็ด (Duck Village) — รุ่นทดสอบ
 
-เริ่มสร้างใหม่ทั้งหมด (ธ.ค. 2026) แนวทาง Wild Water World ผสมเกมเรา: ลินตัดไม้ ทุบหิน ได้ของสุ่ม สร้างอาคารแบบประกอบทีละชิ้น ขยายเกาะ สู้สัตว์ร้ายและโจรสลัด เล่นออฟไลน์ ใช้ฐานข้อมูลในเครื่องกับบัญชี Google Play Games ไม่มีเซิร์ฟเวอร์
+แทนที่เกมอาณาจักรเกาะเมื่อ 28 ธ.ค. 2026 เกมเก่าทั้งหมดอยู่ในกิ่ง `archive/island-kingdom-2026-12-28`
 
-- ตัวเกมอยู่ไฟล์เดียว: `app/src/main/assets/index.html` สร้างจาก `src/game.html` + รูปใน `art/sprites` ด้วย `python tools/build.py` (ต้องมี Pillow) ห้ามแก้ index.html ตรง ๆ
-- ภาพเกาะและภาพวัตถุใช้ของเดิมจาก Blender ผังชายหาด/ป่าด้านในคำนวณจาก `art/sprites/terrain.webp` อัตโนมัติ (`tools/terrain_mask.py`)
-- โฆษณาตอนนี้เป็นแบบจำลอง 5 วินาที ถ้าแอปมี `window.IslandAds.show()` เกมจะใช้ตัวนั้น แล้วรอ `window.onAdReward()` หรือ `window.onAdFailed()`
-- แอป Android เป็น WebView ห่อไฟล์นี้ไว้
-- push เข้า `main` แล้ว GitHub Actions จะสร้าง APK ให้ดาวน์โหลดในแท็บ Actions → IslandKingdom-debug-apk
-- รูปและโค้ดของเกมเวอร์ชันเก่าสำรองไว้ใน Google Drive และยังอยู่ในประวัติ Git (ก่อน commit ที่ลบโค้ดเก่า)
+ผู้เล่นเป็นนายกเป็ดหัวหม้อ สร้างหมู่บ้านจากของใช้ในบ้านคน: ปลูก → แปรรูป → ส่งออเดอร์ → ย่องไปขนของตอนแมวหลับ → เอามาสร้างอาคาร เล่นได้ทั้งไทยและอังกฤษ ไม่ต้องใช้เซิร์ฟเวอร์
 
-## ระบบแพตช์ (ไม่ต้อง build APK ใหม่)
+- โค้ดเกม: `src/game.html` · รูป: `art/duck/sprites` · รวมเป็นไฟล์เดียวด้วย `python tools/build.py` → `app/src/main/assets/index.html` (ห้ามแก้ไฟล์นี้ตรง ๆ)
+- ปั้นภาพใหม่: `pip install bpy==5.1.2 pillow` → `python art/duck/duckville.py [ชื่อภาพ]` → `python tools/pack_duck.py` → `python tools/build.py`
+- อาคาร ราคา เวลา อยู่ในตัวแปร `B` · ภารกิจอยู่ใน `QUEST` · เรื่องป่วนอยู่ใน `TROUBLE` · เซฟอยู่ที่ `duckVillage1` ใน localStorage
+- ยังไม่มีโฆษณาและระบบซื้อของ
 
-ทุกครั้งที่เปิดแอป (และทุก 10 นาทีที่กลับเข้าเกม) แอปจะโหลด `app/src/main/assets/index.html` ล่าสุดจาก branch `main`
-ถ้า `<meta name="game-version">` สูงกว่าตัวที่เครื่องมีอยู่ จะเก็บไว้และโหลดเกมใหม่ทันที เซฟของผู้เล่นยังอยู่ครบ
+## ระบบแพตช์
 
-ปล่อยแพตช์: แก้ `index.html` → เพิ่มเลข `game-version` ขึ้น 1 → push เข้า main (Actions จะไม่ build APK สำหรับการแก้ไฟล์นี้)
+ทุกครั้งที่เปิดแอป แอปจะโหลด `app/src/main/assets/index.html` จาก branch `main` ถ้า `<meta name="game-version">` สูงกว่าตัวในเครื่อง
+ปล่อยแพตช์: แก้ `src/game.html` → เพิ่มเลข `game-version` → รัน build → push เข้า `main`
 
-ต้อง build APK ใหม่เฉพาะตอนแก้โค้ด Android (Java/Manifest/gradle) — ถ้าแพตช์ต้องใช้แอปรุ่นใหม่ ให้ตั้ง `<meta name="app-min">` เป็น versionCode ขั้นต่ำ
-
-`signing/test-key.p12` เป็นกุญแจสำหรับทดสอบเท่านั้น (ให้ APK ทุกรุ่นติดตั้งทับกันได้) ตอนขึ้น Google Play ให้ใช้กุญแจ release แยกต่างหาก
+ชื่อแอป ไอคอน และหน้าโหลดเปลี่ยนได้เฉพาะตอนติดตั้ง APK ใหม่ (GitHub Actions → DuckVillage-debug-apk)
+ถ้าแพตช์ต้องใช้แอปรุ่นใหม่ ให้ตั้ง `<meta name="app-min">` เป็น versionCode ขั้นต่ำ · `signing/test-key.p12` เป็นกุญแจทดสอบเท่านั้น

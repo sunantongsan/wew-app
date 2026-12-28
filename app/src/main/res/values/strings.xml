@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">อาณาจักรเกาะ</string>
-    <string name="welcome_title">Island Kingdom</string>
-    <string name="welcome_greeting">Welcome to the island! · ยินดีต้อนรับสู่เกาะ!</string>
+    <string name="app_name">หมู่บ้านเป็ด</string>
+    <string name="welcome_title">Duck Village</string>
+    <string name="welcome_greeting">Quack! Welcome home · ก๊าบ! ยินดีต้อนรับกลับบ้าน</string>
     <string name="check_patch">Checking for updates\nกำลังตรวจสอบแพตช์</string>
     <string name="download_patch">Downloading update\nกำลังดาวน์โหลดแพตช์</string>
-    <string name="open_game">Opening island\nกำลังเข้าเกาะ</string>
+    <string name="open_game">Opening the village\nกำลังเข้าหมู่บ้าน</string>
     <string name="play_now">Play now · เข้าเกมเลย</string>
 </resources>
