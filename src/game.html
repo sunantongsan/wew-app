@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="163">
+<meta name="game-version" content="164">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
-<meta name="claude:search" content="Duck Village, a cozy village-building game for phones in Thai and English. Players tap to grow corn and berries, make popcorn and jam, deliver orders, and turn household things such as a teapot or sneaker into duck homes. A short tap-only trip borrows those things past a sleeping cat. Bright clay-like 3D island art.">
+<meta name="claude:search" content="Duck Village, a cozy city-building game for phones in Thai and English. Players tap to build homes, shops and public places from household things such as mugs, milk cartons and an alarm clock along streets, build slingshots and sponge walls against seagulls, a giant cat and waves, grow the duck population, collect tax and expand to new islands. Bright clay-like 3D art.">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#2a8fbf;font-family:"Noto Sans Thai","Leelawadee UI",Roboto,system-ui,sans-serif;color:#4a2f22;user-select:none;-webkit-user-select:none;touch-action:none}
@@ -14,9 +14,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 #top{position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));display:flex;gap:6px;pointer-events:none;align-items:center}
 .pill{background:#fff7e3;border-radius:14px;height:36px;display:flex;align-items:center;gap:5px;padding:0 11px 0 4px;font-weight:800;font-size:15px;box-shadow:0 3px 0 #c99a5b;pointer-events:auto;white-space:nowrap}
 .pill img{height:29px}.pill.sm{padding:0 9px;min-width:40px;justify-content:center;font-size:13px}
-#xp{position:relative;flex:1;min-width:84px;overflow:hidden}#xp i{position:absolute;left:0;top:0;bottom:0;background:#ffc0b4;transition:width .5s}#xp img,#xp span{position:relative}
+#xp{position:relative;flex:1;min-width:84px;overflow:hidden}#xp i{position:absolute;left:0;top:0;bottom:0;background:#ffc0b4;transition:width .5s}#xp span{position:relative;padding-left:8px}
 #stock{position:fixed;left:8px;top:calc(52px + env(safe-area-inset-top));display:flex;gap:5px;pointer-events:none}
 #stock div{background:#4a2f22b8;color:#fff;border-radius:11px;height:29px;display:flex;align-items:center;gap:3px;padding:0 9px 0 3px;font-weight:700;font-size:13px}#stock img{height:24px;width:24px;object-fit:contain}
+#threat{position:fixed;left:50%;transform:translateX(-50%);top:calc(88px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;border-radius:16px;padding:5px 14px 5px 7px;color:#fff;font-size:13.5px;line-height:1.35;text-align:left;white-space:nowrap;background:#d8473d;box-shadow:0 3px 0 #0003}#threat.ok{background:#3c9a50}#threat img{height:44px;width:50px;object-fit:contain}#threat b{font-size:15px}#threat div{position:absolute;left:8px;right:8px;bottom:-9px;height:9px;border-radius:5px;background:#4a2f22;overflow:hidden}#threat i{display:block;height:100%;background:#ffc93a}
 #goal{position:fixed;left:10px;right:10px;bottom:calc(98px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
 #goal button{pointer-events:auto;background:#fff7e3;border-radius:16px;padding:8px 14px 8px 8px;font-weight:700;font-size:15px;box-shadow:0 3px 0 #c99a5b;display:flex;gap:9px;align-items:center;max-width:100%;text-align:left;line-height:1.3}
 #goal img{height:38px;width:38px;object-fit:cover;object-position:50% 12%;border-radius:50%;background:#9bd6c9}#goal small{display:block;color:#a5623a;font-weight:700;font-size:12px}
@@ -29,6 +30,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 #shade{position:fixed;inset:0;background:#23160f8c;display:flex;align-items:flex-end;justify-content:center}
 #sheet{background:#fff7e3;border-radius:24px 24px 0 0;width:100%;max-width:560px;max-height:78%;overflow:auto;padding:16px 14px calc(18px + env(safe-area-inset-bottom));touch-action:pan-y;animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(60px);opacity:.3}}
+.tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:4px 0 2px}.tabs button{background:#f0dfb8;border-radius:13px;height:44px;font-weight:800;font-size:13.5px}.tabs .on{background:#ffc93a;box-shadow:0 3px 0 #c47f14}
 #sheet h2{margin:0 40px 10px 4px;font-size:20px}#x{position:absolute;right:0;top:0}.x{float:right;width:40px;height:40px;border-radius:50%;background:#e8655a;color:#fff;font-weight:900;font-size:18px}
 .card{display:flex;gap:10px;align-items:center;background:#fff;border-radius:18px;padding:9px;margin-top:9px;box-shadow:0 2px 0 #ead6b0}
 .card>img{width:78px;height:74px;object-fit:contain;flex:none}.card>div{flex:1;min-width:0}.card h3{margin:0;font-size:16px}.card p{margin:2px 0 5px;font-size:13.5px;line-height:1.4;color:#7a5a45}
@@ -38,17 +40,17 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 #say>img{height:min(42vh,300px);margin-bottom:-26px;animation:pop .35s ease-out}@keyframes pop{from{transform:scale(.7) translateY(60px)}60%{transform:scale(1.06,.95)}}
 #say .box{position:relative;background:#fff7e3;border-radius:22px;padding:17px;width:100%;max-width:520px;font-size:17px;line-height:1.55;font-weight:600;box-shadow:0 5px 0 #c99a5b}
 #say .row{display:flex;gap:10px;margin-top:13px}#say .row .btn{flex:1;font-size:15px;line-height:1.35}
-#toast{position:fixed;left:50%;top:calc(96px + env(safe-area-inset-top));transform:translateX(-50%);background:#4a2f22e8;color:#fff;border-radius:14px;padding:9px 16px;font-weight:700;font-size:15px;max-width:88%;text-align:center;transition:opacity .25s;pointer-events:none;line-height:1.4}
+#toast{position:fixed;left:50%;top:calc(152px + env(safe-area-inset-top));transform:translateX(-50%);background:#4a2f22e8;color:#fff;border-radius:14px;padding:9px 16px;font-weight:700;font-size:15px;max-width:88%;text-align:center;transition:opacity .25s;pointer-events:none;line-height:1.4}
 #place{position:fixed;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px}#place span{background:#4a2f22d8;color:#fff;border-radius:12px;padding:7px 14px;font-weight:700;font-size:14px}#place div{display:flex;gap:14px}#place .btn{min-width:120px}
 #hand{position:fixed;width:56px;height:56px;pointer-events:none;margin:-4px 0 0 -14px;animation:tap .8s ease-in-out infinite alternate;filter:drop-shadow(0 3px 2px #0005)}@keyframes tap{from{transform:translate(12px,16px)}to{transform:none}}
 #raid{position:fixed;inset:0;pointer-events:none}#raid .hint{position:absolute;left:12px;right:12px;top:calc(14px + env(safe-area-inset-top));text-align:center;background:#4a2f22d8;color:#fff;border-radius:16px;padding:10px;font-weight:700;font-size:16px;line-height:1.4}
 #raid .row{position:absolute;left:0;right:0;bottom:calc(22px + env(safe-area-inset-bottom));display:flex;justify-content:center}#raid .btn{pointer-events:auto;min-width:240px;min-height:76px;font-size:28px;border-radius:24px;background:#e8433f;color:#fff;box-shadow:0 6px 0 #a02a27;animation:beat .4s ease-in-out infinite alternate}@keyframes beat{to{transform:scale(1.07)}}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="hud"><div id="top"><div class="pill"><img id="pcoin"><span id="coins"></span></div><div class="pill" id="xp"><i></i><img id="pheart"><span id="lvl"></span></div><div class="pill"><img id="pduck" style="height:32px"><span id="ducks"></span></div><button class="pill sm" id="blang"></button><button class="pill sm" id="bsnd" aria-label="sound"></button></div>
-<div id="stock"></div><div id="goal"><button><img id="gimg"><span id="gtx"></span></button></div>
+<div id="hud"><div id="top"><div class="pill"><img id="pcoin"><span id="coins"></span></div><div class="pill" id="xp"><i></i><span id="lvl"></span></div><div class="pill"><img id="pduck" style="height:32px"><span id="ducks"></span></div><button class="pill sm" id="blang"></button><button class="pill sm" id="bsnd" aria-label="sound"></button></div>
+<div id="stock"></div><button id="threat" class="hide"></button><div id="goal"><button><img id="gimg"><span id="gtx"></span></button></div>
 <div id="bar"><button class="big" id="bbuild"><img><span></span></button><button class="big" id="braid"><img><span></span><b class="hide"></b></button><button class="big" id="border"><img><span></span><b class="hide"></b></button></div></div>
-<div id="place" class="hide"><span></span><div><button class="btn r" id="pno"></button><button class="btn" id="pyes"></button></div></div>
+<div id="place" class="hide"><span></span><div><button class="btn r" id="pno"></button></div></div>
 <div id="raid" class="hide"><div class="hint"></div><div class="row"><button class="btn y"></button></div></div>
 <svg id="hand" class="hide" viewBox="0 0 56 56"><path d="M15 5c4-2 7 0 8 4l4 13c1-4 7-4 8 0 2-3 7-2 8 2 3-2 7 0 7 4 1 8 2 14-4 20-5 5-15 6-21 2-5-3-9-9-14-16-3-5 3-9 7-5l3 3-8-20c-1-3 0-6 2-7z" fill="#fff" stroke="#4a2f22" stroke-width="3" stroke-linejoin="round"/></svg>
 <div id="shade" class="hide"><div id="sheet"></div></div><div id="say" class="hide"></div><div id="toast" style="opacity:0"></div>
@@ -60,18 +62,36 @@ const IMG={};for(const k in ART){const i=new Image;i.src=ART[k];IMG[k]=i}
 ART.ic_jam=ART.it_jam;IMG.ic_jam=IMG.it_jam;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,now=()=>Date.now();
 /* ---------- content ---------- */
-const GOODS=['corn','popcorn','berry','jam'],PRICE={corn:4,popcorn:14,berry:7,jam:32},NAME={corn:['ข้าวโพด','Corn'],popcorn:['ป๊อปคอร์น','Popcorn'],berry:['เบอร์รี่','Berries'],jam:['แยม','Jam']};
+const GOODS=['corn','popcorn','berry','jam'],PRICE={corn:5,popcorn:16,berry:9,jam:36},NAME={corn:['ข้าวโพด','Corn'],popcorn:['ป๊อปคอร์น','Popcorn'],berry:['เบอร์รี่','Berries'],jam:['แยม','Jam']};
+/* c cost · g how much dearer each next one is · pop ducks needed to unlock · home ducks it houses · up city income bonus % · t/out/q what it makes */
 const B={
- hall:{n:['จวนหม้อ','Pot Hall'],d:['บ้านของนายก','Home of the Mayor'],r:1.62,w:0},
- corn:{n:['ไร่ข้าวโพด','Corn Field'],d:['ปลูกข้าวโพดครั้งละ 3 ฝัก','Grows 3 corn at a time'],c:15,lv:1,max:6,r:1.6,t:18,out:'corn',q:3,job:1,cap:1},
- popcorn:{n:['โรงป๊อปคอร์นหม้อแดง','Popcorn Pot'],d:['ข้าวโพด 2 ฝัก เป็นป๊อปคอร์น 1 ถัง','2 corn make 1 popcorn'],c:40,item:'popcorn',lv:1,max:4,r:1.45,t:14,in:['corn',2],out:'popcorn',q:1,job:1,cap:4},
- market:{n:['ตลาดร่ม','Umbrella Market'],d:['รับออเดอร์จากเกาะอื่น','Takes orders from other islands'],c:40,item:'market',lv:1,max:1,r:1.62},
- teapot:{n:['บ้านกาน้ำชา','Teapot House'],d:['เป็ดย้ายเข้า 3 ตัว','3 ducks move in'],c:60,item:'teapot',lv:1,max:8,r:1.5,home:3},
- berry:{n:['ไร่เบอร์รี่','Berry Patch'],d:['ปลูกเบอร์รี่ครั้งละ 3 ลูก','Grows 3 berries at a time'],c:110,lv:2,max:6,r:1.6,t:32,out:'berry',q:3,job:1,cap:1},
- jam:{n:['โรงแยมขวดโหล','Jam Jar'],d:['เบอร์รี่ 2 ลูก เป็นแยม 1 ขวด','2 berries make 1 jam'],c:180,item:'jam',lv:3,max:4,r:1.4,t:24,in:['berry',2],out:'jam',q:1,job:1,cap:4},
- sneaker:{n:['แฟลตรองเท้า','Sneaker Flats'],d:['เป็ดย้ายเข้า 6 ตัว','6 ducks move in'],c:350,item:'sneaker',lv:4,max:6,r:1.75,home:6},
- bulb:{n:['ประภาคารหลอดไฟ','Bulb Lighthouse'],d:['นักท่องเที่ยวจ่าย 40 เหรียญ เป็นระยะ','Tourists pay 40 coins regularly'],c:700,item:'bulb',lv:5,max:1,r:1.3,t:40,out:'coin',q:40,job:1,cap:3}};
-const ORDER=['corn','popcorn','market','teapot','berry','jam','sneaker','bulb'],LV=[0,12,38,85,150,280,560,800,1100,1500];
+ hall:{n:['ศาลาว่าการหม้อ','Pot City Hall'],d:['เก็บภาษีจากเป็ดทุกตัว','Collects tax from every duck'],t:17,out:'coin',cap:6},
+ mug:{tab:0,n:['บ้านแก้วกาแฟ','Mug Cottage'],c:25,g:.22,pop:0,max:16,home:2},
+ teapot:{tab:0,n:['บ้านกาน้ำชา','Teapot House'],c:80,g:.25,pop:0,max:10,home:5,item:'teapot'},
+ carton:{tab:0,n:['ตึกกล่องนม','Milk Carton Tower'],c:280,g:.24,pop:24,max:14,home:11},
+ sneaker:{tab:0,n:['แฟลตรองเท้า','Sneaker Flats'],c:460,g:.28,pop:42,max:8,home:16,item:'sneaker'},
+ corn:{tab:1,n:['ไร่ข้าวโพด','Corn Field'],d:['ได้ข้าวโพด 3 ฝัก','Grows 3 corn'],c:20,g:.8,pop:0,max:4,t:16,out:'corn',q:3,cap:1},
+ popcorn:{tab:1,n:['โรงป๊อปคอร์น','Popcorn Pot'],d:['ข้าวโพด 2 ฝัก เป็นป๊อปคอร์น','2 corn make popcorn'],c:35,g:2,pop:0,max:3,item:'popcorn',t:12,in:['corn',2],out:'popcorn',q:1,cap:5},
+ market:{tab:1,n:['ตลาดร่ม','Umbrella Market'],d:['ขายของให้เกาะอื่น','Sells goods to other islands'],c:40,g:1,pop:0,max:1,item:'market'},
+ toaster:{tab:1,n:['ร้านขนมปังปิ้ง','Toaster Bakery'],d:['ทำเงินให้เมือง','Earns coins'],c:150,g:.7,pop:14,max:5,t:18,out:'coin',q:16,cap:4},
+ berry:{tab:1,n:['ไร่เบอร์รี่','Berry Patch'],d:['ได้เบอร์รี่ 3 ลูก','Grows 3 berries'],c:110,g:.8,pop:20,max:3,t:26,out:'berry',q:3,cap:1},
+ jam:{tab:1,n:['โรงแยมขวดโหล','Jam Jar'],d:['เบอร์รี่ 2 ลูก เป็นแยม','2 berries make jam'],c:200,g:2,pop:28,max:2,item:'jam',t:20,in:['berry',2],out:'jam',q:1,cap:5},
+ telly:{tab:1,n:['โรงหนังทีวี','Telly Cinema'],d:['ทำเงินให้เมืองเยอะ','Earns lots of coins'],c:750,g:.9,pop:52,max:3,t:28,out:'coin',q:70,cap:4},
+ fountain:{tab:2,n:['น้ำพุถ้วยชา','Teacup Fountain'],c:110,g:1.2,pop:9,max:4,up:10},
+ books:{tab:2,n:['โรงเรียนหนังสือ','Book School'],c:240,g:1.5,pop:18,max:3,up:15},
+ tin:{tab:2,n:['สถานีอนามัยกล่องยา','First-Aid Clinic'],c:360,g:1.5,pop:32,max:3,up:15},
+ clock:{tab:2,n:['หอนาฬิกาปลุก','Alarm Clock Tower'],c:480,g:1,pop:40,max:1,up:20},
+ bulb:{tab:2,n:['ประภาคารหลอดไฟ','Bulb Lighthouse'],c:1100,g:1,pop:66,max:1,up:25,item:'bulb'},
+ wheel:{tab:2,n:['ชิงช้าสวรรค์','Ferris Wheel'],c:2000,g:1,pop:90,max:1,up:40},
+ sling:{tab:3,n:['หอหนังสติ๊ก','Slingshot Tower'],c:70,g:.45,pop:0,max:8,def:3,vs:'gull'},
+ yarn:{tab:3,n:['ป้อมไหมพรม','Yarn Launcher'],c:150,g:.45,pop:16,max:8,def:4,vs:'cat'},
+ sponge:{tab:3,n:['กำแพงฟองน้ำ','Sponge Wall'],c:240,g:.45,pop:30,max:8,def:5,vs:'wave'},
+ planter:{tab:4,n:['กระถางดอกไม้','Flower Pot'],c:12,g:.06,pop:0,max:99,up:1,deco:1},
+ bench:{tab:4,n:['ม้านั่ง','Bench'],c:18,g:.06,pop:6,max:99,up:1,deco:1},
+ lamp:{tab:4,n:['เสาไฟเทียน','Candle Lamp'],c:28,g:.06,pop:12,max:99,up:2,deco:1}};
+const ORDER=Object.keys(B).slice(1),TABS=[['บ้าน','Homes'],['ร้านค้า','Shops'],['เมือง','City'],['ป้องกัน','Guard'],['ตกแต่ง','Decor']];
+const TIER=[[0,'หมู่บ้านเป็ด','Duck Village'],[14,'ตำบลเป็ด','Duck Town'],[40,'เมืองเป็ด','Duck City'],[100,'มหานครเป็ด','Duck Metropolis']];
+const FOE={gull:{n:['ฝูงนกนางนวล','Seagulls'],im:'gull1',base:3,def:'sling'},cat:{n:['แมวยักษ์','Giant cat'],im:'cw0',base:4,def:'yarn'},wave:{n:['คลื่นยักษ์','Giant wave'],im:'wave',base:5,def:'sponge'}};
 const ITEM={popcorn:['หม้อแดง','Red pot'],market:['ร่ม','Umbrella'],teapot:['กาน้ำชา','Teapot'],jam:['ขวดโหล','Jar'],sneaker:['รองเท้า','Sneaker'],bulb:['หลอดไฟ','Light bulb'],coin:['เหรียญ','Coins']};
 /* q, [answer, result, coins, hearts, hat] x2 */
 const TROUBLE=[
@@ -87,10 +107,10 @@ const TROUBLE=[
 const STORY={
  popcorn:[['เป็ดไม่มีฟัน กินข้าวโพดไม่ได้! ถ้ามีหม้อ จะคั่วให้นุ่มได้','Ducks have no teeth! With a pot we could pop the corn soft.'],['ป๊อก! ป๊อก! นุ่มเหมือนเมฆ อิ่มกันทุกตัว','Pop! Soft as a cloud. Everyone is full.']],
  market:[['ฝนตกทีไร ป๊อปคอร์นแฟบหมด! ไปยืมร่มกันเถอะ','Rain ruins our popcorn! Let us borrow an umbrella.'],['มีร่มแล้ว ฝนตกก็ขายได้','Now we can sell, rain or shine.']],
- teapot:[['เมื่อคืนลมแรง พวกเรานอนกอดกันข้างหม้อ… กาน้ำชาน่าจะอุ่นนะ','So windy last night… That teapot looks warm.'],['คืนนี้ไม่มีใครนอนตากลมแล้ว เพื่อนใหม่มา 3 ตัว!','Nobody sleeps in the wind tonight. 3 new friends!']],
+ teapot:[['เมื่อคืนลมแรง พวกเรานอนกอดกันข้างหม้อ… กาน้ำชาน่าจะอุ่นนะ','So windy last night… That teapot looks warm.'],['คืนนี้ไม่มีใครนอนตากลมแล้ว เพื่อนใหม่มา 5 ตัว!','Nobody sleeps in the wind tonight. 5 new friends!']],
  berry:[['ป๊อปคอร์นสามมื้อแล้วครับนายก… อยากกินเบอร์รี่จัง','Popcorn for three meals… I dream of berries.'],['เบอร์รี่ลูกแรกของเกาะ! หวานมาก','Our first berries! So sweet.']],
  jam:[['เบอร์รี่เน่าเร็วจัง ถ้ามีขวดโหล จะกวนเป็นแยมได้','Berries spoil so fast. With a jar we could make jam.'],['แยมขวดแรก! เก็บไว้กินได้ทั้งปี','The first jam! It keeps all year.']],
- sneaker:[['ญาติ 6 ตัวกำลังว่ายน้ำมา แต่บ้านเต็มแล้ว!','Six cousins are swimming here and we are full!'],['อยู่ได้ครบทุกตัว มีกลิ่นเท้านิดหน่อย','All six fit. It smells slightly of feet.']],
+ sneaker:[['ญาติทั้งครอบครัวกำลังว่ายน้ำมา แต่บ้านเต็มแล้ว!','The whole cousin family is swimming here and we are full!'],['อยู่ได้ครบทุกตัว มีกลิ่นเท้านิดหน่อย','Everyone fits. It smells slightly of feet.']],
  bulb:[['เมื่อคืนเรือหลงทางเกือบชนหิน เกาะเรามืดไปครับ','A boat nearly hit the rocks. Our island is too dark.'],null]};
 /* the person in the big house answers, one note per thing the ducks borrow */
 const NOTE={
@@ -102,14 +122,16 @@ const NOTE={
  bulb:['ฉันไม่เคยเห็นหมู่บ้านของพวกเธอเลย ถ้าไฟดวงนี้ติดเมื่อไร ฉันจะมองหาจากหน้าต่าง','I have never seen your village. When this one lights up, I will look for it from my window.']};
 /* ---------- state ---------- */
 let S;
-const fresh=()=>({v:2,coins:60,xp:0,lvl:1,stock:{corn:0,popcorn:0,berry:0,jam:0},items:{},b:[{id:1,t:'hall',x:800,y:560,lv:1}],nid:2,orders:[],oid:1,q:0,raids:0,raidAt:0,sold:0,solved:0,tr:null,trAt:0,trN:0,hats:[],seen:[],isles:[],lang:/^th/i.test(navigator.language||'th')?0:1,mute:0,intro:0});
+const fresh=()=>({v:3,coins:80,stock:{corn:0,popcorn:0,berry:0,jam:0},items:{},b:[{id:1,t:'hall',i:0,c:0,r:0,lv:1}],nid:2,orders:[],oid:1,q:0,raids:0,sold:0,solved:0,taxed:0,guests:0,tier:0,wins:{gull:0,cat:0,wave:0},th:null,rest:35,tr:null,trAt:0,trN:0,hats:[],seen:[],isles:[],lang:/^th/i.test(navigator.language||'th')?0:1,mute:0,intro:0});
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
-if(S&&S.v<2){if(S.q>9)S.q=9;S.v=2}
-S=Object.assign(fresh(),S||{});
+const oldSave=S&&S.v<3;S=Object.assign(fresh(),S||{});
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 const T=a=>Array.isArray(a)?a[S.lang]:a,L=(th,en)=>S.lang?en:th;
-const count=t=>S.b.filter(b=>b.t===t).length,pop=()=>2+S.b.reduce((n,b)=>n+(B[b.t].home?B[b.t].home+(b.lv-1)*2:0),0);
-const time=b=>B[b.t].t*(1-.2*(b.lv-1)),yieldOf=b=>B[b.t].q+(B[b.t].in?0:(b.lv-1)*(b.t==='bulb'?20:1)),capOf=b=>B[b.t].cap+(B[b.t].in?(b.lv-1)*2:0);
+const count=t=>B[t].deco?S.b.filter(b=>b.d===t).length:S.b.filter(b=>b.t===t).length;
+const room=b=>Math.round(B[b.t].home*(1+(b.lv-1)*.5)),pop=()=>2+S.guests+S.b.reduce((n,b)=>n+(B[b.t].home?room(b):0),0),payers=()=>pop()-S.b.reduce((n,b)=>n+(b.br&&B[b.t].home?room(b):0),0);
+const bonus=()=>S.b.reduce((n,b)=>n+(B[b.t].up&&!b.br?B[b.t].up*(1+(b.lv-1)*.5):0)+(b.d?B[b.d].up:0),0),tip=()=>1+bonus()/100;
+const cost=k=>Math.round(B[k].c*(1+count(k)*B[k].g)),open4=k=>pop()>=B[k].pop,wantItem=k=>B[k].item&&!count(k)&&!S.items[k];
+const time=b=>B[b.t].t*(1-.2*(b.lv-1)),yieldOf=b=>b.t==='hall'?Math.max(1,Math.round(payers()*1.1*tip())):B[b.t].out==='coin'?Math.round(B[b.t].q*tip()*(1+(b.lv-1)*.4)):B[b.t].q+(B[b.t].in?0:b.lv-1),capOf=b=>B[b.t].cap+(B[b.t].in?(b.lv-1)*2:0);
 /* ---------- sound ---------- */
 let AC;
 function snd(k){if(S.mute)return;try{AC=AC||new(window.AudioContext||webkitAudioContext);if(AC.state==='suspended')AC.resume();const t=AC.currentTime;
@@ -123,134 +145,196 @@ function snd(k){if(S.mute)return;try{AC=AC||new(window.AudioContext||webkitAudio
  if(k==='stir')tone('sine',300,520,0,.3,.13,);
  if(k==='meow'){tone('sawtooth',520,820,0,.16,.22,1300);tone('sawtooth',820,340,.16,.4,.24,1100)}
 }catch(e){}}
-/* ---------- view ---------- */
-let W,H,D,cam={x:800,y:590},Z=1;
-function size(){D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;Z=Z===1?clamp(W/610,.5,1.3):Z}
+/* ---------- islands, streets and lots ---------- */
+let W,H,D,cam={x:800,y:590},Z=0;
+function size(){D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;Z=Z||clamp(W/640,.5,1.2)}
 addEventListener('resize',size);size();
 const sx=x=>(x-cam.x)*Z+W/2,sy=y=>(y-cam.y)*Z+H/2,wx=x=>(x-W/2)/Z+cam.x,wy=y=>(y-H/2)/Z+cam.y;
-const U=44,SQ=.52,DU=27;
-/* home, then the islands the village grows onto; each reuses the ground picture, mirrored */
-const TW=1664,ISLES=[{ox:0,oy:0},{ox:0,oy:-955,f:1,lv:3,c:250,n:['เกาะเหนือ','North Island'],a:[890,318],b:[890,6]},{ox:1196,oy:0,f:1,lv:5,c:800,n:['เกาะตะวันออก','East Island'],a:[1258,768],b:[1602,768]}];
+const U=39,DU=22,TW=1664,EX=[.848*U,.271*U],EY=[.530*U,-.433*U],PX1=3.4,PY1=3.95,MU=2.15;
+const ISLES=[{ox:0,oy:0,o:[782,640]},{ox:0,oy:-955,f:1,o:[790,-330],pop:28,c:400,n:['เกาะเหนือ','North Island'],a:[890,318],b:[890,6]},{ox:1196,oy:0,f:1,o:[1960,650],pop:55,c:1200,n:['เกาะตะวันออก','East Island'],a:[1258,768],b:[1602,768]}];
 const isOpen=i=>!i||S.isles.includes(i),mid=i=>[ISLES[i].ox+(ISLES[i].f?TW-820:820),ISLES[i].oy+610];
 function onIsle(i,x,y){const I=ISLES[i];x-=I.ox;y-=I.oy;if(I.f)x=TW-x;const r=MASK.rows[y/MASK.c|0];return!!r&&r[x/MASK.c|0]==='1'}
-function onGrass(x,y){for(let i=0;i<3;i++)if(isOpen(i)&&onIsle(i,x,y))return true;return false}
+const at=(i,u,v)=>[ISLES[i].o[0]+u*EX[0]+v*EY[0],ISLES[i].o[1]+u*EX[1]+v*EY[1]];
+const lotU=c=>c*PX1+(c>0?.9:0),lotV=r=>r*PY1,roadV=r=>r*PY1-2.05;
+const LOTS=[];ISLES.forEach((I,i)=>{const l=[];for(let r=-5;r<=5;r++)for(let c=-6;c<=6;c++){let ok=1;for(const[du,dv]of[[0,0],[1.45,1.3],[-1.45,1.3],[1.45,-2.1],[-1.45,-2.1]]){const p=at(i,lotU(c)+du,lotV(r)+dv);if(!onIsle(i,p[0],p[1]))ok=0}if(ok){const p=at(i,lotU(c),lotV(r));l.push({i,c,r,x:p[0],y:p[1],d:Math.hypot(lotU(c),lotV(r)*1.05)})}}
+ /* a row only counts when the main street reaches it */
+ LOTS.push(...l.sort((a,b)=>a.d-b.d))});
+const lotOf=b=>LOTS.find(l=>l.i===b.i&&l.c===b.c&&l.r===b.r),taken=l=>S.b.find(b=>b.i===l.i&&b.c===l.c&&b.r===l.r);
+const freeLot=()=>LOTS.find(l=>isOpen(l.i)&&!taken(l));
+function seat(b,l){b.i=l.i;b.c=l.c;b.r=l.r;b.x=l.x;b.y=l.y}
+function reseat(){for(const b of S.b){const l=b.i!=null&&lotOf(b);if(l&&taken(l)===b)seat(b,l);else{b.i=null;const f=freeLot();if(f)seat(b,f)}}S.b=S.b.filter(b=>b.i!=null)}
 function isleAt(x,y){let k=0,m=1e9;for(let i=0;i<3;i++)if(isOpen(i)){const c=mid(i),d=Math.hypot(x-c[0],(y-c[1])*1.25);if(d<m){m=d;k=i}}return k}
-const foot=t=>B[t].r*U;
-function canPlace(t,x,y,skip,gap=1){const r=foot(t);for(let i=0;i<12;i++){const a=i/12*PI2;if(!onGrass(x+Math.cos(a)*r*.92,y+Math.sin(a)*r*SQ*.92))return false}
- for(const b of S.b){if(b.id===skip)continue;const q=(r+foot(b.t))*.93*gap,dx=(b.x-x)/q,dy=(b.y-y)/(q*SQ);if(dx*dx+dy*dy<1)return false}
- return true}
-function freeSpot(t){for(let i=0;i<110;i++){const a=i*2.4,r=70+i*7,x=cam.x+Math.cos(a)*r*(i?1:0),y=cam.y+Math.sin(a)*r*.6*(i?1:0);if(canPlace(t,x,y,0,i<70?1.22:1))return[x,y]}for(let i=0;i<3;i++)if(isOpen(i))for(let y=280;y<960;y+=20)for(let x=360;x<1300;x+=20)if(canPlace(t,x+ISLES[i].ox,y+ISLES[i].oy))return[x+ISLES[i].ox,y+ISLES[i].oy];return null}
-/* ---------- ducks ---------- */
-let ducks=[];const workers=()=>S.b.filter(b=>B[b.t].job);
-function syncDucks(){const n=pop();while(ducks.length<=n){const h=S.b[0];ducks.push({m:ducks.length===0,x:h.x+(R()-.5)*60,y:h.y+80+R()*20,tx:0,ty:0,wait:R()*2,f:R()*8,dir:1,back:0,sp:30+R()*12,hop:0})}
- ducks.length=n+1;const w=workers();ducks.forEach((d,i)=>d.job=i&&w[i-1]?w[i-1].id:0)}
-const staffed=()=>true,tip=()=>1+pop()*.02;
-function newTarget(d){let b=d.job&&R()<.7?S.b.find(b=>b.id===d.job):S.b[R()*S.b.length|0];b=b||S.b[0];for(let k=0;k<12;k++){const a=R()*PI2,r=foot(b.t)*1.12+R()*30,x=b.x+Math.cos(a)*r,y=b.y+Math.abs(Math.sin(a))*r*SQ+6;if(onGrass(x,y)&&!S.b.some(o=>inside(o,x,y))){const i=isleAt(d.x,d.y),j=isleAt(x,y);d.path=[];if(i!==j){if(i)d.path.push(ISLES[i].b,ISLES[i].a);if(j)d.path.push(ISLES[j].a,ISLES[j].b)}d.path.push([x,y]);nextLeg(d);return}}d.path=[];d.tx=d.x;d.ty=d.y;d.max=1}
-function nextLeg(d){const p=d.path.shift();d.tx=p[0];d.ty=p[1];d.life=0;d.max=4+Math.hypot(d.tx-d.x,d.ty-d.y)/d.sp*1.7}
-function inside(b,x,y,k=.93){const r=foot(b.t)*k,dx=(x-b.x)/r,dy=(y-b.y)/(r*SQ);return dx*dx+dy*dy<1}
-function moveDuck(d,dt){d.hop=Math.max(0,d.hop-dt*2.6);if(d.wait>0){d.wait-=dt;if(d.wait<=0)newTarget(d);return}
- let dx=d.tx-d.x,dy=d.ty-d.y,l=Math.hypot(dx,dy);d.life=(d.life||0)+dt;if(l<3||d.life>(d.max||14)){if(d.path&&d.path.length){if(l>=3){d.x=d.tx;d.y=d.ty}nextLeg(d);return}d.wait=.8+R()*3;d.life=0;return}
- dx/=l;dy/=l;const v=d.sp*dt;let nx=d.x+dx*v,ny=d.y+dy*v*.8;
- for(const b of S.b)if(inside(b,nx,ny)){const ox=d.x-b.x,oy=(d.y-b.y)/SQ,ol=Math.hypot(ox,oy)||1;let s=(ox*dy-oy*dx)>0?1:-1;if(!d.side)d.side=s;s=d.side;nx=d.x+(-oy/ol*s*.95+ox/ol*.32)*v;ny=d.y+(ox/ol*s*.95+oy/ol*.32)*v*SQ*1.3;d.sl=.6;break}
- if(d.sl){d.sl-=dt;if(d.sl<=0){d.sl=0;d.side=0}}
- const mx=nx-d.x,my=ny-d.y;if(Math.abs(mx)>.01)d.dir=mx>0?1:-1;d.back=my<-.12*v?1:0;d.x=nx;d.y=ny;d.f=(d.f+dt*d.sp*.33)%8}
+/* ---------- traffic: everything walks and drives along the streets ---------- */
+function route(a,b,o){const P=[],s=(i,u,v)=>P.push(at(i,u,v));s(a.i,lotU(a.c),roadV(a.r)+o);
+ if(a.i===b.i){if(a.r!==b.r){s(a.i,MU+o,roadV(a.r)+o);s(a.i,MU+o,roadV(b.r)+o)}}
+ else{s(a.i,MU+o,roadV(a.r)+o);const home=[MU+o,roadV(0)];if(a.i){P.push(ISLES[a.i].b,ISLES[a.i].a)}if(a.i&&b.i)s(0,...home);if(b.i){P.push(ISLES[b.i].a,ISLES[b.i].b)}s(b.i,MU+o,roadV(b.r)+o)}
+ s(b.i,lotU(b.c),roadV(b.r)+o);return P}
+const some=()=>S.b[R()*S.b.length|0];
+let ducks=[],cars=[];
+function syncDucks(){const n=Math.min(44,pop());while(ducks.length<=n){const l=some(),o=(R()<.5?-1:1)*(.18+R()*.2),p=at(l.i,lotU(l.c)+(R()-.5)*1.6,roadV(l.r)+o);ducks.push({m:!ducks.length,l,o,x:p[0],y:p[1],tx:p[0],ty:p[1],path:[],wait:R()*2,f:R()*8,dir:1,back:0,sp:26+R()*12,hop:0})}ducks.length=n+1;
+ const m=pop()<14?0:Math.min(9,1+(pop()/14|0));while(cars.length<m){const l=some(),p=at(l.i,lotU(l.c),roadV(l.r));cars.push({l,x:p[0],y:p[1],path:[],wait:R()*2,k:'x2',sp:62+R()*22})}cars.length=m}
+function travel(d,dt){if(d.hop)d.hop=Math.max(0,d.hop-dt*2.6);if(d.wait>0){d.wait-=dt;if(d.wait<=0){const l=some();d.path=route(d.l,l,d.o||0);d.l=l;const n=d.path.shift();d.tx=n[0];d.ty=n[1]}return}
+ const dx=d.tx-d.x,dy=d.ty-d.y,l=Math.hypot(dx,dy),v=d.sp*dt;if(l<=v){d.x=d.tx;d.y=d.ty;if(d.path.length){const n=d.path.shift();d.tx=n[0];d.ty=n[1]}else d.wait=.6+R()*3;return}
+ d.x+=dx/l*v;d.y+=dy/l*v;d.dir=dx>0?1:-1;d.back=dy<-.15*l?1:0;d.f=(d.f+dt*d.sp*.36)%8;d.k=dx>0?(dy>0?'x2':'y'):(dy>0?'y2':'x')}
 function drawDuck(c,x,y,s,tag,row,f,dir,hop=0){const m=META.duck,k=s/m.u,q=1+Math.sin(hop*Math.PI)*.12;c.save();c.translate(x,y-Math.sin(hop*Math.PI)*18*s/DU);c.scale((dir>0?1:-1)*k*(2-q),k*q);c.drawImage(IMG['dk_'+tag],(f|0)*150,row*150,150,150,-m.ax,-m.ay,150,150);c.restore()}
-/* sprites: front faces right-down, back faces right-up; mirrored for left */
 /* ---------- simulation ---------- */
 function step(){const t=now();let ch=false;
- for(const b of S.b){const d=B[b.t];if(!d.t)continue;b.ready=b.ready||0;if(b.st>t)b.st=t;
-  if(!staffed(b)){b.st=0;continue}
+ for(const b of S.b){const d=B[b.t];if(!d.t||b.br)continue;b.ready=b.ready||0;if(b.st>t)b.st=t;
   for(let n=0;n<40;n++){if(b.ready>=capOf(b)){b.st=0;break}
    if(!b.st){if(d.in){if(S.stock[d.in[0]]<d.in[1])break;S.stock[d.in[0]]-=d.in[1];ch=true}b.st=t}
    if(t-b.st>=time(b)*1000){b.ready++;const end=b.st+time(b)*1000;b.st=0;ch=true;if(b.ready<capOf(b)&&(!d.in||S.stock[d.in[0]]>=d.in[1])){if(d.in)S.stock[d.in[0]]-=d.in[1];b.st=end}}else break}}
- if(count('market')){while(S.orders.length<3)S.orders.push(newOrder(t))}
+ if(count('market'))while(S.orders.length<3)S.orders.push(newOrder(t));
  if(!S.tr&&S.trAt&&t>S.trAt){S.tr={k:S.trN%TROUBLE.length};S.trN++;snd('quack')}
- if(!S.trAt&&count('teapot'))S.trAt=t+6000;
+ if(!S.trAt&&count('fountain'))S.trAt=t+3000;
+ const k=tierOf();if(k>S.tier&&calm()){S.tier=k;snd('win');confetti();const c=k*100;S.coins+=c;say(null,`<b>${T(TIER[k].slice(1))}!</b><br>${[,L('ถนนดินกลายเป็นถนนหิน แล้วมีรถวิ่งแล้ว','Dirt tracks are now stone streets, and cars have arrived.'),L('ปูถนนทั้งเมืองแล้ว! นี่คือเมืองจริงๆ','Every street is paved. This is a real city!'),L('ไม่มีใครเชื่อว่าเริ่มจากหม้อใบเดียว','Nobody would believe it began with one pot.')][k]}<br>+${c} ${L('เหรียญ','coins')}`,[[L('ก๊าบ!','Quack!')]]);ch=true}
  if(ch)hud()}
+const tierOf=()=>TIER.reduce((k,t,i)=>pop()>=t[0]?i:k,0);
 function newOrder(t){const can=['corn'];if(count('popcorn'))can.push('popcorn','popcorn');if(count('berry'))can.push('berry');if(count('jam'))can.push('jam','jam');
- const w={};const n=S.sold<1?1:1+(R()*Math.min(3,1+S.lvl/2)|0);for(let i=0;i<n;i++){const k=S.sold<1&&count('popcorn')?'popcorn':can[R()*can.length|0];w[k]=(w[k]||0)+(k==='corn'||k==='berry'?2:1)}
- let c=0,h=0;for(const k in w){c+=PRICE[k]*w[k];h+=w[k]*(k==='jam'?3:k==='popcorn'?2:1)}
- return{id:S.oid++,w,c:Math.round(c*1.35*tip())+5,h:h+1,at:S.sold<3?t:t+9000}}
-function addXp(n){S.xp+=n;while(S.lvl<LV.length&&S.xp>=LV[S.lvl]){S.lvl++;const c=S.lvl*25;S.coins+=c;const u=ORDER.filter(k=>B[k].lv===S.lvl);const l=S.lvl;setTimeout(()=>{snd('win');confetti();say(null,L(`หมู่บ้านขึ้นระดับ ${l} แล้ว! ได้โบนัส ${c} เหรียญ`,`Village level ${l}! You get ${c} coins.`)+(u.length?'<br>'+L('สร้างได้แล้ว: ','Now available: ')+u.map(k=>T(B[k].n)).join(', '):''),[[L('ไปต่อ','Continue')]])},700)}hud()}
-/* ---------- quests ---------- */
-const go=(id)=>()=>({el:id});
+ const w={},n=S.sold<1?1:1+(R()*Math.min(3,1+S.sold/6)|0);for(let i=0;i<n;i++){const k=S.sold<1&&count('popcorn')?'popcorn':can[R()*can.length|0];w[k]=(w[k]||0)+(k==='corn'||k==='berry'?2:1)}
+ let c=0;for(const k in w)c+=PRICE[k]*w[k];return{id:S.oid++,w,c:Math.round(c*1.5)+5,at:S.sold<3?t:t+6000}}
+const canSend=o=>o.at<=now()&&Object.keys(o.w).every(k=>S.stock[k]>=o.w[k]);
+/* ---------- goals ---------- */
 const QUEST=[
- {t:['สร้างไร่ข้าวโพดไร่แรก','Build your first corn field'],ok:()=>count('corn'),h:go('#bbuild'),card:'corn',c:20},
- {t:['ข้าวโพดสุกแล้วแตะเก็บได้เลย','Tap the field when the corn is ripe'],ok:()=>S.got,h:()=>{const b=S.b.find(b=>b.t==='corn');return b&&b.ready?{b}:null},c:20},
- {st:'popcorn',t:['เป็ดไม่มีฟัน! ไปยืมหม้อแดงมาคั่วข้าวโพด','Ducks have no teeth! Borrow the red pot to pop the corn'],ok:()=>S.items.popcorn||count('popcorn'),h:go('#braid'),c:20},
- {t:['ตั้งหม้อแดง คั่วข้าวโพดให้ทุกตัวได้กิน','Set up the red pot and feed everyone'],ok:()=>count('popcorn'),h:go('#bbuild'),card:'popcorn',c:30},
- {t:['ฝนทำป๊อปคอร์นแฟบ ไปยืมร่มมากางตลาด','Rain ruins the popcorn. Borrow an umbrella for a market'],ok:()=>count('market'),h:()=>({el:S.items.market?'#bbuild':'#braid'}),card:'market',c:30},
- {t:['ส่งออเดอร์แรกให้ลูกค้า','Deliver your first order'],ok:()=>S.sold,h:()=>S.orders.some(canSend)?{el:'#border'}:(()=>{const b=S.b.find(b=>b.ready);return b?{b}:null})(),c:40},
- {t:['เป็ดนอนตากลม หากาน้ำชามาทำบ้านอุ่นๆ','Ducks sleep in the wind. Make them a warm teapot home'],ok:()=>count('teapot'),h:()=>({el:S.items.teapot?'#bbuild':'#braid'}),card:'teapot',c:30},
- {t:['มีเป็ดเดือดร้อน แตะตัวที่มี ! เพื่อช่วย','Tap the duck with a ! and help it'],ok:()=>S.solved,h:()=>S.tr&&ducks[1]?{d:ducks[1]}:null,c:40},
- {t:['ปลูกเบอร์รี่ให้เป็ดที่ฝันถึง','Plant berries for the dreaming duck'],ok:()=>count('berry'),h:()=>S.lvl>1?{el:'#bbuild'}:null,card:'berry',c:60},
- {t:['เกาะเริ่มแน่นแล้ว! เปิดเกาะเหนือกัน','Getting crowded! Open the North Island'],ok:()=>isOpen(1),isle:1,c:60},
- {t:['เบอร์รี่เน่าเร็ว หาขวดโหลมากวนแยม','Berries spoil. Find a jar and make jam'],ok:()=>count('jam'),card:'jam',c:90},
- {t:['ญาติ 6 ตัวกำลังมา! หารองเท้ามาทำแฟลต','Six cousins are coming! Build sneaker flats'],ok:()=>count('sneaker'),card:'sneaker',c:150},
- {t:['เปิดเกาะตะวันออกกัน','Open the East Island'],ok:()=>isOpen(2),isle:2,c:120},
- {t:['เรือหลงทางในความมืด จุดประภาคารหลอดไฟ','Boats get lost in the dark. Light the bulb lighthouse'],ok:()=>count('bulb'),card:'bulb',c:300},
- {t:['ครบทุกอาคารแล้ว! แต่งหมู่บ้านต่อได้ตามใจ','Every building is up! Keep shaping your village'],ok:()=>0,c:0}];
+ {card:'mug',t:['สร้างบ้านหลังแรกของเมือง','Build the first home in town'],c:20},
+ {bub:'hall',t:['แตะศาลาว่าการ เก็บภาษี','Tap City Hall to collect tax'],ok:()=>S.taxed,c:15},
+ {card:'corn',t:['ปลูกข้าวโพดให้ชาวเมืองกิน','Plant corn to feed the town'],c:15},
+ {bub:'corn',t:['ข้าวโพดสุกแล้วแตะเก็บ','Tap the corn when it is ripe'],ok:()=>S.got,c:15},
+ {card:'popcorn',t:['เป็ดไม่มีฟัน! ตั้งโรงป๊อปคอร์น','Ducks have no teeth! Set up a popcorn house'],c:30},
+ {pop:10,t:['สร้างบ้านให้มีเป็ด 10 ตัว','Build homes for 10 ducks'],c:40},
+ {card:'market',t:['เปิดตลาดร่ม ขายของให้เกาะอื่น','Open the market and sell to other islands'],c:30},
+ {ok:()=>S.sold,t:['ขายของครั้งแรก','Make your first sale'],c:40},
+ {card:'fountain',t:['สร้างน้ำพุกลางเมือง ให้เมืองน่าอยู่','Build a fountain to brighten the town'],c:40},
+ {card:'teapot',t:['ลมแรง! สร้างบ้านกาน้ำชาอุ่นๆ','So windy! Build a warm teapot house'],c:50},
+ {tr:1,ok:()=>S.solved,t:['มีเป็ดเดือดร้อน แตะตัวที่มี !','A duck needs help. Tap the one with a !'],c:40},
+ {card:'toaster',t:['เปิดร้านขนมปังปิ้ง ทำเงินให้เมือง','Open a toaster bakery'],c:60},
+ {card:'sling',t:['นกนางนวลจะมาขโมยขนม! สร้างหอหนังสติ๊ก','Seagulls want our snacks! Build a slingshot tower'],c:40},
+ {fight:'gull',t:['ปกป้องเมืองจากนกนางนวล','Defend the town from the seagulls'],c:80},
+ {card:'books',t:['ลูกเป็ดต้องเรียนหนังสือ สร้างโรงเรียน','Ducklings need lessons. Build a school'],c:80},
+ {card:'yarn',t:['แมวได้กลิ่นปลา! สร้างป้อมไหมพรมล่อมัน','The cat is coming! Build a yarn launcher'],c:80},
+ {fight:'cat',t:['ไล่แมวยักษ์ออกจากเมือง','Send the giant cat away'],c:120},
+ {pop:28,t:['ขยายเมืองให้มีเป็ด 28 ตัว','Grow the town to 28 ducks'],c:100},
+ {isle:1,ok:()=>isOpen(1),t:['ขยายเมืองไปเกาะเหนือ','Expand to the North Island'],c:100},
+ {card:'carton',t:['สร้างตึกสูงตึกแรก','Build your first tower'],c:100},
+ {card:'sponge',t:['คลื่นยักษ์กำลังก่อตัว สร้างกำแพงฟองน้ำ','A giant wave is building. Raise a sponge wall'],c:120},
+ {fight:'wave',t:['รับมือคลื่นยักษ์','Stand up to the giant wave'],c:200},
+ {card:'berry',t:['เป็ดฝันถึงเบอร์รี่ ปลูกให้หน่อย','A duck dreams of berries. Plant some'],c:80},
+ {card:'jam',t:['เบอร์รี่เน่าเร็ว ตั้งโรงแยม','Berries spoil. Start a jam house'],c:120},
+ {card:'tin',t:['เมืองใหญ่ขึ้น ต้องมีสถานีอนามัย','A growing town needs a clinic'],c:120},
+ {card:'clock',t:['สร้างหอนาฬิกาประจำเมือง','Build the city clock tower'],c:150},
+ {card:'sneaker',t:['ญาติทั้งครอบครัวกำลังมา! สร้างแฟลต','The cousins are coming! Build sneaker flats'],c:200},
+ {isle:2,ok:()=>isOpen(2),t:['ขยายเมืองไปเกาะตะวันออก','Expand to the East Island'],c:250},
+ {card:'telly',t:['เปิดโรงหนังให้ชาวเมือง','Open a cinema'],c:250},
+ {card:'bulb',t:['เรือหลงทางในความมืด จุดประภาคาร','Boats get lost in the dark. Light the lighthouse'],c:400},
+ {card:'wheel',t:['สร้างชิงช้าสวรรค์ฉลองเมือง','Celebrate with a Ferris wheel'],c:500},
+ {pop:150,t:['เป็นมหานครเป็ด 150 ตัว','Become a metropolis of 150 ducks'],c:1000},
+ {ok:()=>0,t:['เมืองนี้เป็นของคุณแล้ว สร้างต่อได้ตามใจ','The city is yours. Keep building!'],c:0}];
+const done=q=>q.fight?S.wins[q.fight]>0:q.ok?q.ok():q.pop?pop()>=q.pop:count(q.card)>0;
+const lack=q=>{const n=q.isle?ISLES[q.isle].pop:q.card?B[q.card].pop:q.pop||0;return Math.max(0,n-pop())};
 let pend=0,storyT=0;
-const calm=()=>!pend&&performance.now()>storyT&&!open&&!place&&!raid&&$('#say').classList.contains('hide');
-function tell(k){say(duckPic(),T(STORY[k][0]),[B[k].item&&!S.items[k]?[L('ไปยืมกัน!','Let us borrow one!'),()=>startRaid(k)]:[L('จัดการเลย','On it'),()=>tryBuild(k)]])}
-function tryBuild(k){if(S.lvl>=B[k].lv&&count(k)<B[k].max&&S.coins>=Math.round(B[k].c*(1+count(k)*.6))&&(!B[k].item||S.items[k]))quickBuild(k)}
-const wish=()=>{const q=QUEST[S.q],k=q.st||q.card;return k&&STORY[k]&&B[k].item&&!S.items[k]&&!count(k)&&S.seen.includes(k)?k:null};
-function quest(){const q=QUEST[S.q],k0=q&&(q.st||q.card);
- if(k0&&STORY[k0]&&!q.ok()&&!S.seen.includes(k0)&&!count(k0)&&!S.items[k0]&&calm()){S.seen.push(k0);save();snd('quack');tell(k0)}
-if(q&&q.ok()){S.q++;storyT=performance.now()+(S.q===2?900:3500);S.coins+=q.c;snd('win');toast(L('ภารกิจสำเร็จ +','Goal done +')+q.c+L(' เหรียญ',' coins'));if(S.q===QUEST.length-1)setTimeout(()=>{confetti();say(null,L('ไฟติดแล้ว! ไกลออกไป หน้าต่างบ้านหลังใหญ่กะพริบไฟตอบกลับมาสามครั้ง เขามองเห็นหมู่บ้านของเราแล้ว<br><small>จบเนื้อเรื่องรุ่นทดสอบ ขอบคุณที่เล่นนะ</small>','It is lit! Far away, a window in the big house blinks back three times. Someone can see our village now.<br><small>End of the test story. Thank you for playing!</small>'),[[L('อยู่ต่อ','Stay a while')]])},900);hud();save()}}
+const calm=()=>!pend&&performance.now()>storyT&&!open&&!moving&&!raid&&!att&&$('#say').classList.contains('hide');
+function tell(k){say(duckPic(),T(STORY[k][0]),[wantItem(k)?[L('ไปยืมกัน!','Let us borrow one!'),()=>startRaid(k)]:[L('จัดการเลย','On it'),()=>tryBuild(k)]])}
+const wish=()=>{const k=QUEST[S.q].card;return k&&STORY[k]&&wantItem(k)&&open4(k)&&S.seen.includes(k)?k:null};
+function quest(){const q=QUEST[S.q],k=q.card;
+ if(k&&STORY[k]&&open4(k)&&!done(q)&&!S.seen.includes(k)&&!S.items[k]&&calm()){S.seen.push(k);save();snd('quack');tell(k)}
+ if(done(q)){S.q++;storyT=performance.now()+2500;S.coins+=q.c;snd('win');toast(L('ภารกิจสำเร็จ +','Goal done +')+q.c+L(' เหรียญ',' coins'));
+  if(k==='bulb')setTimeout(()=>{confetti();say(null,L('ไฟติดแล้ว! ไกลออกไป หน้าต่างบ้านหลังใหญ่กะพริบไฟตอบกลับมาสามครั้ง เขามองเห็นเมืองของเราแล้ว','It is lit! Far away, a window in the big house blinks back three times. Someone can see our city now.'),[[L('ดีใจจัง','Hooray')]])},900);hud();save()}}
+const canBuild=k=>open4(k)&&count(k)<B[k].max&&S.coins>=cost(k)&&!wantItem(k)&&(B[k].deco?S.b.some(b=>!b.d):!!freeLot());
+function tryBuild(k){if(canBuild(k))quickBuild(k)}
+function growHomes(){const k=['sneaker','carton','teapot','mug'].filter(canBuild).sort((a,b)=>cost(a)/B[a].home-cost(b)/B[b].home)[0];if(k){quickBuild(k);return true}
+ const u=S.b.filter(b=>B[b.t].home&&b.lv<3&&S.coins>=upCost(b)&&(!freeLot()||upCost(b)/B[b.t].home<30))[0];if(u){upgrade(u);return true}}
+function earn(){const br=S.b.find(b=>b.br);if(br){cam.x=br.x;cam.y=br.y;return repair(br)}const b=S.b.find(b=>b.ready);if(b){cam.x=b.x;cam.y=b.y;return collect(b)}if(S.orders.some(canSend))return orderSheet();toast(L('รอเก็บเงินแป๊บเดียว','Coins are on their way'))}
+function goalAct(){if(pend||raid||moving)return;if(att)return toast(L('แตะที่ตัวร้ายเพื่อช่วยไล่!','Tap the troublemakers to help!'));const q=QUEST[S.q],k=q.card;snd('pop');
+ if(q.tr)return S.tr?trouble():earn();
+ if(q.isle&&!lack(q)){if(S.coins<ISLES[q.isle].c)return earn();const c=mid(q.isle);cam.x=c[0];cam.y=c[1];return isleSheet(q.isle)}
+ if(q.fight)return earn();
+ if(k&&!lack(q)){if(wantItem(k)){if(STORY[k]&&!S.seen.includes(k)){S.seen.push(k);return tell(k)}return startRaid(k)}if(canBuild(k))return quickBuild(k);if(S.coins>=cost(k)&&!freeLot())return toast(L('เกาะเต็มแล้ว เปิดเกาะใหม่หรืออัปเกรดบ้านได้','The island is full. Open a new one or upgrade.'));return earn()}
+ if(lack(q))return growHomes()||earn();
+ earn()}
 /* ---------- hud ---------- */
-const lack=q=>{const n=q.isle?ISLES[q.isle].lv:q.card?B[q.card].lv:0;return n>S.lvl?LV[n-1]-S.xp:0};
-function hud(){$('#coins').textContent=S.coins.toLocaleString();$('#ducks').textContent=pop();const a=LV[S.lvl-1],b=LV[S.lvl]||a+1;$('#xp i').style.width=clamp((S.xp-a)/(b-a)*100,0,100)+'%';$('#lvl').textContent=L('ระดับ ','Lv ')+S.lvl;
+function hud(){$('#coins').textContent=S.coins.toLocaleString();const n=pop();$('#ducks').textContent=n;const k=tierOf(),a=TIER[k][0],b=TIER[k+1]?TIER[k+1][0]:a;$('#xp i').style.width=(b>a?clamp((n-a)/(b-a)*100,4,100):100)+'%';$('#lvl').textContent=T(TIER[k].slice(1));
  $('#blang').textContent=S.lang?'ไทย':'EN';$('#bsnd').textContent=S.mute?'🔇':'🔊';
- $('#stock').innerHTML=GOODS.filter(k=>S.stock[k]||k==='corn'||S.b.some(b=>B[b.t].out===k)).map(k=>`<div id="s_${k}"><img src="${ART['ic_'+k]}">${S.stock[k]}</div>`).join('');
- const q=QUEST[S.q];$('#gtx').innerHTML=`<small>${L('ภารกิจ','Goal')}${q.c?' · +'+q.c+L(' เหรียญ',' coins'):''}</small>${T(q.t)}${lack(q)?`<small>${L(`ส่งของเก็บหัวใจอีก ${lack(q)} ดวงก่อนนะ`,`Deliver orders for ${lack(q)} more hearts first`)}</small>`:''}`;
- [['#bbuild','สร้าง','Build','it_teapot'],['#braid','ไปยืมของ','Borrow','boat'],['#border','ออเดอร์','Orders','market']].forEach(([i,t,e,im])=>{$(i+' span').textContent=L(t,e);const m=$(i+' img');if(!m.src)m.src=ART[im]});
- const n=S.orders.filter(canSend).length,ob=$('#border b');ob.classList.toggle('hide',!n);ob.textContent=n;$('#border').classList.toggle('hide',!count('market'));$('#braid').classList.toggle('hide',S.q<2);
- const it=Object.keys(S.items).reduce((s,k)=>s+S.items[k],0),rb=$('#bbuild');document.documentElement.lang=L('th','en')}
+ $('#stock').innerHTML=GOODS.filter(k=>S.stock[k]||S.b.some(b=>B[b.t].out===k)).map(k=>`<div id="s_${k}"><img src="${ART['ic_'+k]}">${S.stock[k]}</div>`).join('')+(bonus()?`<div>${L('รายได้','Income')} +${Math.round(bonus())}%</div>`:'');
+ const q=QUEST[S.q];$('#gtx').innerHTML=`<small>${L('ภารกิจ','Goal')}${q.c?' · +'+q.c+L(' เหรียญ',' coins'):''}</small>${T(q.t)}${lack(q)?`<small>${L(`สร้างบ้านเพิ่ม ให้มีเป็ดอีก ${lack(q)} ตัว`,`Build homes for ${lack(q)} more ducks`)}</small>`:q.card&&!wantItem(q.card)&&S.coins<cost(q.card)||q.isle&&S.coins<ISLES[q.isle].c?`<small>${L('เก็บเงินอีก ','Save ')+((q.isle?ISLES[q.isle].c:cost(q.card))-S.coins)+L(' เหรียญ',' more coins')}</small>`:''}`;
+ [['#bbuild','สร้าง','Build','carton'],['#braid','ไปยืมของ','Borrow','boat'],['#border','ออเดอร์','Orders','market']].forEach(([i,t,e,im])=>{$(i+' span').textContent=L(t,e);const m=$(i+' img');if(!m.src)m.src=ART[im]});
+ const o=S.orders.filter(canSend).length,ob=$('#border b');ob.classList.toggle('hide',!o);ob.textContent=o;$('#border').classList.toggle('hide',!count('market'));$('#braid').classList.toggle('hide',!wish());document.documentElement.lang=L('th','en')}
 let tt;function toast(m,ms=2300){const e=$('#toast');e.textContent=m;e.style.opacity=1;clearTimeout(tt);tt=setTimeout(()=>e.style.opacity=0,ms)}
 /* ---------- sheets ---------- */
-let open=null;
-let shown='';function sheet(k,html){if(open===k&&shown===html)return;shown=html;open=k;$('#shade').classList.remove('hide');const s=$('#sheet'),y=s.dataset.k===k?s.scrollTop:0;s.dataset.k=k;s.innerHTML=`<button class="x" data-a="close" aria-label="close">✕</button>`+html;s.scrollTop=y}
-function closeSheet(){open=null;$('#shade').classList.add('hide');$('#sheet').dataset.k=''}
-const need=(img,n,ok)=>`<span class="need ${ok?'':'no'}"><img src="${ART[img]}">${n}</span>`;
-function buildSheet(){const want=QUEST[S.q].card;sheet('build',`<h2>${L('สร้างหมู่บ้าน','Build')}</h2>`+ORDER.map(k=>{const d=B[k],n=count(k),lock=S.lvl<d.lv,full=n>=d.max,cost=Math.round(d.c*(1+n*.6)),has=!d.item||S.items[d.item]>0;
- return`<div class="card ${lock?'lock':''}"><img src="${ART[k==='corn'||k==='berry'?k+'2':k]}"><div><h3>${T(d.n)} <small>${n}/${d.max}</small></h3><p>${T(d.d)}</p>${lock?`<b>${L('ปลดล็อกที่ระดับ ','Unlocks at level ')+d.lv}</b>`:full?`<b>${L('สร้างครบแล้ว','All built')}</b>`:need('ic_coin',cost,S.coins>=cost)+(d.item?need('it_'+d.item,`${S.items[d.item]||0}/1`,has):'')}</div>${lock||full?'':has?`<button class="btn" id="b_${k}" data-a="build" data-k="${k}" ${S.coins<cost?'disabled':''}>${L('สร้าง','Build')}</button>`:`<div style="flex:none;display:grid;gap:9px"><button class="btn" data-a="raid" data-k="${d.item}">${L('ไปยืม','Borrow')}</button></div>`}</div>`}).join(''))}
-const canSend=o=>o.at<=now()&&Object.keys(o.w).every(k=>S.stock[k]>=o.w[k]);
-function orderSheet(){sheet('order',`<h2>${L('ออเดอร์จากเกาะอื่น','Orders from other islands')}</h2>`+S.orders.map(o=>{if(o.at>now())return`<div class="card"><img src="${ART.boat}"><div><p>${L('เรือลำใหม่กำลังมา…','A new boat is on its way…')}</p></div></div>`;
- return`<div class="card"><img src="${ART.boat}"><div>${Object.keys(o.w).map(k=>need('ic_'+k,`${S.stock[k]}/${o.w[k]}`,S.stock[k]>=o.w[k])).join('')}<p style="margin:5px 0 0">${L('ได้ ','Earn ')}<b>${o.c}</b> ${L('เหรียญ','coins')} · <b>${o.h}</b> ${L('หัวใจ','hearts')}</p></div><button class="btn" data-a="send" data-k="${o.id}" ${canSend(o)?'':'disabled'}>${L('ส่งของ','Deliver')}</button></div>`}).join(''))}
-function isleSheet(i){const I=ISLES[i],ok=S.lvl>=I.lv;sheet('isle',`<h2>${T(I.n)}</h2><div class="card"><div><p>${L('พื้นที่ใหม่ขนาดเท่าเกาะแรก มีสะพานให้เป็ดเดินข้ามไปมา','A whole new island as big as the first, with a bridge for the ducks.')}</p>${need('ic_coin',I.c,S.coins>=I.c)}${ok?'':`<b>${L('ปลดล็อกที่ระดับ ','Unlocks at level ')+I.lv}</b>`}</div><button class="btn" data-a="isle" data-k="${i}" ${ok&&S.coins>=I.c?'':'disabled'}>${L('เปิดเกาะ','Open')}</button></div>`)}
-function infoSheet(b){const d=B[b.t],up=Math.round((d.c||60)*(1+b.lv*.8));
- let nx='';if(b.t!=='hall'&&b.t!=='market')nx=b.lv<3?`<div class="card"><div><h3>${L('อัปเกรดเป็นขั้น ','Upgrade to tier ')+(b.lv+1)}</h3><p>${d.home?L('รับเป็ดเพิ่ม 2 ตัว','Room for 2 more ducks'):d.in?L('ทำเร็วขึ้น 20% เก็บได้เพิ่ม','20% faster and stores more'):L('โตเร็วขึ้น 20% ได้ของเพิ่ม','20% faster and gives more')}</p>${need('ic_coin',up,S.coins>=up)}</div><button class="btn" data-a="up" data-k="${b.id}" ${S.coins<up?'disabled':''}>${L('อัปเกรด','Upgrade')}</button></div>`:`<div class="card"><div><h3>${L('ขั้นสูงสุดแล้ว','Top tier reached')}</h3></div></div>`;
- sheet('info',`<h2>${T(d.n)}${b.t==='hall'?'':' · '+L('ขั้น ','Tier ')+b.lv}</h2><div class="card"><img src="${ART[b.t==='corn'||b.t==='berry'?b.t+'2':b.t]}"><div><p>${b.t==='hall'?L(`มีเป็ด ${pop()} ตัว ยิ่งเป็ดเยอะ ยิ่งขายได้แพง (+${pop()*2}%)`,`${pop()} ducks. More ducks, better prices (+${pop()*2}%)`):T(d.d)}</p>${d.in&&!b.st&&!b.ready?`<p style="color:#d23b34"><b>${L('วัตถุดิบไม่พอ: ','Needs more: ')+T(NAME[d.in[0]])}</b></p>`:''}</div></div>${nx}<div style="text-align:center;margin-top:14px"><button class="btn y" data-a="move" data-k="${b.id}">${L('ย้ายที่','Move')}</button></div>`)}
-$('#shade').addEventListener('click',e=>{if(e.target.id==='shade')return closeSheet();const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const a=t.dataset.a,k=t.dataset.k;snd('pop');
+let open=null,shown='',tab=0;
+function sheet(k,html){if(open===k&&shown===html)return;const s=$('#sheet'),y=open===k?s.scrollTop:0;shown=html;open=k;$('#shade').classList.remove('hide');s.innerHTML=`<button class="x" data-a="close" aria-label="close">✕</button>`+html;s.scrollTop=y}
+function closeSheet(){open=null;$('#shade').classList.add('hide')}
+const need=(img,n,ok)=>`<span class="need ${ok?'':'no'}"><img src="${ART[img]}">${n}</span>`,pic1=k=>ART[k==='corn'||k==='berry'?k+'2':k];
+const desc=k=>{const d=B[k];return d.home?L(`เป็ดย้ายเข้า ${d.home} ตัว`,`Home for ${d.home} ducks`):d.def?L(`ป้องกัน ${d.def} แต้ม เก่งเรื่อง${T(FOE[d.vs].n)}`,`Guard ${d.def}, best against ${T(FOE[d.vs].n).toLowerCase()}`):d.up?L(`รายได้ทั้งเมือง +${d.up}%`,`City income +${d.up}%`):T(d.d)};
+function buildSheet(){sheet('build',`<h2>${L('สร้างเมือง','Build the city')}</h2><div class="tabs">${TABS.map((t,i)=>`<button data-a="tab" data-k="${i}" class="${i===tab?'on':''}">${T(t)}</button>`).join('')}</div>`+ORDER.filter(k=>B[k].tab===tab).map(k=>{const d=B[k],n=count(k),c=cost(k),lock=!open4(k),full=n>=d.max;
+ return`<div class="card ${lock?'lock':''}"><img src="${pic1(k)}"><div><h3>${T(d.n)}${n?` <small>×${n}</small>`:''}</h3><p>${desc(k)}</p>${lock?`<b>${L(`ต้องมีเป็ด ${d.pop} ตัว`,`Needs ${d.pop} ducks`)}</b>`:full?`<b>${L('สร้างครบแล้ว','All built')}</b>`:need('ic_coin',c,S.coins>=c)}</div>${lock||full?'':wantItem(k)?`<button class="btn y" data-a="raid" data-k="${k}">${L('ไปยืม','Borrow')}</button>`:`<button class="btn" id="b_${k}" data-a="build" data-k="${k}" ${S.coins<c?'disabled':''}>${L('สร้าง','Build')}</button>`}</div>`}).join(''))}
+function orderSheet(){sheet('order',`<h2>${L('ออเดอร์จากเกาะอื่น','Orders from other islands')}</h2>`+S.orders.map(o=>o.at>now()?`<div class="card"><img src="${ART.boat}"><div><p>${L('เรือลำใหม่กำลังมา…','A new boat is on its way…')}</p></div></div>`:`<div class="card"><img src="${ART.boat}"><div>${Object.keys(o.w).map(k=>need('ic_'+k,`${S.stock[k]}/${o.w[k]}`,S.stock[k]>=o.w[k])).join('')}<p style="margin:5px 0 0">${L('ได้ ','Earn ')}<b>${Math.round(o.c*tip())}</b> ${L('เหรียญ','coins')}</p></div><button class="btn" data-a="send" data-k="${o.id}" ${canSend(o)?'':'disabled'}>${L('ส่งของ','Deliver')}</button></div>`).join(''))}
+function isleSheet(i){const I=ISLES[i],ok=pop()>=I.pop;sheet('isle',`<h2>${T(I.n)}</h2><div class="card"><div><p>${L(`ที่ดินใหม่ ${LOTS.filter(l=>l.i===i).length} แปลง พร้อมสะพานข้าม`,`${LOTS.filter(l=>l.i===i).length} new lots and a bridge`)}</p>${need('ic_coin',I.c,S.coins>=I.c)}${ok?'':`<b>${L(`ต้องมีเป็ด ${I.pop} ตัว`,`Needs ${I.pop} ducks`)}</b>`}</div><button class="btn" data-a="isle" data-k="${i}" ${ok&&S.coins>=I.c?'':'disabled'}>${L('เปิดเกาะ','Open')}</button></div>`)}
+const upCost=b=>Math.round(B[b.t].c*(1.4+b.lv*.9));
+function infoSheet(b){const d=B[b.t],up=upCost(b);
+ sheet('info',`<h2>${T(d.n)}${b.lv>1?' '+'★'.repeat(b.lv):''}</h2><div class="card"><img src="${pic1(b.t)}"><div><p>${b.t==='hall'?L(`มีเป็ด ${pop()} ตัว เก็บภาษีครั้งละ ${yieldOf(b)} เหรียญ`,`${pop()} ducks pay ${yieldOf(b)} coins each time`):d.home?L(`มีเป็ดอยู่ ${room(b)} ตัว`,`${room(b)} ducks live here`):desc(b.t)}</p>${d.in&&!b.st&&!b.ready?`<p style="color:#d23b34"><b>${L('วัตถุดิบไม่พอ: ','Needs more: ')+T(NAME[d.in[0]])}</b></p>`:''}</div></div>`+(b.t==='hall'||b.t==='market'?'':b.lv<3?`<div class="card"><div><h3>${L('อัปเกรด','Upgrade')} ${'★'.repeat(b.lv+1)}</h3><p>${d.home?L(`เป็ดเพิ่มเป็น ${Math.round(d.home*(1+b.lv*.5))} ตัว`,`Room for ${Math.round(d.home*(1+b.lv*.5))} ducks`):d.def?L('ป้องกันได้แรงขึ้น','Stronger guard'):d.up?L('รายได้เมืองเพิ่มขึ้นอีก','Even more city income'):L('เร็วขึ้นและได้มากขึ้น','Faster and gives more')}</p>${need('ic_coin',up,S.coins>=up)}</div><button class="btn" data-a="up" data-k="${b.id}" ${S.coins<up?'disabled':''}>${L('อัปเกรด','Upgrade')}</button></div>`:'')+(b.t==='hall'?'':`<div style="text-align:center;margin-top:14px"><button class="btn y" data-a="move" data-k="${b.id}">${L('ย้ายไปแปลงอื่น','Move to another lot')}</button></div>`))}
+function upgrade(b){S.coins-=upCost(b);b.lv++;b.born=performance.now();cam.x=b.x;cam.y=b.y;snd('build');puff(b.x,b.y,16);syncDucks();hud();quest();save()}
+$('#shade').addEventListener('click',e=>{if(e.target.id==='shade')return closeSheet();const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const a=t.dataset.a,k=t.dataset.k,b=S.b.find(b=>b.id==k);snd('pop');
  if(a==='close')closeSheet();
- if(a==='build'){closeSheet();quickBuild(k)}
- if(a==='raid'){closeSheet();startRaid(k)}
- if(a==='isle'){const I=ISLES[k];if(!isOpen(+k)&&S.lvl>=I.lv&&S.coins>=I.c){S.coins-=I.c;S.isles.push(+k);closeSheet();const c=mid(+k);cam.x=c[0];cam.y=c[1];snd('win');confetti();puff(I.a[0],I.a[1],16);puff(I.b[0],I.b[1],16);ducks.forEach(d=>d.hop=1);addXp(6);quest();save()}}
- if(a==='move'){const b=S.b.find(b=>b.id==k);closeSheet();startPlace(b.t,b)}
- if(a==='up'){const b=S.b.find(b=>b.id==k),up=Math.round((B[b.t].c||60)*(1+b.lv*.8));if(b.lv<3&&S.coins>=up){S.coins-=up;b.lv++;b.born=performance.now();closeSheet();snd('build');puff(b.x,b.y,16);addXp(4);syncDucks();save()}}
- if(a==='send'){const i=S.orders.findIndex(o=>o.id==k),o=S.orders[i];if(!o||!canSend(o))return;for(const g in o.w)S.stock[g]-=o.w[g];S.coins+=o.c;S.sold++;S.orders.splice(i,1);S.orders.push(newOrder(now()));snd('coin');fly('coin',innerWidth/2,innerHeight*.6,6,'#pcoin');fly('heart',innerWidth/2,innerHeight*.6,4,'#pheart');addXp(o.h);if(S.sold===1)closeSheet();else orderSheet();save()}});
+ if(a==='tab'){tab=+k;buildSheet()}
+ if(a==='build'){if(!canBuild(k))return toast(L('ที่ดินเต็มแล้ว เปิดเกาะใหม่หรืออัปเกรดได้','No free lots. Open an island or upgrade.'));if(B[k].deco){quickBuild(k);buildSheet()}else{closeSheet();quickBuild(k)}}
+ if(a==='raid'){closeSheet();if(STORY[k]&&!S.seen.includes(k)){S.seen.push(k);tell(k)}else startRaid(k)}
+ if(a==='isle'){const I=ISLES[k];if(!isOpen(+k)&&pop()>=I.pop&&S.coins>=I.c){S.coins-=I.c;S.isles.push(+k);closeSheet();const c=mid(+k);cam.x=c[0];cam.y=c[1];snd('win');confetti();puff(I.a[0],I.a[1],16);puff(I.b[0],I.b[1],16);ducks.forEach(d=>d.hop=1);hud();quest();save()}}
+ if(a==='move'){closeSheet();startMove(b)}
+ if(a==='up'&&b.lv<3&&S.coins>=upCost(b)){closeSheet();upgrade(b)}
+ if(a==='send'){const i=S.orders.findIndex(o=>o.id==k),o=S.orders[i];if(!o||!canSend(o))return;for(const g in o.w)S.stock[g]-=o.w[g];S.coins+=Math.round(o.c*tip());S.sold++;S.orders.splice(i,1);S.orders.push(newOrder(now()));snd('coin');fly('coin',innerWidth/2,innerHeight*.6,8,'#pcoin');if(S.sold===1)closeSheet();else orderSheet();step();hud();quest();save()}});
 const later=[];
 function say(img,html,btn){const e=$('#say');if(raid||!e.classList.contains('hide')){later.push([img,html,btn]);return}e.classList.remove('hide');e.innerHTML=img==='note'?`<div class="box" style="background:#fff3a6;transform:rotate(-1.5deg);margin-bottom:22vh">${html}<div class="row">${btn.map((b,i)=>`<button class="btn" data-i="${i}">${b[0]}</button>`).join('')}</div></div>`:`<img ${img&&img!==pic?'style="height:150px;margin-bottom:12px"':''} src="${img||ART.mayor}"><div class="box">${html}<div class="row">${btn.map((b,i)=>`<button class="btn ${i?'y':''}" data-i="${i}">${b[0]}</button>`).join('')}</div></div>`;e.onclick=v=>{const t=v.target.closest('[data-i]');if(!t)return;snd('pop');e.classList.add('hide');const f=btn[t.dataset.i][1];if(f)f();if(later.length&&e.classList.contains('hide'))say(...later.shift())}}
-function trouble(){const t=TROUBLE[S.tr.k];snd('quack');say(duckPic(),T(t[0]),[1,2].map(i=>[T(t[i][0]),()=>{const o=t[i];S.coins=Math.max(0,S.coins+o[2]);if(o[4]&&!S.hats.includes(o[4]))S.hats.push(o[4]);S.tr=null;S.solved++;S.trAt=now()+80000+R()*60000;const add=[o[2]>0?`+${o[2]} ${L('เหรียญ','coins')}`:'',`+${o[3]} ${L('หัวใจ','hearts')}`].filter(Boolean).join(' · ');ducks.forEach(d=>d.hop=1);snd('win');say(null,T(o[1])+`<br><b style="color:#a5623a">${add}</b>`,[[L('เรียบร้อย','Done'),()=>{addXp(o[3]);save()}]])}]))}
+function trouble(){const t=TROUBLE[S.tr.k];snd('quack');say(duckPic(),T(t[0]),[1,2].map(i=>[T(t[i][0]),()=>{const o=t[i];S.coins=Math.max(0,S.coins+o[2]);if(o[4]&&!S.hats.includes(o[4]))S.hats.push(o[4]);S.tr=null;S.solved++;S.guests++;S.trAt=now()+80000+R()*60000;syncDucks();ducks.forEach(d=>d.hop=1);snd('win');say(null,T(o[1])+`<br><b style="color:#a5623a">${o[2]>0?`+${o[2]} ${L('เหรียญ','coins')} · `:''}${L('มีเป็ดย้ายเข้าเมือง 1 ตัว','A new duck moved in')}</b>`,[[L('เรียบร้อย','Done'),()=>{hud();quest();save()}]])}]))}
 let pic;function duckPic(){if(pic)return pic;const c=document.createElement('canvas');c.width=c.height=300;const x=c.getContext('2d');x.drawImage(IMG.dk_n,0,0,150,150,0,0,300,300);return pic=c.toDataURL()}
-/* ---------- placing ---------- */
-let place=null;
-function startPlace(t,mv){const p=mv?[mv.x,mv.y]:freeSpot(t);if(!p)return toast(L('ที่บนเกาะเต็มแล้ว ลองย้ายอาคารให้ชิดกัน','The island is full. Try moving things closer.'));place={t,x:p[0],y:p[1],mv};cam.x=p[0];cam.y=p[1];$('#hud').classList.add('hide');$('#place').classList.remove('hide');$('#place span').textContent=L('ลากไปวางตรงที่ต้องการ','Drag it where you want it');$('#pno').textContent=L('ยกเลิก','Cancel');$('#pyes').textContent=L('วางตรงนี้','Place')}
-function endPlace(){place=null;$('#hud').classList.remove('hide');$('#place').classList.add('hide')}
-$('#pno').onclick=()=>{snd('pop');endPlace()};
-function quickBuild(t){const q=freeSpot(t);if(!q){snd('no');return toast(L('เกาะเต็มแล้ว เปิดเกาะใหม่ได้เลย','The island is full. Open a new one!'))}place={t,x:q[0],y:q[1]};$('#pyes').onclick();const b=S.b[S.b.length-1];cam.x=b.x;cam.y=b.y+40/Z}
-$('#pyes').onclick=()=>{const p=place;if(!p||!canPlace(p.t,p.x,p.y,p.mv&&p.mv.id)){snd('no');return toast(L('ตรงนี้วางไม่ได้','It does not fit here'))}
- if(p.mv){p.mv.x=p.x;p.mv.y=p.y;p.mv.born=performance.now()}else{const d=B[p.t],cost=Math.round(d.c*(1+count(p.t)*.6));if(S.coins<cost)return endPlace();S.coins-=cost;if(d.item)S.items[d.item]--;S.b.push({id:S.nid++,t:p.t,x:p.x,y:p.y,lv:1,st:0,ready:0,born:performance.now()});addXp(3);const st=STORY[p.t];if(st&&st[1]&&count(p.t)===1){const k=p.t;pend=1;setTimeout(()=>{pend=0;storyT=performance.now()+3500;ducks.forEach(d=>d.hop=1);say(ART[k==='berry'?'berry2':k],T(st[1]),[[L('ดีใจจัง','Hooray')]])},600)}}
- snd('build');puff(p.x,p.y,20);endPlace();ducks.forEach(d=>{for(const b of S.b)if(inside(b,d.x,d.y)){d.y=b.y+foot(b.t)*SQ+8;d.hop=1}});syncDucks();step();quest();hud();save()};
+/* ---------- building and moving ---------- */
+let moving=null;
+function quickBuild(k){const d=B[k];if(!canBuild(k))return snd('no');const c=cost(k);
+ if(d.deco){const b=S.b.filter(b=>!b.d).sort((a,b)=>Math.hypot(a.x-cam.x,a.y-cam.y)-Math.hypot(b.x-cam.x,b.y-cam.y))[0];S.coins-=c;b.d=k;const p=decoAt(b);puff(p[0],p[1],5);snd('pop');hud();quest();save();return}
+ const first=!count(k);S.coins-=c;if(d.item&&first)S.items[d.item]--;const b={id:S.nid++,t:k,lv:1,st:0,ready:0,born:performance.now()};const l=freeLot();S.b.push(b);seat(b,l);cam.x=b.x;cam.y=b.y+30/Z;
+ if(first&&STORY[k]&&STORY[k][1]){pend=1;setTimeout(()=>{pend=0;storyT=performance.now()+2500;ducks.forEach(d=>d.hop=1);say(pic1(k),T(STORY[k][1]),[[L('ดีใจจัง','Hooray')]])},600)}
+ snd('build');puff(b.x,b.y,20);syncDucks();step();hud();quest();save()}
+function startMove(b){moving={b,x:b.x,y:b.y};$('#hud').classList.add('hide');$('#place').classList.remove('hide');$('#threat').classList.add('hide');$('#place span').textContent=L('แตะแปลงที่อยากย้ายไป','Tap the lot to move to');$('#pno').textContent=L('ยกเลิก','Cancel')}
+function endMove(){moving=null;$('#hud').classList.remove('hide');$('#place').classList.add('hide')}
+$('#pno').onclick=()=>{snd('pop');endMove()};
+function moveTo(x,y){const b=moving.b;let l=null,m=75;for(const o of LOTS)if(isOpen(o.i)){const d=Math.hypot(o.x-x,(o.y-y)*1.5);if(d<m){m=d;l=o}}if(!l)return;const o=taken(l);if(o&&o.t==='hall'){snd('no');return}
+ const from=lotOf(b);if(o&&o!==b){seat(o,from);o.born=performance.now()}seat(b,l);b.born=performance.now();snd('build');puff(b.x,b.y,14);endMove();save()}
+$('#bbuild').onclick=()=>{snd('pop');const q=QUEST[S.q];if(S.th&&power(S.th.k)<needOf(S.th.k))tab=3;else if(q.card)tab=B[q.card].tab;else if(q.pop)tab=0;buildSheet()};$('#braid').onclick=()=>{snd('pop');startRaid(wish())};$('#border').onclick=()=>{snd('pop');orderSheet()};
+$('#blang').onclick=()=>{S.lang=1-S.lang;hud();save()};$('#bsnd').onclick=()=>{S.mute=1-S.mute;hud();save()};$('#goal button').onclick=goalAct;
 /* ---------- particles ---------- */
 let parts=[],flies=[];
 function puff(x,y,n){for(let i=0;i<n;i++){const a=R()*PI2;parts.push({x:x+Math.cos(a)*50,y:y+Math.sin(a)*26,vx:Math.cos(a)*70,vy:Math.sin(a)*34-20,l:.7,m:.7,r:9+R()*12,c:'#fff3d6'})}}
 function confetti(){const c=['#ffc93a','#e8433f','#2fb7ac','#ff9db0','#b79bf0'];for(let i=0;i<60;i++)parts.push({x:cam.x+(R()-.5)*W/Z,y:cam.y-H/Z*.55-R()*80,vx:(R()-.5)*50,vy:130+R()*140,l:2.6,m:2.6,r:5,c:c[i%5],q:1})}
 function fly(k,x,y,n,to){const e=$(to);if(!e)return;const r=e.getBoundingClientRect();for(let i=0;i<n;i++)flies.push({k:'ic_'+k,x,y,sx:x+(R()-.5)*90,sy:y-30-R()*50,tx:r.left+r.width/2,ty:r.top+r.height/2,t:-i*.06})}
+/* ---------- trouble: comes with a warning, damage is always repairable ---------- */
+let att=null,shots=[];
+const power=k=>Math.round(S.b.reduce((n,b)=>{const d=B[b.t];return n+(d.def&&!b.br?d.def*(1+(b.lv-1)*.6)*(d.vs===k?1:.34):0)},0)),needOf=k=>Math.round(Math.min(FOE[k].base+S.wins[k]*1.6,FOE[k].base+pop()/9));
+function repair(b){const c=Math.min(S.coins,Math.round((B[b.t].c||50)*.15));S.coins-=c;b.br=0;b.st=0;b.born=performance.now();snd('build');puff(b.x,b.y,12);toast(L('ซ่อมเสร็จแล้ว','Good as new')+(c?` -${c}`:''));hud();save()}
+function threatTick(dt){if(att)return fight(dt);if(open||moving||raid||!$('#say').classList.contains('hide'))return;
+ for(const b of S.b)if(b.br&&(b.br-=dt)<=1)repair(b);
+ const q=QUEST[S.q];if(!S.th){if(q.fight&&count(FOE[q.fight].def))S.th={k:q.fight,left:12};else if(!q.fight&&S.wins.gull){S.rest-=dt;if(S.rest<=0){const ks=Object.keys(FOE).filter(k=>S.wins[k]);S.th={k:ks[R()*ks.length|0],left:40}}}if(S.th){snd('stir');bar()}return}
+ S.th.left-=dt;if(S.th.left<=0)startFight(S.th.k)}
+function startFight(k){const is=[0,1,2].filter(i=>S.b.filter(b=>b.i===i&&b.t!=='hall').length>3),i=is.length?is[R()*is.length|0]:0,pool=S.b.filter(b=>b.i===i&&b.t!=='hall'&&!b.br&&!B[b.t].def).sort((a,b)=>b.x-b.y*.3-(a.x-a.y*.3));if(!pool.length){S.th=null;S.rest=60;return}
+ const need=needOf(k),max=need*10,n=k==='gull'?Math.min(7,2+(need/2|0)):1;att={k,need,hp:max,max,t:0,broke:0,over:0,fire:0,units:[]};
+ for(let j=0;j<n;j++){const tg=k==='gull'?[pool[(j*3)%pool.length]]:pool.slice(0,3),a=tg[0];att.units.push({x:a.x+470+j*38,y:a.y-(k==='gull'?330:170)-j*28,fx:a.x+470+j*38,fy:a.y-(k==='gull'?330:170)-j*28,tg,i:0,t:-j*.55,dur:11,f:R()*4})}
+ cam.x=pool[0].x+Math.min(190,W/Z*.27);cam.y=pool[0].y-50;closeSheet();snd(k==='cat'?'meow':'no');bar()}
+function hurt(d){if(!att||att.over)return;att.hp-=d;if(att.hp<=0){att.hp=0;att.over=2.4;endFight()}}
+function endFight(){const k=att.k,won=!att.broke;if(won){S.wins[k]++;const c=30+att.need*12;S.coins+=c;S.guests++;snd('win');ducks.forEach(d=>d.hop=1);const u=att.units[0];fly('coin',sx(u.x),sy(u.y),10,'#pcoin');toast(L(`ป้องกันได้! +${c} เหรียญ`,`Town safe! +${c} coins`),2800);syncDucks()}}
+function fight(dt){const a=att;a.t+=dt;if(a.over){a.over-=dt;for(const u of a.units){u.f+=dt*9;if(a.k==='wave')u.sink=(u.sink||0)+dt*.5;else{u.x+=dt*(a.k==='cat'?190:330);u.y-=dt*(a.k==='cat'?50:170)}}if(a.over<=0)finish();return}
+ const P=power(a.k);a.hp-=P*a.max/(a.need*9)*dt;a.fire-=dt;if(a.fire<=0){a.fire=.5;const u=a.units[a.units.length*R()|0];for(const b of S.b.filter(b=>B[b.t].def&&!b.br).slice(0,9))if(R()<.75){shots.push({a:b.x,b:b.y-90,u,t:0,c:{sling:'#ffd23f',yarn:'#e8433f',sponge:'#7fe3ee'}[b.t],r:b.t==='yarn'?9:6});b.sq=.6}}
+ const alive=a.k==='gull'?Math.ceil(a.hp/a.max*a.units.length):1;
+ a.units.forEach((u,j)=>{u.f+=dt*(a.k==='gull'?9:8);if(j>=alive||u.gone){u.gone=1;u.x+=dt*330;u.y-=dt*190;return}u.t+=dt;const g=u.tg[u.i],k=clamp(u.t/u.dur,0,1);u.x=u.fx+(g.x+18-u.fx)*k;u.y=u.fy+(g.y-u.fy)*k;
+  if(k>=1){g.br=61;g.ready=0;g.st=0;a.broke++;puff(g.x,g.y-20,18);snd('build');u.fx=u.x;u.fy=u.y;u.t=0;u.dur=3.4;u.i++;if(u.i>=u.tg.length)u.gone=1}});
+ if(a.hp<=0){a.hp=0;a.over=2.4;endFight()}else if(a.units.every(u=>u.gone)){a.over=1.6;endFight()}}
+function finish(){const a=att;att=null;shots=[];S.th=null;S.rest=45+R()*40;bar();hud();quest();save();if(a.broke)say(null,L(`${T(FOE[a.k].n)}ทำอาคารพัง ${a.broke} หลัง แตะเพื่อซ่อมได้เลย`,`${T(FOE[a.k].n)} damaged ${a.broke} building${a.broke>1?'s':''}. Tap to repair.`)+`<br><small>${L('คราวหน้าสร้าง','Next time, build a ')+T(B[FOE[a.k].def].n)+L('เพิ่มนะ','')}</small>`,[[L('ไปซ่อมกัน','Let us fix it')]])}
+let barKey='';
+function bar(){const e=$('#threat'),t=att||S.th;e.classList.toggle('hide',!t||!!raid||!!moving);if(!t)return barKey='';const P=power(t.k),N=att?att.need:needOf(t.k),s=att?'':`${Math.max(0,Math.ceil(S.th.left))}`,key=[t.k,P,N,s,S.lang,!!att].join();if(att)$('#threat i')&&($('#threat i').style.width=att.hp/att.max*100+'%');if(key===barKey)return;barKey=key;
+ e.className=P>=N?'ok':'low';e.innerHTML=`<img src="${ART[FOE[t.k].im]}"><span><b>${T(FOE[t.k].n)}${att?'':L(` มาใน ${s} วิ`,` in ${s}s`)}</b><br>${att?L('แตะช่วยไล่!','Tap to help!'):P>=N?L(`พร้อมรับมือ ${P}/${N}`,`Ready ${P}/${N}`):L(`ป้องกัน ${P}/${N} แตะเพื่อสร้างเพิ่ม`,`Guard ${P}/${N}. Tap to build`)}</span>${att?'<div><i></i></div>':''}`}
+$('#threat').onclick=()=>{if(!att){snd('pop');tab=3;buildSheet()}};
+function drawFoes(L0){if(!att)return;const a=att;for(const u of a.units){L0.push([u.y+60,()=>{if(a.k==='gull'){g.fillStyle='#2b451f30';g.beginPath();g.ellipse(u.x,u.y+34,26,9,0,0,PI2);g.fill()}
+  g.save();g.translate(u.x,u.y+(a.k==='wave'?Math.sin(u.f*.5)*5+(u.sink||0)*60:0));if(a.k!=='wave'&&(a.over||u.gone))g.scale(-1,1);if(u.sink)g.globalAlpha=Math.max(0,1-u.sink);g.translate(-u.x,-u.y);sprite(a.k==='gull'?'gull'+(u.f|0)%4:a.k==='cat'?'cw'+(u.f|0)%6:'wave',u.x,u.y-(a.k==='gull'?38:0),a.k==='gull'?.72:a.k==='cat'?1.15:1.15);g.restore();g.globalAlpha=1}])}}
+function drawShots(dt){shots=shots.filter(s=>(s.t+=dt*2.1)<1);for(const s of shots){const ty=s.u.y-(att&&att.k==='cat'?70:45),x=s.a+(s.u.x-s.a)*s.t,y=s.b+(ty-s.b)*s.t-Math.sin(s.t*Math.PI)*90;g.fillStyle=s.c;g.strokeStyle='#4a2f2280';g.lineWidth=2;g.beginPath();g.arc(x,y,s.r,0,PI2);g.fill();g.stroke();if(s.t>.93)parts.push({x,y,vx:(R()-.5)*60,vy:-30,l:.35,m:.35,r:11,c:'#fff'})}}
 /* ---------- borrowing trip ---------- */
 let raid=null;
-const WANT=()=>{const o=['popcorn','market','teapot','jam','teapot','sneaker','bulb','popcorn','sneaker','jam'];const have=Object.assign({},S.items),out=[];for(const k of o){const tot=(have[k]||0)+(out.includes(k)?1:0)+count(k);const idx=o.slice(0,o.indexOf(k)+1).length;if(tot<Math.min(B[k].max,o.filter(z=>z===k).length)&&!out.includes(k)&&B[k].lv<=S.lvl+1)out.push(k)}return out};
+const WANT=()=>ORDER.filter(k=>wantItem(k)&&open4(k));
 function startRaid(want){if(pend||raid||!$('#say').classList.contains('hide'))return;const w=WANT(),gl=want&&want!=='undefined'?want:wish();if(gl){if(w.includes(gl))w.splice(w.indexOf(gl),1);w.unshift(gl)}
  const n=S.raids<2?1:3;raid={goal:gl,to:null,p:0,dir:1,got:null,st:'sleep',f:0,end:0,wait:0,tips:0,ez:Math.max(0,1-S.raids/12),items:[[.42,w[0]||'coin'],[.63,w[1]||'coin'],[.87,w[2]||'coin']].slice(0,n).map(([p,k])=>({p,k,on:1}))};
  $('#toast').style.opacity=0;$('#hud').classList.add('hide');$('#raid').classList.remove('hide');$('#raid .btn').classList.add('hide');raidUi(L('แตะของที่อยากยืม','Tap what you want to borrow'));if(n===1)setTimeout(()=>raid&&pickItem(raid.items[0]),700)}
@@ -270,7 +354,7 @@ function raidStep(dt){const r=raid;if(r.end){r.end-=dt;if(r.end<=0)raidDone();re
  if(r.dir>0&&r.p>=r.to.p){r.p=r.to.p;r.dir=-1;r.to.on=0;r.got=r.to.k;r.wait=.55;snd('coin');raidUi(L('ได้แล้ว! วางของตอบแทนไว้ให้ด้วย','Got it! And left a little gift.'))}
  if(r.dir<0&&r.p<=0){r.end=.7;r.win=1;snd('win')}}
 function raidDone(){const r=raid,k=r.got,c=(k==='coin'?45:0)+r.tips;raid=null;S.raids++;$('#raid').classList.add('hide');$('#hud').classList.remove('hide');if(k!=='coin')S.items[k]=(S.items[k]||0)+1;S.coins+=c;
- say(k==='coin'?ART.ic_coin:ART['it_'+k],`<b>${L('ได้','You got: ')+T(ITEM[k])}!</b>${c?`<br>+${c} ${L('เหรียญ','coins')}`:''}`,[[k==='coin'||S.lvl<B[k].lv||S.coins<Math.round(B[k].c*(1+count(k)*.6))||count(k)>=B[k].max?L('เยี่ยม','Great'):L('สร้างเลย','Build it now'),()=>{addXp(3);const bd=()=>{if(k!=='coin'&&S.lvl>=B[k].lv&&count(k)<B[k].max&&S.coins>=Math.round(B[k].c*(1+count(k)*.6)))quickBuild(k)};if(NOTE[k]&&!S.seen.includes('n_'+k)){S.seen.push('n_'+k);say('note',`<small style="color:#a5623a">${L('มีกระดาษแปะติดมาด้วย','There is a note stuck to it')}</small><br>“${T(NOTE[k])}”`,[[L('เก็บไว้','Keep it'),bd]])}else bd();quest();save()}]]);hud();quest();save()}
+ say(k==='coin'?ART.ic_coin:ART['it_'+k],`<b>${L('ได้','You got: ')+T(ITEM[k])}!</b>${c?`<br>+${c} ${L('เหรียญ','coins')}`:''}`,[[k!=='coin'&&canBuild(k)?L('สร้างเลย','Build it now'):L('เยี่ยม','Great'),()=>{const bd=()=>{if(k!=='coin')tryBuild(k)};if(NOTE[k]&&!S.seen.includes('n_'+k)){S.seen.push('n_'+k);say('note',`<small style="color:#a5623a">${L('มีกระดาษแปะติดมาด้วย','There is a note stuck to it')}</small><br>“${T(NOTE[k])}”`,[[L('เก็บไว้','Keep it'),bd]])}else bd();quest();save()}]]);hud();quest();save()}
 function drawRaid(){const im=IMG.kitchen,r=raid,k=Math.max(W/720,H/1280),iw=720*k,ih=1280*k,ox=(W-iw)/2,oy=(H-ih)/2,X=x=>ox+x*iw,Y=y=>oy+y*ih;const px=clamp(1,0,1);g.drawImage(im,ox,oy,iw,ih);
  const u=iw/11.25;/* model unit */
  g.fillStyle='#fff8';for(let p=.02;p<.9;p+=.045){const q=PX(p);g.beginPath();g.ellipse(q[0],q[1],4,2.5,0,0,PI2);g.fill()}
@@ -287,44 +371,34 @@ if(r.st==='stir'){const k=Math.max(0,r.t/r.t0),x=W/2,y=H-46,w=190;g.fillStyle='#
 let hx2=null;
 /* ---------- input ---------- */
 const ptr=new Map;let moved=0,pinch=0,eat=0;
-cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;if(raid){eat=1;raidTap(e.clientX,e.clientY);return}eat=0;if(place){const s=wx(e.clientX),t=wy(e.clientY);place.drag=Math.hypot(s-place.x,(t-place.y+45))<foot(place.t)*1.6;place.ox=place.x-s;place.oy=place.y-t}if(ptr.size===2){const p=[...ptr.values()];pinch=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
+cv.addEventListener('pointerdown',e=>{try{cv.setPointerCapture(e.pointerId)}catch(x){}ptr.set(e.pointerId,[e.clientX,e.clientY]);moved=0;if(raid){eat=1;raidTap(e.clientX,e.clientY);return}eat=0;if(ptr.size===2){const p=[...ptr.values()];pinch=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1])}});
+const zoom=z=>clamp(z,Math.max(Math.min(W/2300,.34),.17),1.7);
 cv.addEventListener('pointermove',e=>{const o=ptr.get(e.pointerId);if(!o||raid)return;const dx=e.clientX-o[0],dy=e.clientY-o[1];ptr.set(e.pointerId,[e.clientX,e.clientY]);moved+=Math.abs(dx)+Math.abs(dy);
- if(ptr.size===2){const p=[...ptr.values()],d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);if(pinch)Z=clamp(Z*d/pinch,Math.max(Math.min(W/2300,.34),.17),1.7);pinch=d;cam.x-=dx/2/Z;cam.y-=dy/2/Z;return}
- if(place&&place.drag){place.x=wx(e.clientX)+place.ox;place.y=wy(e.clientY)+place.oy;return}
+ if(ptr.size===2){const p=[...ptr.values()],d=Math.hypot(p[0][0]-p[1][0],p[0][1]-p[1][1]);if(pinch)Z=zoom(Z*d/pinch);pinch=d;cam.x-=dx/2/Z;cam.y-=dy/2/Z;return}
  cam.x-=dx/Z;cam.y-=dy/Z});
-const up=e=>{const had=ptr.delete(e.pointerId);if(raid)return;pinch=0;if(had&&e.type==='pointerup'&&moved<10&&!place&&!eat)tapAt(e.clientX,e.clientY)};
+const up=e=>{const had=ptr.delete(e.pointerId);if(raid)return;pinch=0;if(had&&e.type==='pointerup'&&moved<12&&!eat)tapAt(e.clientX,e.clientY)};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
-cv.addEventListener('wheel',e=>{if(!raid)Z=clamp(Z*(e.deltaY<0?1.1:.9),Math.max(Math.min(W/2300,.34),.17),1.7)},{passive:true});
+cv.addEventListener('wheel',e=>{if(!raid)Z=zoom(Z*(e.deltaY<0?1.1:.9))},{passive:true});
 document.addEventListener('contextmenu',e=>e.preventDefault());
-const topOf=b=>{const k=b.t==='corn'||b.t==='berry'?b.t+'2':b.t,m=META[k];return m.ay/m.u*U};
-function collect(b){for(const o of S.b.filter(o=>o.ready&&o!==b))collect1(o);collect1(b)}
-function collect1(b){const d=B[b.t],n=b.ready*yieldOf(b);b.ready=0;b.sq=1;const x=sx(b.x),y=sy(b.y)-40*Z;if(d.out==='coin'){S.coins+=n;snd('coin');fly('coin',x,y,6,'#pcoin')}else{S.stock[d.out]+=n;S.got=1;snd('pop');hud();fly(d.out,x,y,Math.min(n,8),'#s_'+d.out)}step();hud();quest();save()}
-function tapAt(px,py){const x=wx(px),y=wy(py);
- if(S.tr&&ducks[1]){const d=ducks[1];if(Math.hypot(x-d.x,y-(d.y-45))<56)return trouble()}
- {const k=wish(),d=ducks[Math.min(2,ducks.length-1)];if(k&&Math.hypot(x-d.x,y-(d.y-70))<48){snd('quack');return tell(k)}}
- for(const b of S.b)if(b.ready&&Math.hypot(x-b.x,y-(b.y-topOf(b)-22))<42)return collect(b);
- let hit=null;for(const b of S.b){const r=foot(b.t);if(Math.abs(x-b.x)<r*.95&&y<b.y+r*SQ&&y>b.y-topOf(b)*.95&&(!hit||b.y>hit.y))hit=b}
- const dk=ducks.find(d=>Math.hypot(x-d.x,y-(d.y-28))<30&&(!hit||d.y>hit.y));
- if(dk){dk.hop=1;snd('quack');return}
- if(hit){if(hit.ready)return collect(hit);snd('pop');hit.sq=1;infoSheet(hit);return}
+const topOf=b=>{const m=META[b.t==='corn'||b.t==='berry'?b.t+'2':b.t];return m.ay/m.u*U};
+function collect(b){for(const o of S.b.filter(o=>o.ready&&o!==b))collect1(o);collect1(b);step();hud();quest();save()}
+function collect1(b){const d=B[b.t],n=b.ready*yieldOf(b),x=sx(b.x),y=sy(b.y)-40*Z;b.ready=0;b.sq=1;if(b.t==='hall')S.taxed=1;if(d.out==='coin'){S.coins+=n;snd('coin');fly('coin',x,y,5,'#pcoin')}else{S.stock[d.out]+=n;S.got=1;snd('pop');hud();fly(d.out,x,y,Math.min(n,5),'#s_'+d.out)}}
+function tapAt(px,py){const x=wx(px),y=wy(py);if(moving)return moveTo(x,y);
+ if(att&&!att.over){const u=att.units.find(u=>!u.gone&&Math.hypot(x-u.x,y-(u.y-50))<(att.k==='gull'?70:115));if(u){hurt(att.max*.022);snd('pop');parts.push({x,y,vx:0,vy:-40,l:.4,m:.4,r:16,c:'#ffe27a'});u.x+=6}return}
+ if(S.tr&&ducks[1]&&Math.hypot(x-ducks[1].x,y-(ducks[1].y-42))<56)return trouble();
+ const k=wish(),wd=ducks[Math.min(2,ducks.length-1)];if(k&&Math.hypot(x-wd.x,y-(wd.y-62))<46){snd('quack');return tell(k)}
+ for(const b of S.b)if(b.ready&&Math.hypot(x-b.x,y-(b.y-topOf(b)-16))<38)return collect(b);
+ let hit=null;for(const b of S.b)if(Math.abs(x-b.x)<58&&y<b.y+32&&y>b.y-topOf(b)*.95&&(!hit||b.y>hit.y))hit=b;
+ const dk=ducks.find(d=>Math.hypot(x-d.x,y-(d.y-22))<24&&(!hit||d.y>hit.y));if(dk){dk.hop=1;snd('quack');return}
+ if(hit){if(hit.br)return repair(hit);if(hit.ready)return collect(hit);snd('pop');hit.sq=1;return infoSheet(hit)}
  for(let i=1;i<3;i++)if(!isOpen(i)){const c=mid(i);if(Math.abs(x-c[0])<430&&Math.abs(y-c[1])<330){snd('pop');return isleSheet(i)}}
- const m=IMG.boat;if(Math.hypot(x-BOAT[0],y-BOAT[1]+30)<70&&S.q>=2)startRaid()}
-$('#bbuild').onclick=()=>{snd('pop');buildSheet()};$('#braid').onclick=()=>{snd('pop');startRaid()};$('#border').onclick=()=>{snd('pop');orderSheet()};
-$('#blang').onclick=()=>{S.lang=1-S.lang;hud();save()};$('#bsnd').onclick=()=>{S.mute=1-S.mute;hud();save()};
-$('#goal button').onclick=()=>{const q=QUEST[S.q],k=q.st||q.card,b=S.b.find(b=>b.ready);snd('pop');
- if(q.isle&&S.lvl>=ISLES[q.isle].lv&&S.coins>=ISLES[q.isle].c){const c=mid(q.isle);cam.x=c[0];cam.y=c[1];return isleSheet(q.isle)}
- if(pend)return;
- if(k&&STORY[k]&&!S.seen.includes(k)&&!S.items[k]){S.seen.push(k);return tell(k)}
- if(k&&S.lvl>=B[k].lv){if(B[k].item&&!S.items[k])return startRaid(k);const c=Math.round(B[k].c*(1+count(k)*.6));if(S.coins>=c)return quickBuild(k)}
- if(S.q===7&&S.tr)return trouble();
- if(b){cam.x=b.x;cam.y=b.y;return collect(b)}
- if(S.orders.some(canSend))return orderSheet();
- const g=S.b.find(b=>b.t==='corn');if(g){cam.x=g.x;cam.y=g.y;toast(S.b.some(b=>b.st)?L('รอแป๊บเดียว ของกำลังเสร็จ','Almost ready, just a moment'):L('แตะที่ไร่ได้เลย','Tap a field'))}else buildSheet()};
+ if(Math.hypot(x-BOAT[0],y-BOAT[1]+30)<70&&count('market'))orderSheet()}
 /* ---------- drawing ---------- */
 const BOAT=[870,1108];
-const TREES=[['flowerTree',470,560],['tree',640,360],['tree',1010,420],['flowerTree',1180,560],['palm',330,770],['palm',240,705],['palm',1330,800],['palm',1090,960],['tree',420,690],['bush',560,880],['bush',1230,690],['palm',600,1010],['rock',1210,930],['bush',1000,330]].map(t=>({k:t[0],x:t[1],y:t[2]}));
-const GROVE=[TREES,1,2].map((a,i)=>i?TREES.filter((o,k)=>(k+i)%4).map(o=>({k:o.k,x:ISLES[i].ox+TW-o.x,y:ISLES[i].oy+o.y})):a);
-function sprite(k,x,y,sc,q=0){const m=META[k],s=U/m.u*sc,i=IMG[k];g.save();g.translate(x,y);g.scale(s*(1+q),s*(1-q));g.drawImage(i,-m.ax,-m.ay);g.restore()}
+const TREES=[['flowerTree',470,560],['tree',640,360],['tree',1010,420],['flowerTree',1180,560],['palm',330,770],['palm',240,705],['palm',1330,800],['palm',1090,960],['tree',420,690],['bush',560,880],['bush',1230,690],['palm',600,1010],['rock',1210,930],['bush',1000,330],['tree',560,470],['tree',1090,780],['flowerTree',760,300]].map(t=>({k:t[0],x:t[1],y:t[2]}));
+const GROVE=[0,1,2].map(i=>TREES.map(o=>i?{k:o.k,x:ISLES[i].ox+TW-o.x,y:ISLES[i].oy+o.y}:o));
+const decoAt=b=>at(b.i,lotU(b.c)-1.62,lotV(b.r)-1.35);
+function sprite(k,x,y,sc,q=0){const m=META[k],s=U/m.u*sc;g.save();g.translate(x,y);g.scale(s*(1+q),s*(1-q));g.drawImage(IMG[k],-m.ax,-m.ay);g.restore()}
 function keyOf(b){if(b.t!=='corn'&&b.t!=='berry')return b.t;if(b.ready)return b.t+2;const p=b.st?(now()-b.st)/1000/time(b):0;return b.t+(p<.4?0:1)}
 let last=performance.now(),acc=0;const FOG=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d'),q=x.createRadialGradient(64,64,0,64,64,64);q.addColorStop(0,'#fff');q.addColorStop(.45,'#ffffffb0');q.addColorStop(1,'#fff0');x.fillStyle=q;x.fillRect(0,0,128,128);return c})();
 function clampCam(){const vw=W/Z/2,vh=H/Z/2;const a=130+vw*.75,b=2560-vw*.75,c=-740+vh*.55,d=1130-vh*.45;cam.x=a>b?1345:clamp(cam.x,a,b);cam.y=c>d?195:clamp(cam.y,c,d)}
@@ -332,36 +406,47 @@ function drawBridge(I){const [x0,y0]=I.a,[x1,y1]=I.b,v=x0===x1,n=Math.round(Math
  for(let i=0;i<=n;i++){const k=i/n,x=x0+(x1-x0)*k,y=y0+(y1-y0)*k-Math.sin(k*Math.PI)*9;g.fillStyle=['#e8bd7c','#dcab66','#efc98d'][i%3];g.strokeStyle='#9c6a35';g.lineWidth=2;if(v)rr(x-33,y-7,66,14,7);else rr(x-7,y-25,14,50,7);g.fill();g.stroke()}
  g.strokeStyle='#e8433f';g.lineWidth=5;for(const o of[-1,1]){g.beginPath();if(v){g.moveTo(x0+o*36,y0-14);g.quadraticCurveTo(x0+o*36,(y0+y1)/2-30,x0+o*36,y1-14)}else{g.moveTo(x0,y0+o*27-14);g.quadraticCurveTo((x0+x1)/2,y0+o*27+8,x1,y0+o*27-14)}g.stroke()}
  g.fillStyle='#9c6a35';for(const[x,y]of[I.a,I.b])for(const o of[-1,1]){if(v)rr(x+o*36-6,y-30,12,38,5);else rr(x-6,y+o*27-30,12,38,5);g.fill()}}
+function quad(i,u0,v0,u1,v1){const a=at(i,u0,v0),b=at(i,u1,v0),c=at(i,u1,v1),d=at(i,u0,v1);g.beginPath();g.moveTo(...a);g.lineTo(...b);g.lineTo(...c);g.lineTo(...d);g.closePath()}
+const ROAD=[['#dcbf86','#c9a86c'],['#cfc5ae','#a99f89'],['#767b87','#d8d3c5'],['#5f6472','#e9e2cf']];
+function streets(){const k=S.tier,[fill,edge]=ROAD[k],w=.44;
+ for(let i=0;i<3;i++){if(!isOpen(i))continue;const bs=S.b.filter(b=>b.i===i);if(!bs.length&&!i)continue;const rows={};let v0=roadV(0),v1=v0;for(const b of bs){const u=lotU(b.c),r=rows[b.r]=rows[b.r]||[MU,MU];r[0]=Math.min(r[0],u-1.5);r[1]=Math.max(r[1],u+1.5);v0=Math.min(v0,roadV(b.r));v1=Math.max(v1,roadV(b.r))}
+  if(k)for(const b of bs){g.fillStyle=k>1?'#d9d6ca':'#d5dcae';quad(i,lotU(b.c)-1.62,lotV(b.r)-1.62,lotU(b.c)+1.62,lotV(b.r)+1.55);g.fill()}
+  const links=[];if(i)links.push([at(i,MU,i===1?v0:roadV(0)),ISLES[i].b]);else for(let j=1;j<3;j++)if(isOpen(j))links.push([at(0,MU,j===1?v1:roadV(0)),ISLES[j].a]);
+  for(const e of[1,0]){const h=w+(e?.13:0);g.fillStyle=g.strokeStyle=e?edge:fill;g.lineWidth=h*2*U*.62;g.lineCap='round';for(const[a,b]of links){g.beginPath();g.moveTo(...a);g.lineTo(...b);g.stroke()}
+   for(const r in rows){quad(i,rows[r][0]-(e?.13:0),roadV(r)-h,rows[r][1]+(e?.13:0),roadV(r)+h);g.fill()}quad(i,MU-h,v0-h,MU+h,v1+h);g.fill()}
+  if(k===1){g.fillStyle='#b8ad96';for(const r in rows)for(let u=rows[r][0]+.2;u<rows[r][1];u+=.52){const p=at(i,u,roadV(r)+(Math.round(u*9)%3-1)*.22);g.beginPath();g.ellipse(p[0],p[1],5,2.8,0,0,PI2);g.fill()}}
+  if(k>1){g.strokeStyle='#ffe9a8';g.lineWidth=2.4;g.setLineDash([11,11]);for(const r in rows){g.beginPath();g.moveTo(...at(i,rows[r][0],roadV(r)));g.lineTo(...at(i,rows[r][1],roadV(r)));g.stroke()}g.beginPath();g.moveTo(...at(i,MU,v0));g.lineTo(...at(i,MU,v1));g.stroke();g.setLineDash([])}}}
 function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/1000);last=t;acc+=dt;if(acc>.4){acc=0;step();quest();if(open==='order')orderSheet()}
  g.setTransform(D,0,0,D,0,0);
- if(raid){raidStep(dt);if(raid){drawRaid()}hint();return}
- clampCam();ducks.forEach(d=>moveDuck(d,dt));
+ if(raid){raidStep(dt);if(raid)drawRaid();hint();return}
+ threatTick(dt);if(att||S.th)bar();clampCam();ducks.forEach(d=>travel(d,dt));cars.forEach(c=>travel(c,dt));
  g.fillStyle='#2a8fbf';g.fillRect(0,0,W,H);g.strokeStyle='#ffffff30';g.lineWidth=2;g.lineCap='round';
  for(let i=0;i<70;i++){const a=(i*379)%3300-150,b=(i*613)%2900-1350,x=sx(a+Math.sin(t/1700+i)*12),y=sy(b);if(x<-40||x>W+40||y<-10||y>H+10)continue;g.beginPath();g.moveTo(x,y);g.quadraticCurveTo(x+11*Z*2,y-7*Z,x+22*Z*2,y);g.stroke()}
  g.save();g.translate(W/2-cam.x*Z,H/2-cam.y*Z);g.scale(Z,Z);
  ISLES.forEach((I,i)=>{const c=mid(i);if(Math.abs(c[0]-cam.x)>W/Z/2+800||Math.abs(c[1]-cam.y)>H/Z/2+640)return;g.save();g.translate(I.ox+(I.f?TW:0),I.oy);if(I.f)g.scale(-1,1);if(!isOpen(i))g.globalAlpha=.34;g.drawImage(IMG.terrain,0,0);g.restore();
   if(!isOpen(i)){g.fillStyle='#ffffff';for(let k=0;k<11;k++){const w=560+(k%3)*130,h=230+(k%2)*70;g.globalAlpha=.42;g.drawImage(FOG,c[0]+((k*211)%900-450)+Math.sin(t/3000+k)*40-w/2,c[1]+((k*137)%560-270)-h/2,w,h)}g.globalAlpha=1;
-   const w=230;g.fillStyle='#fff7e3';g.strokeStyle='#c99a5b';g.lineWidth=5;rr(c[0]-w/2,c[1]-52,w,104,24);g.fill();g.stroke();g.textAlign='center';g.fillStyle='#4a2f22';g.font='900 28px "Noto Sans Thai",sans-serif';g.fillText(T(I.n),c[0],c[1]-10);g.font='800 23px "Noto Sans Thai",sans-serif';g.fillStyle=S.lvl>=I.lv?'#2c7d3e':'#a5623a';g.fillText(S.lvl>=I.lv?L('แตะเพื่อเปิด','Tap to open'):L('ระดับ ','Level ')+I.lv,c[0],c[1]+30)}});
- for(let i=1;i<3;i++)if(isOpen(i))drawBridge(ISLES[i]);
- /* paths: trodden ground from every place to the hall */
- g.lineCap='round';const h0=S.b[0];g.strokeStyle='#e6cf97';g.globalAlpha=.75;g.lineWidth=20;for(const b of S.b)if(b!==h0&&!isleAt(b.x,b.y)){const mx=(b.x+h0.x)/2+(b.y-h0.y)*.12,my=(b.y+h0.y)/2+30;g.beginPath();g.moveTo(h0.x,h0.y+55);g.quadraticCurveTo(mx,my,b.x,b.y+foot(b.t)*SQ*.7);g.stroke()}g.globalAlpha=1;
- const vis=(x,y)=>Math.abs(x-cam.x)<W/Z/2+160&&Math.abs(y-cam.y)<H/Z/2+230;
+   const w=230;g.fillStyle='#fff7e3';g.strokeStyle='#c99a5b';g.lineWidth=5;rr(c[0]-w/2,c[1]-52,w,104,24);g.fill();g.stroke();g.textAlign='center';g.fillStyle='#4a2f22';g.font='900 28px "Noto Sans Thai",sans-serif';g.fillText(T(I.n),c[0],c[1]-10);g.font='800 23px "Noto Sans Thai",sans-serif';g.fillStyle=pop()>=I.pop?'#2c7d3e':'#a5623a';g.fillText(pop()>=I.pop?L('แตะเพื่อเปิด','Tap to open'):L(`เป็ด ${I.pop} ตัว`,`${I.pop} ducks`),c[0],c[1]+30)}});
+ streets();for(let i=1;i<3;i++)if(isOpen(i))drawBridge(ISLES[i]);
+ if(moving){for(const l of LOTS)if(isOpen(l.i)){const o=taken(l);g.fillStyle=o===moving.b?'#ffc93acc':o?'#ffffff40':'#6fd46fb0';quad(l.i,lotU(l.c)-1.55,lotV(l.r)-1.5,lotU(l.c)+1.55,lotV(l.r)+1.5);g.fill();g.strokeStyle='#fff';g.lineWidth=3;g.stroke()}}
+ const vis=(x,y)=>Math.abs(x-cam.x)<W/Z/2+130&&Math.abs(y-cam.y)<H/Z/2+230;
  sprite('boat',BOAT[0],BOAT[1]+Math.sin(t/700)*3,1);
  const L0=[];
- for(const b of S.b)if(vis(b.x,b.y)&&!(place&&place.mv===b))L0.push([b.y+(B[b.t].out&&!B[b.t].in&&b.t!=='bulb'?-10:foot(b.t)*SQ*.35),()=>{let q=0,s=1+(b.lv-1)*.045;if(b.born){const a=(t-b.born)/1000;if(a<.75){q=Math.sin(a*17)*.2*(1-a/.75);if(a<.18)s*=.4+a/.18*.6}else b.born=0}if(b.sq){q+=Math.sin(b.sq*12)*.06*b.sq;b.sq=Math.max(0,b.sq-dt*2.2)}if(b.st&&B[b.t].in)q+=Math.sin(t/110)*.014;
-   if(b.t==='bulb'){g.fillStyle='#fff0a045';g.beginPath();g.arc(b.x,b.y-150,68+Math.sin(t/400)*7,0,PI2);g.fill()}
-   sprite(keyOf(b),b.x,b.y,s,q);
+ for(const b of S.b){if(!vis(b.x,b.y))continue;L0.push([b.y+(B[b.t].tab===1&&!B[b.t].in&&b.t!=='market'&&B[b.t].out!=='coin'?-8:4),()=>{let q=0,s=.94+(b.lv-1)*.07;if(b.born){const a=(t-b.born)/1000;if(a<.75){q=Math.sin(a*17)*.2*(1-a/.75);if(a<.18)s*=.4+a/.18*.6}else b.born=0}if(b.sq){q+=Math.sin(b.sq*12)*.06*b.sq;b.sq=Math.max(0,b.sq-dt*2.2)}if(b.st&&B[b.t].in)q+=Math.sin(t/110)*.014;
+   if(b.t==='bulb'){g.fillStyle='#fff0a045';g.beginPath();g.arc(b.x,b.y-130,62+Math.sin(t/400)*7,0,PI2);g.fill()}
+   if(moving)g.globalAlpha=moving.b===b?.9:.45;if(b.br){g.save();g.translate(b.x,b.y);g.rotate(.1);g.translate(-b.x,-b.y);sprite(keyOf(b),b.x,b.y,s,.17);g.restore();if(R()<dt*3)parts.push({x:b.x+28+R()*14,y:b.y-topOf(b)*.5,vx:10+R()*10,vy:-30,l:1,m:1,r:6+R()*6,c:'#6d667099'})}else sprite(keyOf(b),b.x,b.y,s,q);g.globalAlpha=1;
    if(b.st&&B[b.t].in&&R()<dt*3)parts.push({x:b.x+(R()-.5)*30,y:b.y-topOf(b)*.9,vx:(R()-.5)*16,vy:-34,l:1.1,m:1.1,r:6+R()*5,c:b.t==='jam'?'#ffc2d0':'#fff6d6'})}]);
- GROVE.forEach((G,n)=>isOpen(n)&&G.forEach((o,i)=>{if(ISLES.some((I,m)=>m&&isOpen(m)&&(Math.hypot(o.x-I.a[0],o.y-I.a[1])<140||Math.hypot(o.x-I.b[0],o.y-I.b[1])<140))||!vis(o.x,o.y)||S.b.some(b=>inside(b,o.x,o.y,1.02))||(place&&inside(place,o.x,o.y,1)))return;L0.push([o.y,()=>{const m=IMG[o.k];g.save();g.translate(o.x,o.y);if(o.k!=='rock')g.transform(1,0,Math.sin(t/1300+i)*.022,1,0,0);g.drawImage(m,-m.width/2,-m.height*.93);g.restore()}])}));
- ducks.forEach((d,i)=>{if(vis(d.x,d.y))L0.push([d.y,()=>{g.fillStyle='#2b451f38';g.beginPath();g.ellipse(d.x,d.y,16,7,0,0,PI2);g.fill();const tag=d.m?'m':S.hats.length&&i%4?S.hats[i%S.hats.length]:'n';const idle=d.wait>0;drawDuck(g,d.x,d.y,d.m?31:DU,tag,idle?0:d.back,idle?0:d.f,d.dir,d.hop||(idle&&S.tr&&i===1?(t/500)%1:0));
-   if(S.tr&&i===1){const y=d.y-86+Math.sin(t/180)*4;g.fillStyle='#fff7e3';g.beginPath();g.arc(d.x,y,19,0,PI2);g.fill();g.fillStyle='#e8433f';g.font='900 27px sans-serif';g.textAlign='center';g.fillText('!',d.x,y+10)}}])});
- L0.sort((a,b)=>a[0]-b[0]);for(const l of L0)l[1]();
- if(place){const ok=canPlace(place.t,place.x,place.y,place.mv&&place.mv.id),r=foot(place.t);g.fillStyle=ok?'#46b05b88':'#e8433f88';g.beginPath();g.ellipse(place.x,place.y,r,r*SQ,0,0,PI2);g.fill();g.globalAlpha=.88;sprite(place.t==='corn'||place.t==='berry'?place.t+'2':place.t,place.x,place.y,1);g.globalAlpha=1}
- for(const b of S.b){if(!vis(b.x,b.y))continue;const y=b.y-topOf(b);
-  if(b.lv>1){for(let i=0;i<b.lv;i++){g.fillStyle='#ffc93a';g.strokeStyle='#8a5312';g.lineWidth=2;star(b.x+(i-(b.lv-1)/2)*19,b.y+foot(b.t)*SQ-2,8)}}
-  if(b.ready){const yy=y-22+Math.sin(t/260+b.id)*5,im=IMG['ic_'+B[b.t].out],w=36*im.width/im.height;g.fillStyle='#fff7e3';g.strokeStyle='#c99a5b';g.lineWidth=3;g.beginPath();g.arc(b.x,yy,27,0,PI2);g.fill();g.stroke();g.drawImage(im,b.x-w/2,yy-18,w,36);const n=b.ready*yieldOf(b);if(n>1){g.font='900 17px sans-serif';g.textAlign='center';g.lineWidth=5;g.strokeStyle='#fff7e3';g.strokeText(n,b.x+20,yy+25);g.fillStyle='#4a2f22';g.fillText(n,b.x+20,yy+25)}}
-  else if(b.st&&B[b.t].t){const p=clamp((now()-b.st)/1000/time(b),0,1);g.fillStyle='#4a2f22b0';rr(b.x-27,y-8,54,10,5);g.fill();g.fillStyle='#8ddc5f';rr(b.x-25,y-6,Math.max(6,50*p),6,3);g.fill()}
-}
+  if(b.d){const p=decoAt(b);L0.push([p[1],()=>{if(b.d==='lamp'){g.fillStyle='#fff0a030';g.beginPath();g.arc(p[0],p[1]-56,26+Math.sin(t/300+b.id)*2,0,PI2);g.fill()}sprite(b.d,p[0],p[1],b.d==='bench'?.62:.8)}])}}
+ GROVE.forEach((G,n)=>isOpen(n)&&G.forEach((o,i)=>{if(!vis(o.x,o.y)||S.b.some(b=>Math.abs(b.x-o.x)<100&&Math.abs(b.y-o.y)<72)||ISLES.some((I,m)=>m&&isOpen(m)&&(Math.hypot(o.x-I.a[0],o.y-I.a[1])<140||Math.hypot(o.x-I.b[0],o.y-I.b[1])<140)))return;L0.push([o.y,()=>{const m=IMG[o.k];g.save();g.translate(o.x,o.y);if(o.k!=='rock')g.transform(1,0,Math.sin(t/1300+i)*.022,1,0,0);g.drawImage(m,-m.width/2,-m.height*.93);g.restore()}])}));
+ for(const c of cars)if(vis(c.x,c.y))L0.push([c.y+3,()=>sprite('car_'+c.k,c.x,c.y,.62,c.wait>0?0:Math.sin(t/60)*.012)]);
+ ducks.forEach((d,i)=>{if(!vis(d.x,d.y))return;L0.push([d.y,()=>{g.fillStyle='#2b451f38';g.beginPath();g.ellipse(d.x,d.y,12,5,0,0,PI2);g.fill();const tag=d.m?'m':S.hats.length&&i%4?S.hats[i%S.hats.length]:'n',idle=d.wait>0;drawDuck(g,d.x,d.y,d.m?28:DU,tag,idle?0:d.back,idle?0:d.f,d.dir,d.hop||(idle&&S.tr&&i===1?(t/500)%1:0))}])});
+ drawFoes(L0);L0.sort((a,b)=>a[0]-b[0]);for(const l of L0)l[1]();drawShots(dt);
+ if(S.tr&&ducks[1]){const d=ducks[1],y=d.y-76+Math.sin(t/180)*4;g.fillStyle='#fff7e3';g.beginPath();g.arc(d.x,y,19,0,PI2);g.fill();g.fillStyle='#e8433f';g.font='900 27px sans-serif';g.textAlign='center';g.fillText('!',d.x,y+10)}
+ if(!moving)for(const b of S.b){if(!vis(b.x,b.y))continue;const y=b.y-topOf(b);
+  if(b.lv>1)for(let i=0;i<b.lv;i++){g.fillStyle='#ffc93a';g.strokeStyle='#8a5312';g.lineWidth=2;star(b.x+(i-(b.lv-1)/2)*16,b.y+30,7)}
+  if(b.br){const yy=y+6+Math.sin(t/220+b.id)*4;g.fillStyle='#fff7e3';g.strokeStyle='#e8433f';g.lineWidth=3;g.beginPath();g.arc(b.x,yy,23,0,PI2);g.fill();g.stroke();g.save();g.translate(b.x,yy);g.rotate(.7+Math.sin(t/160)*.25);g.fillStyle='#9c6a35';rr(-3.5,-7,7,22,3);g.fill();g.fillStyle='#667485';rr(-11,-14,22,11,3);g.fill();g.restore();continue}
+  if(b.ready){const yy=y-16+Math.sin(t/260+b.id)*4,im=IMG['ic_'+B[b.t].out],w=31*im.width/im.height;g.fillStyle='#fff7e3';g.strokeStyle='#c99a5b';g.lineWidth=3;g.beginPath();g.arc(b.x,yy,23,0,PI2);g.fill();g.stroke();g.drawImage(im,b.x-w/2,yy-15.5,w,31)}
+  else if(b.st&&B[b.t].t&&B[b.t].out!=='coin'){const p=clamp((now()-b.st)/1000/time(b),0,1);g.fillStyle='#4a2f22b0';rr(b.x-24,y-6,48,9,4);g.fill();g.fillStyle='#8ddc5f';rr(b.x-22,y-4,Math.max(5,44*p),5,2);g.fill()}}
+ const wk=wish(),wd=ducks[Math.min(2,ducks.length-1)];if(wk&&wd&&!moving){const m=IMG['it_'+wk],x=wd.x,y=wd.y-80+Math.sin(t/300)*3,w=Math.min(48,38*m.width/m.height),h=w*m.height/m.width;g.fillStyle='#fff';g.beginPath();g.ellipse(x,y,36,29,0,0,PI2);g.fill();g.beginPath();g.arc(x-9,y+33,6,0,PI2);g.arc(x-4,y+43,3.5,0,PI2);g.fill();g.drawImage(m,x-w/2,y-h/2,w,h)}
  parts=parts.filter(p=>(p.l-=dt)>0);for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;g.globalAlpha=Math.min(1,p.l/p.m*1.3);g.fillStyle=p.c;if(p.q)g.fillRect(p.x,p.y,9,6);else{g.beginPath();g.arc(p.x,p.y,p.r,0,PI2);g.fill()}}g.globalAlpha=1;
  g.restore();
  flies=flies.filter(f=>f.t<1);for(const f of flies){f.t+=dt*1.5;if(f.t<0)continue;const a=f.t,e=a*a*(3-2*a),x=(1-e)*(1-e)*f.x+2*e*(1-e)*f.sx+e*e*f.tx,y=(1-e)*(1-e)*f.y+2*e*(1-e)*(f.sy-60)+e*e*f.ty,im=IMG[f.k],h=34-e*8;g.drawImage(im,x-h*im.width/im.height/2,y-h/2,h*im.width/im.height,h)}
@@ -369,15 +454,17 @@ function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-last)/10
 function rr(x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r)}
 function star(x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.45:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q)}g.closePath();g.stroke();g.fill()}
 const hand=$('#hand');let hx=-1,hy=-1;
-function hint(){let p=raid&&hx2;const q=QUEST[S.q];if(S.q<8&&!raid&&!place&&$('#say').classList.contains('hide')){
-  if(open==='build'&&q.card){const e=$('#b_'+q.card);if(e&&!e.disabled){const r=e.getBoundingClientRect(),s=$('#sheet').getBoundingClientRect();if(r.bottom<s.bottom+4&&r.top>s.top)p=[r.left+r.width/2,r.top+r.height/2]}}
-  else if(open==='order'){const e=$('#sheet .btn:not([disabled])');if(e){const r=e.getBoundingClientRect();p=[r.left+r.width/2,r.top+r.height/2]}}
-  else if(!open&&q.h){const h=q.h();if(h&&h.el){const r=$(h.el).getBoundingClientRect();if(r.width)p=[r.left+r.width/2,r.top+r.height/2]}else if(h&&h.b)p=[sx(h.b.x),sy(h.b.y-topOf(h.b)-20)];else if(h&&h.d)p=[sx(h.d.x),sy(h.d.y-70)]}}
+function hint(){let p=raid&&hx2;const q=QUEST[S.q],mid4=e=>{const r=e.getBoundingClientRect();return r.width?[r.right-26,r.top+r.height/2]:null};
+ if(!raid&&!moving&&$('#say').classList.contains('hide')){
+  if(open==='order'){const e=$('#sheet .btn:not([disabled])');if(e&&S.sold<3)p=mid4(e)}
+  else if(!open&&S.q<16){const b=q.bub&&S.b.find(b=>b.t===q.bub);if(b)p=b.ready?[sx(b.x),sy(b.y-topOf(b)-14)]:null;else if(q.tr)p=S.tr?[sx(ducks[1].x),sy(ducks[1].y-70)]:null;else if(S.q===7)p=S.orders.some(canSend)?mid4($('#border')):mid4($('#goal button'));else p=mid4($('#goal button'))}}
  hand.classList.toggle('hide',!p);if(p&&(Math.abs(p[0]-hx)+Math.abs(p[1]-hy)>.5)){hx=p[0];hy=p[1];hand.style.left=hx+'px';hand.style.top=hy+'px'}}
 /* ---------- start ---------- */
-$('#pcoin').src=ART.ic_coin;$('#pheart').src=ART.ic_heart;$('#gimg').src=ART.mayor;
-function intro(i=0){const s=[L('ก๊าบ! ผมคือนายกหัวหม้อ มาทำเกาะโล่งๆ ให้เป็นหมู่บ้านเป็ดกันเถอะ','Quack! I am Mayor Pot. Help me turn this island into a duck village!'),L('ไม่รู้จะทำอะไร แตะแถบภารกิจข้างล่างได้เลย เดี๋ยวพาไป','Not sure what to do? Just tap the goal below and it takes you there.')][i];
- say(null,s,[[i?L('เริ่มเลย','Let us go'):L('ต่อไป','Next'),()=>{if(!i)intro(1);else{S.intro=1;save()}}]])}
-Promise.all(Object.values(IMG).map(i=>i.decode?i.decode().catch(()=>0):0)).then(()=>{$('#pduck').src=duckPic();S.b.forEach(b=>{b.born=0;b.sq=0});syncDucks();step();hud();if(!S.intro)intro();last=performance.now();requestAnimationFrame(frame)});
-setInterval(save,8000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden){save()}});
+$('#pcoin').src=ART.ic_coin;$('#gimg').src=ART.mayor;
+function intro(i=0){say(null,[L('ก๊าบ! ผมคือนายกหัวหม้อ มาสร้างเมืองเป็ดบนเกาะนี้กันเถอะ','Quack! I am Mayor Pot. Let us build a duck city on this island!'),L('ไม่รู้จะทำอะไร แตะแถบภารกิจข้างล่างได้เลย','Not sure what to do? Just tap the goal below.')][i],[[i?L('เริ่มเลย','Let us go'):L('ต่อไป','Next'),()=>{if(!i)intro(1);else{S.intro=1;save()}}]])}
+Promise.all(Object.values(IMG).map(i=>i.decode?i.decode().catch(()=>0):0)).then(()=>{$('#pduck').src=duckPic();
+ if(oldSave){S.v=3;S.q=0;S.taxed=1;S.trAt=S.trAt||now()+30000;S.rest=60;S.b=S.b.filter(b=>B[b.t]);S.b.forEach(b=>{b.i=null;b.d=null});const h=S.b.find(b=>b.t==='hall');S.b=[h,...S.b.filter(b=>b!==h)]}
+ S.b.forEach(b=>{b.born=0;b.sq=0});reseat();if(oldSave){while(done(QUEST[S.q]))S.q++;S.tier=tierOf()}
+ syncDucks();step();hud();cam.x=S.b[0].x;cam.y=S.b[0].y;if(!S.intro)intro();else if(oldSave)say(null,L('ผังเมืองใหม่มาแล้ว! มีถนน ตึก และภาษี ของเดิมของคุณอยู่ครบ','A new city plan is here: streets, towers and taxes. Everything you built is still yours.'),[[L('ไปดูกัน','Let us see')]]);last=performance.now();requestAnimationFrame(frame)});
+setInterval(save,8000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
 </script></body></html>

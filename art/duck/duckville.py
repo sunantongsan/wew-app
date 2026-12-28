@@ -344,6 +344,201 @@ def kitchen():
     line('yl',[(-3.7,-3.8,.06),(-3,-4.6,.06),(-2.2,-4.2,.06),(-1.6,-5,.06)],.05,'red')
     for x,yy in((3.2,5.4),(3.5,5.9),(2.9,5.8)): ball('crumb',(x,yy,.1),(.25,.2,.18),'honey')
 
+# ---------- the town: homes, shops and public places ----------
+def slab(w=2.9,d=2.9,m='silver'):
+    box('slab',(0,0,.05),(w,d,.12),m,.05)
+
+def mug():
+    pad(1.25); step(-1.02,w=.6); z=.1
+    lathe('mug',[(.78,z),(.86,z+.08),(.9,z+1.35),(.92,z+1.42),(.84,z+1.42),(.80,z+1.25),(.01,z+1.25)],'blue2')
+    lathe('cof',[(.81,z+1.3),(.01,z+1.31)],'soil'); lathe('foam',[(.55,z+1.3),(.45,z+1.36),(.01,z+1.38)],'cream')
+    torus('han',(.98,.1,z+.72),.36,.1,'blue2',(math.pi/2,0,.1))
+    lathe('band',[(.875,z+.95),(.905,z+.97),(.91,z+1.1),(.88,z+1.12)],'rubber')
+    door(0,-.87,.12,1.0,'wood'); window(.52,-.73,.72,.75,.62); window(-.52,-.73,.72,.75,-.62)
+    rod('sp',(-.25,.15,1.3),(-.62,.3,2.35),.05,'pot'); ball('spb',(-.66,.32,2.45),(.3,.16,.42),'pot'); flower(-.95,-.75); tuft(.95,-.8)
+
+def carton():
+    pad(1.4,'silver'); step(-1.12,w=.8); z=.1; w=1.7; h=2.5
+    box('body',(0,0,z+h/2),(w,w,h),'rubber',.05); box('band',(0,0,z+.28),(w+.03,w+.03,.5),'teal',.04); box('band2',(0,0,z+h-.2),(w+.03,w+.03,.32),'teal',.03)
+    a=w/2; t=z+h
+    mesh('roof',[(-a,-a,t),(a,-a,t),(a,a,t),(-a,a,t),(-a,0,t+.62),(a,0,t+.62)],[(0,1,5,4),(2,3,4,5),(1,2,5),(3,0,4)],'teal')
+    box('crest',(0,0,t+.72),(w+.02,.1,.3),'rubber',.02)
+    door(0,-.87,.12,1.1,'navy')
+    for i in range(3):
+        for x in(-.52,.52): window(x,-.87,.88+i*.62,.68)
+        window(0,-.87,1.5+i*.55,.6) if i<2 else None
+        for y in(-.42,.42): window(.87,y,.88+i*.62,.68,math.pi/2)
+    ball('spot',(.35,-.88,2.42),(.3,.05,.22),'black'); flower(-1.1,-1.0,m='lav'); tuft(1.1,-1.0)
+
+def toaster():
+    pad(1.5); step(-1.12,w=.7); z=.12
+    box('t',(0,0,z+.72),(2.3,1.45,1.35),'red',.36); box('base',(0,0,z+.07),(2.2,1.4,.18),'black',.06); box('chr',(0,0,z+1.36),(1.75,.9,.1),'pot',.04)
+    for y in(-.2,.2):
+        box('sl',(0,y,z+1.42),(1.45,.2,.04),'potin',.01)
+        for x in(-.38,.38): 
+            box('br',(x,y,z+1.68),(.6,.14,.6),'woodl',.05); ball('bt',(x,y,z+1.98),(.66,.15,.34),'woodl'); box('bi',(x,y-.075,z+1.7),(.44,.02,.44),'cream',.04)
+    box('lev',(1.2,0,z+.95),(.14,.42,.14),'black',.04)
+    door(-.35,-.72,.14,1.0,'wood'); window(.45,-.74,.78,1.05); 
+    for i in range(5): box('aw',(-.0+.22*i,-.93,1.18),(.21,.42,.07),'rubber' if i%2 else 'redd',.02)
+    flower(-1.25,-.85); rod('sgn',(1.25,-1.0,.1),(1.25,-1.0,.7),.04,'honey'); box('sg',(1.25,-1.05,.75),(.5,.07,.34),'wood',.04); ball('sb',(1.25,-1.1,.76),(.3,.05,.18),'corn')
+
+def fountain():
+    pad(1.6,'silver')
+    lathe('saucer',[(1.1,.1),(1.35,.3),(1.38,.36),(1.28,.36),(1.0,.24),(.01,.24)],'porc'); lathe('w1',[(1.24,.3),(.01,.31)],'water')
+    lathe('cup',[(.26,.28),(.3,.34),(.55,.55),(.72,.95),(.76,1.12),(.7,1.12),(.64,.98),(.01,.98)],'porc'); lathe('cb',[(.7,.86),(.725,.88),(.745,.99),(.73,1.0)],'pink'); lathe('w2',[(.69,1.04),(.01,1.06)],'water')
+    torus('h',(.78,0,.78),.22,.06,'porc',(math.pi/2,0,0))
+    for i in range(8):
+        a=TAU*i/8; line('j',[(0,0,1.05),(.18*math.cos(a),.18*math.sin(a),1.62),(.42*math.cos(a),.42*math.sin(a),1.66),(.72*math.cos(a),.72*math.sin(a),1.15),(.95*math.cos(a),.95*math.sin(a),.4)],.035,'foam')
+    ball('dk',(0,-.98,.42),(.32,.4,.24),'duck'); ball('dh',(0,-1.12,.6),(.22,.22,.22),'duck'); ball('db',(0,-1.25,.57),(.13,.12,.05),'beak')
+    for i in range(4): a=TAU*i/4+.78; flower(1.45*math.cos(a),1.45*math.sin(a),m=('pink','lav','red','duck')[i])
+
+def books():
+    pad(1.6,'cream'); step(-1.25,w=.9); z=.1
+    for i,(m,w,d,h,r) in enumerate((('navy',2.5,1.8,.46,0),('red',2.35,1.7,.42,.07),('grassy',2.45,1.75,.46,-.05))):
+        j=S.joint('b',(0,.05,z)); j.rotation_euler.z=r; box('pg',(0.03,0,h/2),(w-.08,d-.12,h-.12),'cream',.02,j)
+        box('c1',(0,0,.04),(w,d,.08),m,.03,j); box('c2',(0,0,h-.04),(w,d,.08),m,.03,j); box('sp',(-w/2+.03,0,h/2),(.1,d,h),m,.04,j); z+=h
+    a,t=1.25,z
+    mesh('open',[(-a,-.95,t),(0,-.95,t+.75),(a,-.95,t),(-a,1.0,t),(0,1.0,t+.75),(a,1.0,t)],[(0,1,4,3),(1,2,5,4)],'gold').modifiers.new('s','SOLIDIFY').thickness=.09
+    mesh('gab',[(-1.1,-.82,t),(1.1,-.82,t),(0,-.82,t+.64)],[(0,1,2)],'cream'); window(0,-.84,t+.26,.9)
+    door(0,-.9,.12,1.25,'wood'); window(.72,-.9,.62,.9); window(-.72,-.9,.62,.9)
+    rod('pen',(1.45,-.9,.1),(1.45,-.9,1.7),.09,'corn'); rod('pt',(1.45,-.9,1.7),(1.45,-.9,1.95),.09,'woodl',end=.01); flower(-1.4,-.95,m='red')
+
+def telly():
+    pad(1.6,'silver'); step(-1.15,w=.9); z=.32
+    for x in(-.85,.85): rod('lg',(x,-.4,z),(x*1.15,-.55,.08),.07,'wood'); rod('lg',(x,.4,z),(x*1.15,.55,.08),.07,'wood')
+    box('b',(0,0,z+.85),(2.5,1.25,1.65),'woodl',.18); box('fr',(-.28,-.62,z+.9),(1.62,.1,1.28),'black',.14); box('sc',(-.28,-.66,z+.9),(1.42,.08,1.08),'foam',.16)
+    ball('d1',(-.28,-.71,z+.72),(.62,.04,.42),'duck'); ball('d2',(-.44,-.72,z+1.02),(.36,.04,.34),'duck'); ball('d3',(-.66,-.73,z+1.0),(.22,.04,.1),'beak')
+    for i in range(3): ball('k',(.9,-.65,z+1.3-i*.3),(.2,.12,.2),'gold' if i else 'red')
+    for i in range(4): box('gr',(.9,-.64,z+.42-i*.09),(.4,.05,.04),'soild',0)
+    for s in(-1,1): rod('an',(0,.1,z+1.65),(s*.6,.1,z+2.4),.03,'pot'); ball('ab',(s*.6,.1,z+2.42),(.12,)*3,'red')
+    door(-1.05,-.72,.12,.8,'red'); 
+    for i in range(3): box('st',(.25+i*.5,-1.2,.17),(.3,.24,.16),'red',.05)
+
+def clock():
+    pad(1.5,'silver'); step(-1.15,w=.8); z=.1
+    box('b',(0,0,z+.55),(1.7,1.5,1.1),'cream',.08); box('bt',(0,0,z+1.12),(1.9,1.7,.14),'honey',.05); door(0,-.78,.12,1.15,'teald'); window(.55,-.78,.7,.8); window(-.55,-.78,.7,.8)
+    c=z+2.15
+    rod('case',(0,.42,c),(0,-.42,c),.98,'red',sides=48); rod('rim',(0,-.38,c),(0,-.5,c),1.0,'gold',sides=48); rod('face',(0,-.42,c),(0,-.53,c),.86,'porc',sides=48)
+    for i in range(12): a=TAU*i/12; ball('m',(.7*math.sin(a),-.54,c+.7*math.cos(a)),(.1,.04,.1) if i%3 else (.16,.05,.16),'black')
+    rod('h1',(0,-.56,c),(-.3,-.56,c+.28),.05,'black'); rod('h2',(0,-.57,c),(.28,-.57,c+.48),.04,'black'); ball('hc',(0,-.58,c),(.14,.08,.14),'red')
+    for s in(-1,1):
+        rod('ft',(s*.5,0,c-.8),(s*.68,0,z+1.18),.09,'gold'); b=ball('bell',(s*.52,0,c+1.02),(.74,.74,.6),'gold'); b.rotation_euler.y=s*.5
+    line('hd',[(-.3,0,c+1.25),(-.2,0,c+1.55),(.2,0,c+1.55),(.3,0,c+1.25)],.05,'black'); flower(-1.15,-.9); flower(1.15,-.9,m='lav')
+
+def tin():
+    pad(1.45,'cream'); step(-1.12,w=.8); z=.1
+    box('t',(0,0,z+.68),(2.1,1.45,1.3),'porc',.2); box('l',(0,0,z+1.42),(2.2,1.55,.3),'teal',.14); box('hd',(0,0,z+1.72),(.8,.14,.12),'potd',.04)
+    for x in(-.36,.36): box('hs',(x,0,z+1.62),(.1,.14,.2),'potd',.03)
+    door(0,-.75,.12,1.05,'teald'); window(.66,-.76,.72,.85); window(-.66,-.76,.72,.85)
+    for s in(-1,1): 
+        p=box('pl',(0,-.02,z+2.12),(.98,.12,.3),'skin',.14); p.rotation_euler.y=s*.785
+    box('pc',(0,-.1,z+2.12),(.24,.05,.24),'cream',.03); flower(-1.15,-.9,m='red'); tuft(1.15,-.85)
+
+def wheel():
+    pad(1.7,'silver'); c=2.05
+    for y in(-.3,.3):
+        for s in(-1,1): rod('a',(s*.95,y*1.6,.1),(0,y,c),.08,'red')
+        torus('r',(0,y*.7,c),1.45,.07,'pot',(math.pi/2,0,0))
+        for i in range(12): a=TAU*i/12; rod('s',(0,y*.7,c),(1.45*math.cos(a),y*.7,c+1.45*math.sin(a)),.018,'silver')
+    rod('ax',(0,-.42,c),(0,.42,c),.16,'gold')
+    for i in range(8):
+        a=TAU*i/8; x,zz=1.45*math.cos(a),c+1.45*math.sin(a); m=('red','duck','teal','pink')[i%4]
+        lathe('cup',[(.17,-.36),(.25,-.12),(.25,-.08),(.2,-.08),(.01,-.1)],m,(x,0,zz)); 
+        if i%2: ball('dk',(x,0,zz-.02),(.2,.2,.22),'duck'); ball('bk',(x-.02,-.11,zz-.03),(.1,.1,.04),'beak')
+    box('bo',(-1.05,-1.0,.42),(.6,.5,.7),'rubber',.05); box('br',(-1.05,-1.0,.82),(.74,.64,.12),'red',.04)
+
+def lamp():
+    lathe('cap',[(.34,0),(.36,.1),(.3,.14),(.01,.14)],'gold'); rod('st',(0,0,.1),(0,0,1.35),.07,'wood'); lathe('dish',[(.12,1.3),(.24,1.36),(.24,1.4),(.01,1.4)],'gold')
+    rod('can',(0,0,1.4),(0,0,1.72),.13,'rubber'); f=ball('f',(0,0,1.88),(.18,.18,.34),'lit'); ball('f2',(0,0,1.84),(.1,.1,.2),'beak')
+def planter():
+    lathe('th',[(.3,0),(.34,.05),(.42,.5),(.46,.52),(.46,.58),(.38,.58),(.36,.5),(.01,.5)],'pot')
+    for i in range(6): a=i*1.05; flower(.2*math.cos(a),.2*math.sin(a),.5,('pink','red','lav')[i%3],1.15)
+    for i in range(6): a=i*1.05+.5; ball('l',(.26*math.cos(a),.26*math.sin(a),.6),(.24,.24,.14),'grassy')
+def bench():
+    for y,z in((-.1,.3),(.1,.3),(.24,.52),(.27,.7)): box('p',(0,y,z),(1.2,.17 if z<.4 else .06,.06 if z<.4 else .15),'woodl',.03)
+    for x in(-.42,.42): box('l',(x,.05,.15),(.1,.4,.3),'red',.03)
+def car():
+    box('b',(0,0,.32),(1.5,.8,.4),'red',.16); box('c',(.1,0,.66),(.8,.68,.4),'red',.16); box('w',(.1,-.33,.68),(.62,.05,.24),'foam',.05); box('w2',(-.29,0,.68),(.05,.5,.24),'foam',.05)
+    for x in(-.45,.48):
+        for y in(-.4,.4): rod('wh',(x,y-.07,.18),(x,y+.07,.18),.2,'black'); rod('hb',(x,y-.09,.18),(x,y+.09,.18),.1,'gold')
+    ball('l',(-.75,-.24,.36),(.1,.16,.16),'lit'); ball('l',(-.75,.24,.36),(.1,.16,.16),'lit'); ball('d',(.1,0,.95),(.34,.34,.34),'duck'); ball('dbk',(-.08,0,.92),(.16,.16,.06),'beak')
+
+# ---------- trouble from outside, and what keeps it out ----------
+def babyduck(x,y,z,s=.5,helmet=True):
+    j=S.joint('bd',(x,y,z)); j.scale=(s,s,s)
+    ball('b',(0,0,.5),(1.0,1.1,.9),'duck',j); ball('h',(0,-.1,1.2),(.95,.9,.85),'duck',j); ball('k',(0,-.6,1.12),(.45,.42,.15),'beak',j)
+    for q in(-1,1): ball('e',(q*.22,-.5,1.3),(.17,.1,.23),'black',j)
+    if helmet: lathe('hm',[(.5,1.42),(.52,1.45),(.44,1.75),(.2,1.92),(.01,1.95)],'pot',parent=j)
+
+def sling():
+    pad(1.35,'silver'); step(-1.05,w=.6)
+    for i,m in enumerate(('red','duck')):
+        b=.1+i*.62; rod('sp',(0,0,b),(0,0,b+.1),.82-i*.08,'woodl',sides=32); rod('sp2',(0,0,b+.52),(0,0,b+.62),.82-i*.08,'woodl',sides=32)
+        for k in range(4): torus('th',(0,0,b+.16+k*.1),.66-i*.08,.06,m)
+    door(0,-.76,.12,.85,'navy'); z=1.34; rod('dk',(0,0,z),(0,0,z+.08),.95,'honey',sides=32)
+    rod('st',(.1,.25,z),(.1,.25,z+.7),.13,'wood')
+    for q in(-1,1): rod('arm',(.1,.25,z+.65),(.1+q*.55,.2,z+1.55),.12,'wood',end=.1); rod('tie',(.1+q*.5,.21,z+1.4),(.1+q*.55,.2,z+1.52),.14,'red')
+    for q in(-1,1): line('rb',[(.1+q*.53,.2,z+1.46),(.1+q*.3,-.2,z+1.1),(.1,-.5,z+.95)],.045,'redd')
+    ball('am',(.1,-.52,z+.97),(.32,.32,.38),'corn'); babyduck(-.45,-.42,z+.06,.42); flower(-1.0,-.85); tuft(1.05,-.8)
+
+def yarn():
+    pad(1.4,'silver'); step(-1.1,w=.6); z=.1
+    lathe('bk',[(.85,z),(1.0,z+.1),(1.08,z+1.05),(1.14,z+1.1),(1.1,z+1.18),(.98,z+1.16),(.01,z+1.1)],'woodl')
+    for i in range(4): torus('wv',(0,0,z+.25+i*.24),1.0+.02*i,.055,'honey')
+    door(0,-.98,.12,.9,'teald'); 
+    for x,y,r,m in((-.42,.1,.46,'red'),(.42,.2,.42,'lav'),(.05,-.35,.36,'teal')):
+        ball('y',(x,y,z+1.35),(r*2,)*3,m)
+        for i in range(4): torus('yy',(x,y,z+1.35),r,.03,{'red':'redd','lav':'white','teal':'teald'}[m],(i*.8,i*.55,0))
+    rod('sp',(.2,.5,z+.9),(-.2,-.1,z+2.3),.07,'pot'); ball('sb',(-.26,-.2,z+2.5),(.5,.36,.5),'pot'); ball('am',(-.26,-.28,z+2.62),(.42,)*3,'pink')
+    babyduck(.72,-.55,z+1.12,.38); flower(1.1,-.9,m='red'); tuft(-1.1,-.8)
+
+def sponge():
+    box('bs',(0,0,.06),(3.1,1.9,.14),'silver',.05)
+    import random; R=random.Random(3)
+    for x,m,h in((-1.0,'duck',1.15),(0,'lime',1.35),(1.0,'pink',1.15)):
+        box('sg',(x,.1,.1+h/2),(.96,.85,h),m,.1); box('sc',(x,.1,.1+h),(.97,.86,.2),'grassy' if m!='lime' else 'teal',.05)
+        for i in range(9): ball('ho',(x+R.uniform(-.38,.38),-.33,R.uniform(.25,h-.05)),(R.uniform(.08,.17),.05,R.uniform(.08,.15)),'corn' if m=='duck' else 'grassy' if m=='lime' else 'red')
+    babyduck(0,.05,1.5,.42); rod('fl',(.95,.1,1.3),(.95,.1,2.2),.035,'honey'); mesh('fg',[(.95,.08,2.18),(1.5,.05,2.0),(.95,.08,1.82)],[(0,1,2)],'blue2')
+    for x in(-1.2,-.5,.6,1.3): ball('bub',(x,-.62,.2),(.3,.3,.26),'foam')
+
+def gull(fr):
+    r=S.joint('r',(0,0,1.0)); r.rotation_euler.z=math.radians(-32); a=(.75,.15,-.55,.15)[fr]
+    ball('b',(0,0,0),(.85,1.5,.75),'rubber',r); ball('h',(0,-.85,.3),(.62,.62,.58),'rubber',r); rod('k',(0,-1.1,.26),(0,-1.55,.16),.13,'beak',r,end=.03); ball('t',(0,.85,.05),(.5,.6,.14),'silver',r)
+    for q in(-1,1):
+        ball('e',(q*.2,-1.08,.42),(.13,.09,.17),'black',r); bw=box('br',(q*.2,-1.12,.55),(.24,.06,.05),'black',.01,r); bw.rotation_euler.y=q*.45
+        w=S.joint('w',(q*.3,-.05,.12),r); w.rotation_euler.y=-q*a; ball('w1',(q*.62,0,0),(1.3,.72,.14),'silver',w); w2=S.joint('w2',(q*1.15,0,0),w); w2.rotation_euler.y=q*a*.7; ball('w3',(q*.5,.08,0),(1.15,.5,.1),'stone',w2)
+        ball('ft',(q*.16,.35,-.4),(.2,.3,.08),'beak',r)
+
+def catwalk(fr):
+    r=S.joint('r',(0,0,0)); r.rotation_euler.z=math.radians(-34); p=TAU*fr/6; b=abs(math.sin(p))*.08
+    ball('b',(0,.5,1.35+b),(1.5,2.3,1.3),'cat',r)
+    for i in range(3): t=torus('s',(0,.35+i*.45,1.38+b),.66-.03*i,.06,'catd',(math.pi/2,0,0),r); t.scale=(1.08,.95,1)
+    for i,(x,y) in enumerate(((-.45,-.35),(.45,-.35),(-.45,1.25),(.45,1.25))):
+        w=math.sin(p+(0 if i in(0,3) else math.pi)); rod('l',(x,y,1.1+b),(x,y-w*.42,.2+max(0,w)*.18),.24,'cat',r,end=.2); ball('pw',(x,y-w*.42-.08,.16+max(0,w)*.18),(.48,.58,.3),'catw',r)
+    line('t',[(0,1.55,1.6),(0,2.0,2.0),(.15*math.sin(p),2.15,2.6),(.35*math.sin(p),2.0,3.1)],.16,'cat',r); ball('tt',(.35*math.sin(p),2.0,3.15),(.4,.4,.44),'catw',r)
+    h=S.joint('h',(0,-.75,2.15+b),r); ball('hd',(0,0,0),(1.7,1.45,1.4),'cat',h); ball('mz',(0,-.6,-.22),(.82,.5,.5),'catw',h); ball('ns',(0,-.86,-.08),(.19,.13,.13),'pink',h)
+    for q in(-1,1):
+        rod('er',(q*.5,0,.45),(q*.66,.04,1.05),.36,'cat',h,end=.02); rod('e2',(q*.5,-.15,.48),(q*.64,-.08,.92),.21,'pink',h,end=.01)
+        ball('ey',(q*.36,-.6,.18),(.46,.26,.5),'eyeg',h); ball('pu',(q*.35,-.72,.18),(.16,.1,.42),'black',h); ball('gl',(q*.29,-.77,.3),(.09,.05,.1),'rubber',h)
+        for d in(-.08,.08): line('wh',[(q*.34,-.72,-.2),(q*1.0,-.72,-.17+d*2)],.018,'rubber',h)
+    for i in range(3): line('fs',[(-.2+i*.2,-.42,.56),(-.15+i*.15,-.08,.74)],.06,'catd',h)
+
+def wave():
+    n=16; prof=[(2.0,0),(1.5,.45),(1.05,1.2),(.6,2.1),(.0,2.75),(-.7,2.9),(-1.2,2.55),(-1.3,2.1),(-1.0,2.25),(-.55,2.2),(-.2,1.75),(-.15,1.1),(-.45,.45),(-1.1,.12),(-1.5,0)]
+    v=[];f=[]; m=len(prof)
+    for i in range(n+1):
+        t=i/n*2-1; k=(1-t*t)**.5*.75+.25*(1-abs(t)**4); 
+        for y,z in prof: v.append((t*3.1,y*(.6+.4*k)+t*t*.7,z*k))
+    for i in range(n):
+        for j in range(m-1): f.append((i*m+j,(i+1)*m+j,(i+1)*m+j+1,i*m+j+1))
+    o=smooth(mesh('wv',v,f,'water')); md=o.modifiers.new('s','SOLIDIFY'); md.thickness=.12; sb=o.modifiers.new('ss','SUBSURF'); sb.levels=sb.render_levels=1
+    import random; R=random.Random(5)
+    for i in range(46):
+        t=i/45*2-1; k=(1-t*t)**.5*.75+.25*(1-abs(t)**4)
+        ball('fm',(t*3.05,-1.15*(.6+.4*k)+t*t*.7+R.uniform(-.12,.2),2.5*k+R.uniform(-.1,.25)),(R.uniform(.3,.6),)*3,'rubber' if i%3 else 'foam')
+    for i in range(24): x=R.uniform(-2.7,2.7); ball('ff',(x,-1.5+R.uniform(-.2,.4)+(x/3.1)**2*.7,.12),(R.uniform(.3,.6),R.uniform(.3,.6),.24),'rubber')
+    for q in(-1,1): ball('ey',(q*.55,-.32,1.55),(.5,.25,.62),'rubber'); ball('pu',(q*.5,-.44,1.5),(.22,.12,.32),'black'); bw=box('bw',(q*.6,-.45,1.98),(.62,.1,.12),'navy',.03); bw.rotation_euler.y=q*.4
+
 OUTDIR=Path(__file__).resolve().parent/'raw'; OUTDIR.mkdir(exist_ok=True); S.OUT=OUTDIR
 def shot(name,fn,h,span,px,samples=28,offset=(5,-8,5.6)):
     S.materials.clear(); bpy.ops.outliner.orphans_purge(do_recursive=True)
@@ -358,6 +553,21 @@ for n,f,h,sp in [('hall',hall,1.35,4.6),('teapot',teapot,.95,4.4),('sneaker',sne
     JOBS[n]=(f,h,sp,400)
 for k in('corn','berry'):
     for st in range(3): JOBS[f'{k}{st}']=((lambda k=k,st=st:field(k,st)),.5,4.4,360)
+for n,f,h,sp in [('mug',mug,.95,3.7),('carton',carton,1.6,5.0),('toaster',toaster,.95,4.2),('fountain',fountain,.7,4.2),('books',books,1.1,4.4),('telly',telly,1.2,4.6),('clock',clock,1.7,5.2),('tin',tin,1.05,4.2),('wheel',wheel,1.75,5.4)]:
+    JOBS[n]=(f,h,sp,400)
+JOBS['sling']=(sling,1.35,4.6,400); JOBS['yarn']=(yarn,1.2,4.5,400); JOBS['sponge']=(sponge,.85,4.2,400); JOBS['wave']=(wave,1.2,7.2,420)
+for i in range(4): JOBS[f'gull{i}']=((lambda i=i:gull(i)),1.0,4.6,200)
+for i in range(6): JOBS[f'cw{i}']=((lambda i=i:catwalk(i)),1.7,5.6,300)
+JOBS['lamp']=(lamp,.95,2.7,170); JOBS['planter']=(planter,.45,1.8,120); JOBS['bench']=(bench,.4,1.9,120)
+JOBS['car_x']=(car,.5,2.4,130)
+def turned(f,r):
+    def g():
+        f(); j=S.joint('turn')
+        for o in list(bpy.context.scene.objects):
+            if o.parent is None and o is not j and o.type in('MESH','CURVE','EMPTY'): o.parent=j
+        j.rotation_euler.z=r
+    return g
+JOBS['car_y']=(turned(car,-math.pi/2),.5,2.4,130); JOBS['car_x2']=(turned(car,math.pi),.5,2.4,130); JOBS['car_y2']=(turned(car,math.pi/2),.5,2.4,130)
 JOBS['boat']=(boat,.6,3.4,220)
 for n,f in(('teapot',teapot),('sneaker',sneaker),('popcorn',popcorn),('jam',jam),('market',market),('bulb',bulb)): JOBS['it_'+n]=((lambda f=f:f(True)),.95,4.0,200)
 for k in('corn','popcorn','berry','jam','coin','heart'): JOBS['ic_'+k]=((lambda k=k:icon(k)),.95,2.15,128)

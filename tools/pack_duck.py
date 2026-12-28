@@ -6,6 +6,11 @@ COS=math.hypot(5,8)/math.hypot(5,8,5.6)
 H={'hall':(1.35,4.6),'teapot':(.95,4.4),'sneaker':(.95,4.6),'popcorn':(.95,4.2),'jam':(1.0,3.8),'market':(1.15,4.4),'bulb':(1.75,5.0),'boat':(.6,3.4)}
 for k in('corn','berry'):
     for i in range(3): H[f'{k}{i}']=(.5,4.4)
+H.update({'mug':(.95,3.7),'carton':(1.6,5.0),'toaster':(.95,4.2),'fountain':(.7,4.2),'books':(1.1,4.4),'telly':(1.2,4.6),'clock':(1.7,5.2),'tin':(1.05,4.2),'wheel':(1.75,5.4),'lamp':(.95,2.7),'planter':(.45,1.8),'bench':(.4,1.9)})
+for k in('car_x','car_y','car_x2','car_y2'): H[k]=(.5,2.4)
+H.update({'sling':(1.35,4.6),'yarn':(1.2,4.5),'sponge':(.85,4.2),'wave':(1.2,7.2)})
+for k in range(4): H[f'gull{k}']=(1.0,4.6)
+for k in range(6): H[f'cw{k}']=(1.7,5.6)
 H.update({'cat0':(.8,4.4),'cat1':(1.0,4.4)})
 meta={}
 for n,(h,span) in H.items():
