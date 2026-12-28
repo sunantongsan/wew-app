@@ -6,7 +6,7 @@
 
 - โค้ดเกม: `src/game.html` · รูป: `art/duck/sprites` · รวมเป็นไฟล์เดียวด้วย `python tools/build.py` → `app/src/main/assets/index.html` (ห้ามแก้ไฟล์นี้ตรง ๆ)
 - ปั้นภาพใหม่: `pip install bpy==5.1.2 pillow` → `python art/duck/duckville.py [ชื่อภาพ]` → `python tools/pack_duck.py` → `python tools/build.py`
-- อาคาร ราคา เวลา อยู่ในตัวแปร `B` · ภารกิจอยู่ใน `QUEST` · เรื่องป่วนอยู่ใน `TROUBLE` · เซฟอยู่ที่ `duckVillage1` ใน localStorage
+- อาคาร ราคา เวลา อยู่ในตัวแปร `B` · ภารกิจอยู่ใน `QUEST` · เรื่องป่วนอยู่ใน `TROUBLE` · เหตุผลที่ต้องยืมของแต่ละชิ้นอยู่ใน `STORY` และจดหมายจากเจ้าของบ้านอยู่ใน `NOTE` · เซฟอยู่ที่ `duckVillage1` ใน localStorage
 - ยังไม่มีโฆษณาและระบบซื้อของ
 
 ## ระบบแพตช์
