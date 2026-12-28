@@ -11,6 +11,8 @@ for k in('car_x','car_y','car_x2','car_y2'): H[k]=(.5,2.4)
 H.update({'sling':(1.35,4.6),'yarn':(1.2,4.5),'sponge':(.85,4.2),'wave':(1.2,7.2)})
 for k in range(4): H[f'gull{k}']=(1.0,4.6)
 for k in range(6): H[f'cw{k}']=(1.7,5.6)
+H.update({'battery':(1.25,4.4),'fan':(1.7,5.2),'faucet':(1.25,4.4),'bottle':(1.65,5.2),'guard':(1.05,4.0),'assist':(1.15,4.4),'washer':(1.55,5.2),'blender':(1.5,5.0),'harbor':(1.5,5.0),'ship':(1.1,4.8)})
+for k in range(6): H[f'tc{k}']=(1.7,5.6)
 H.update({'cat0':(.8,4.4),'cat1':(1.0,4.4)})
 meta={}
 for n,(h,span) in H.items():
@@ -19,7 +21,7 @@ for n,(h,span) in H.items():
 for p in list(RAW.glob('it_*.png'))+list(RAW.glob('ic_*.png')):
     if p.stem=='ic_jam': continue
     im=Image.open(p).convert('RGBA'); im.crop(im.getchannel('A').point(lambda a:255 if a>8 else 0).getbbox()).save(OUT/f'{p.stem}.webp',quality=86,method=6)
-for tag in('n','m','muffs','sock','shades'):
+for tag in('n','m','muffs','sock','shades','a','g'):
     a=Image.new('RGBA',(150*8,300))
     for r,v in enumerate(('front','back')):
         for f in range(8): a.paste(Image.open(RAW/f'dk_{tag}_{v}_{f}.png').convert('RGBA'),(f*150,r*150))
