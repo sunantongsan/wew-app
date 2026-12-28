@@ -31,11 +31,13 @@
 
 เกมต้องเล่นง่าย: แกนหลักคือการสร้างเมืองและสร้างป้อมรับภัย แตะอย่างเดียว ไม่มีแพ้ถาวร แถบภารกิจพาไปขั้นถัดไปได้เสมอ ข้อความสั้น 1–2 ประโยค ทุกอย่างที่ให้ทำต้องมีเหตุผลในเรื่อง
 
-## Construction time (patch 167)
+## Construction time (patches 167-168)
 
-Every building and upgrade takes `cost / 10` seconds, from 4 seconds up to 2 hours (`workSec`). Time runs while the game is closed.
-Two builder ducks work at once; a third and fourth cost 800 and 1,600 gems. A job can be finished with gems (2 per minute left) or a
-video (takes off up to 30 minutes). A building keeps working while it is being upgraded.
+Things that cost up to 60 coins take 4-10 seconds, so the first minutes stay quick. Above that a job takes `cost ^ 0.9` seconds, at most
+8 hours; defences take 40% of that (`workSec`, `siteSec`). Time runs while the game is closed, and a building keeps working during an upgrade.
+Two builder ducks work at once; a third and fourth cost 800 and 1,600 gems. Gems finish a job (`hurry`: 1.2 x minutes ^ 0.8), a video takes
+off 30 minutes and can be repeated. The Mayor teaches gems, videos and the x3 button once each (`teach`), with the first gem finish and the first x3 free.
+Bot runs of the whole game: about 21 hours of clock time without videos, 76 minutes with a video on every job, 45 with x3 as well.
 
 ## Neighbours (patch 167)
 
