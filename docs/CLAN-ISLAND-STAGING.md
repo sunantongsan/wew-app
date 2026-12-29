@@ -76,3 +76,8 @@ migration remain release blockers.
 
 ## Feature-off rollback regression (synthetic only)
 A new test rehearses disabling islands in the same staged server binary on a temporary database, preserving post-cutover normal player writes, account-bound transfer and donation receipts, and pending reward escrow through re-enable. It separately opens a post-cutover backup. This is a candidate test, not evidence of a successful CI run or old binary compatibility. Do not restore a pre-cutover snapshot over newer player transactions. Live cutover, pending war/loan quiescence, old binary compatibility, real wallet and device gates remain unverified.
+
+
+## Prior-binary and in-flight recovery evidence (2026-12-29)
+- Isolated workflow 52486114300, job 162372411954, checked out b571736c016adc439983eea257d28d3bf86c83df and pinned previous revision 6f9577086274adfe721dd71fa8dcffd9dd758033. One quiescent synthetic old-binary regression passed; no active loans or war tickets were issued in that case. This is not live rollback authorization.
+- New same-binary recovery regression exercises a reserved war ticket across restart, a submitted replay across restart and an independent pending-state backup, and duplicate settlement. Results pending CI. Synthetic only, no old binary while a war is active. Do not switch to the old binary until in-flight wars, loans and replay jobs are safely quiesced; actual rollback gate and production wallet, account and inventory migration remain blocked.
