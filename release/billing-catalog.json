@@ -1,0 +1,72 @@
+{
+  "currency": "USD",
+  "status": "draft configuration; verify Google localized prices and activate only for authorized license-test flow",
+  "products": [
+    {
+      "id": "gems_1000",
+      "price": 1,
+      "name": "1,000 Gems",
+      "grant": {
+        "gems": 1000
+      }
+    },
+    {
+      "id": "gems_5500",
+      "price": 5,
+      "name": "5,500 Gems",
+      "grant": {
+        "gems": 5500
+      }
+    },
+    {
+      "id": "gems_12000",
+      "price": 10,
+      "name": "12,000 Gems",
+      "grant": {
+        "gems": 12000
+      }
+    },
+    {
+      "id": "gems_26000",
+      "price": 20,
+      "name": "26,000 Gems",
+      "grant": {
+        "gems": 26000
+      }
+    },
+    {
+      "id": "pass_7",
+      "price": 3,
+      "name": "7-Day Village Pass",
+      "grant": {
+        "days": 7
+      }
+    },
+    {
+      "id": "pass_30",
+      "price": 8,
+      "name": "30-Day Village Pass",
+      "grant": {
+        "days": 30,
+        "gems": 3000
+      }
+    },
+    {
+      "id": "starter",
+      "price": 2,
+      "name": "Starter Pack",
+      "grant": {
+        "gems": 2000,
+        "coins": 3000,
+        "days": 3
+      }
+    }
+  ],
+  "legacyActiveProducts": [
+    "cockro_gold_500000",
+    "cockro_gold_150000",
+    "cockro_gold_20000",
+    "cockro_gold_5000"
+  ],
+  "legacyPolicy": "Do not disable, reuse, consume or grant misleading currency; audit entitlement/purchase history and obtain owner decision on compensation for historic users."
+}

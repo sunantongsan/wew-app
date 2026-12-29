@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private DuckStore store;
+    private LegacyPotDuck legacy;
     private static final int HEADER_BYTES = 4096;
     private static final Object PATCH_LOCK = new Object();
     private View welcome;
@@ -64,6 +65,7 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (entered) welcome.setVisibility(View.GONE);
+                if (entered && legacy != null) legacy.deliver(web);
                 // Tell the game when this app was first installed, so players of the earlier game on this listing get the pioneer gift.
                 try {
                     long first = getPackageManager().getPackageInfo(getPackageName(), 0).firstInstallTime;
@@ -102,6 +104,8 @@ public class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         setContentView(root);
+        legacy = new LegacyPotDuck(this);
+        legacy.read(() -> { if (entered && !isDestroyed()) legacy.deliver(web); });
         checkPatch();
     }
 
@@ -115,6 +119,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         store.destroy();
+        if (legacy != null) legacy.destroy();
         web.destroy();
         super.onDestroy();
     }

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="174">
+<meta name="game-version" content="175">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
@@ -59,6 +59,54 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 #visit{position:fixed;inset:0;pointer-events:none}#visit .head{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));text-align:center;background:#4a2f22d8;color:#fff;border-radius:16px;padding:9px;font-weight:700;font-size:16px;line-height:1.45}#visit .head b{color:#ffd76a}
 #visit .foot{position:absolute;left:10px;right:10px;bottom:calc(16px + env(safe-area-inset-bottom));background:#fff7e3;border-radius:22px;padding:11px;pointer-events:auto;box-shadow:0 5px 0 #c99a5b;display:grid;gap:9px}
 #visit .row{display:flex;gap:7px;justify-content:center;align-items:center;font-weight:800;min-height:34px}#visit .row img{height:25px;vertical-align:middle}#visit .spot{background:#ffc93a;box-shadow:0 4px 0 #c47f14;border-radius:14px;flex:1 1 0;max-width:86px;height:58px;font-size:16px;white-space:nowrap}#visit .spot:disabled{opacity:.35;box-shadow:none}
+
+/* Compact phones and landscape tablets: preserve usable controls and the canvas on resize. */
+#top .pill{min-width:0;flex-shrink:0}
+#top #xp{min-width:36px;flex:1 1 60px}
+#xp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#bar .big span{max-width:100%;overflow-wrap:anywhere;line-height:1.15}
+@media(max-width:380px){
+ #top{left:5px;right:5px;gap:3px}
+ #top .pill{font-size:12px;padding-right:5px;gap:3px}
+ #top .pill img{max-width:22px;height:22px}
+ #top #pduck{height:24px!important}
+ #top #xp span{padding-left:3px;font-size:11px}
+ #top .sm{min-width:30px;padding:0 5px}
+ #stock{left:5px;right:5px;gap:3px}
+ #stock div,#stock button{height:26px;font-size:12px;padding-right:5px}
+ #stock img{width:20px;height:20px}
+ #threat{top:calc(145px + env(safe-area-inset-top));max-width:95%}
+ #boost{top:calc(210px + env(safe-area-inset-top))}
+ #bar{gap:5px;padding:0 5px}
+ .big{font-size:12px;height:68px;border-radius:15px}
+ .big img{height:40px}
+ #goal button{font-size:13px}
+ .tabs button{font-size:12px}
+ .card>img{width:59px;height:59px}
+}
+@media(orientation:landscape) and (max-height:600px){
+ #top{left:12px;right:12px;max-width:740px;margin:auto}
+ #stock{left:12px;right:12px;justify-content:center}
+ #boost{top:calc(102px + env(safe-area-inset-top));width:56px;height:56px}
+ #threat{left:10px;transform:none;top:calc(104px + env(safe-area-inset-top));max-width:42%;white-space:normal}
+ #threat img,#tour img{height:32px;width:36px}
+ #tour{left:10px;transform:none;bottom:auto;top:calc(166px + env(safe-area-inset-top));max-width:42%;white-space:normal}
+ #toast{top:calc(94px + env(safe-area-inset-top));max-width:50%}
+ #bar{bottom:calc(8px + env(safe-area-inset-bottom));gap:8px}
+ .big{height:52px;font-size:13px;border-radius:15px;padding-bottom:4px}
+ .big img{height:32px;margin-top:-9px}
+ #goal{bottom:calc(67px + env(safe-area-inset-bottom));left:18%;right:18%}
+ #goal button{padding:5px 9px;font-size:13px}
+ #goal img{height:30px;width:30px}
+ #sheet{max-height:94%;padding-top:10px}
+ #say{padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:auto}
+ #say>img{height:min(26vh,140px);margin-bottom:-12px}
+ #say .box{font-size:14px;padding:10px;line-height:1.35;max-height:70vh;overflow:auto}
+ #say .row{margin-top:7px}
+ #visit .foot{gap:4px;padding:6px}
+ #visit .spot{height:42px}
+ #ad img{height:min(130px,35vh)}
+}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud"><div id="top"><div class="pill"><img id="pcoin"><span id="coins"></span></div><div class="pill" id="xp"><i></i><span id="lvl"></span></div><div class="pill"><img id="pduck" style="height:32px"><span id="ducks"></span></div><button class="pill" id="pgem"><img id="pgemi"><span id="gems"></span></button><button class="pill sm" id="bset" aria-label="settings">⚙</button></div>
@@ -72,7 +120,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 <script>
 'use strict';
 /*__ASSETS__*/
-const $=q=>document.querySelector(q),KEY='duckVillage1',cv=$('#c'),g=cv.getContext('2d'),R=Math.random,PI2=Math.PI*2;
+const webPublic=!!document.querySelector('meta[name="browser-release"]');
+const $=q=>document.querySelector(q),KEY=webPublic?'duckVillageBrowser1':'duckVillage1',cv=$('#c'),g=cv.getContext('2d'),R=Math.random,PI2=Math.PI*2;
 const IMG={};for(const k in ART){const i=new Image;i.src=ART[k];IMG[k]=i}
 ART.ic_jam=ART.it_jam;IMG.ic_jam=IMG.it_jam;
 const clamp=(v,a,b)=>v<a?a:v>b?b:v,now=()=>Date.now();
@@ -168,6 +217,25 @@ const skyKey=()=>{const k=sky();return k==='clear'&&isNight()?'night':k};
 let home=null;/* my own town, kept aside while visiting a neighbour */
 function save(){const s=home||S;s.last=now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
 const T=a=>Array.isArray(a)?a[S.lang]:a,L=(th,en)=>S.lang?en:th;
+/* Pot Duck upgrade: preserve the entire old save in Android's private archive, and show a safe
+   summary here. Credit a fixed welcome gift once in the same write as its receipt. */
+window.onLegacyPotDuck=function(raw){
+ if(typeof raw!=='string'||raw.length>1048576)return false;
+ let old;try{old=JSON.parse(raw)}catch(e){return false}
+ if(!old||typeof old!=='object'||Array.isArray(old)||!Number.isSafeInteger(old.level)||old.level<1)return false;
+ const town=home||S;if(town.legacyPotDuck&&town.legacyPotDuck.gift)return true;
+ const count=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
+ const stars=Object.values(old.stars&&typeof old.stars==='object'?old.stars:{}).reduce((a,b)=>a+Math.min(3,count(b)),0);
+ const legacy={level:old.level,stars,bonus:count(old.bonus),spent:count(old.spent),pots:Array.isArray(old.pots)?old.pots.filter(v=>typeof v==='string').slice():[],outfits:Array.isArray(old.outfits)?old.outfits.filter(v=>typeof v==='string').slice():[],gift:true};
+ const cc=town.coins,gg=town.gems,prior=town.legacyPotDuck;
+ town.legacyPotDuck=legacy;town.coins+=300;town.gems+=100;
+ try{localStorage.setItem(KEY,JSON.stringify(town));const saved=JSON.parse(localStorage.getItem(KEY));if(!saved.legacyPotDuck.gift)throw Error('save failed')}
+ catch(e){town.coins=cc;town.gems=gg;if(prior)town.legacyPotDuck=prior;else delete town.legacyPotDuck;return false}
+ if(!home){hud();toast(L('ยินดีต้อนรับผู้เล่น Pot Duck! +300 เหรียญ +100 เพชร','Welcome, Pot Duck player! +300 coins +100 gems'),4000)}
+ return true
+};
+function oldPotDuckCard(){const x=(home||S).legacyPotDuck;if(!x)return '';return `<div class="card"><div><h3>${L('ประวัติ Pot Duck','Pot Duck history')}</h3><p>${L('ด่าน','Level')} ${Number(x.level)} · ${L('ดาวสะสม','Stars earned')} ${Number(x.stars)}<br>${L('หม้อที่ปลดล็อก','Pots unlocked')} ${x.pots.length} · ${L('ชุดที่ปลดล็อก','Outfits unlocked')} ${x.outfits.length}<br>${L('เก็บข้อมูลเกมเดิมไว้ในเครื่องแล้ว','Original game save archived on this device')}</p></div></div>`;}
+
 const count=t=>B[t].deco?S.b.filter(b=>b.d===t).length:S.b.filter(b=>b.t===t).length;
 const up4=b=>!(b.w&&b.w.n),has=t=>B[t].deco?count(t)>0:S.b.some(b=>b.t===t&&up4(b)),pendingOf=f=>S.b.some(b=>b.w&&f(B[b.t],b));
 const room=b=>Math.round(B[b.t].home*(1+(b.lv-1)*.5)),pop=()=>2+S.guests+S.b.reduce((n,b)=>n+(B[b.t].home&&up4(b)?room(b):0),0),payers=()=>pop()-S.b.reduce((n,b)=>n+(b.br&&up4(b)&&B[b.t].home?room(b):0),0);
@@ -253,8 +321,8 @@ const MEN=[800,1600],GEM_Q=3;/* free gems per goal: kept small so that finishing
 let teachT=0;const jobs=()=>S.b.filter(b=>b.w).sort((a,b)=>b.w.e-a.w.e);
 function teach(){if(!calm()||performance.now()<teachT||S.q<5)return;const b=jobs()[0],k=x=>S.seen.includes(x),mark=x=>{S.seen.push(x);teachT=performance.now()+45000;save()};
  if(!k('t_gem')&&b&&leftOf(b)>=30){mark('t_gem');cam.x=b.x;cam.y=b.y;return say(null,L(`<b>${T(B[b.t].n)}</b> ต้องใช้เวลาสร้าง ${tfmt(leftOf(b))}<br>แต่<b>เพชร</b>ทำให้เสร็จทันที! ครั้งแรกผมเลี้ยงเอง ลองดูนะ`,`<b>${T(B[b.t].n)}</b> takes ${tfmt(leftOf(b))} to build.<br>But <b>gems</b> finish it at once! The first one is on me.`),[[L('เร่งเลย (ฟรี)','Finish it (free)'),()=>{if(b.w){b.w.n=b.w.n&&1;b.w.e=now()}step();confetti();hud();save();setTimeout(()=>say(ART.ic_gem,L('เห็นไหม เสร็จแล้ว!<br>ได้เพชรจากภารกิจทุกข้อ อยากเร่งอันไหน <b>แตะอาคารที่กำลังสร้าง</b> ได้เลย','See? All done!<br>Every goal gives you gems. To speed something up, <b>tap the building site</b>.'),[[L('เข้าใจแล้ว','Got it')]]),500)}]])}
- if(k('t_gem')&&!k('t_vid')&&b&&leftOf(b)>=60&&!vip()){mark('t_vid');return say(null,L(`อีก ${tfmt(leftOf(b))} กว่าจะเสร็จ อยากเก็บเพชรไว้ใช่ไหม?<br><b>ดูวิดีโอสั้นๆ</b> ลดเวลาได้ครั้งละ 30 นาที ไม่เสียเพชรเลย`,`${tfmt(leftOf(b))} to go. Want to save your gems?<br><b>A short video</b> takes off 30 minutes, for free.`),[['▶ '+L('ดูวิดีโอ','Watch'),()=>watch(()=>{if(b.w)b.w.e-=18e5;step();hud();save()})],[L('รอได้','I can wait')]])}
- if(S.q>=8&&!k('t_x3')&&!boosted()&&(k('t_vid')||S.q>=12)){mark('t_x3');return say(ART.ic_coin,L('ปุ่ม <b>เหรียญ ×3</b> ทางขวา ทำให้ภาษี ร้านค้า และการขายของได้เงิน <b>3 เท่า</b> นาน 10 นาที<br>ครั้งแรกฟรี!','The <b>coins ×3</b> button on the right <b>triples</b> tax, shop and sales income for 10 minutes.<br>The first one is free!'),[[L('เปิด ×3 เลย','Turn on ×3'),addBoost]])}}
+ if(!webPublic&&k('t_gem')&&!k('t_vid')&&b&&leftOf(b)>=60&&!vip()){mark('t_vid');return say(null,L(`อีก ${tfmt(leftOf(b))} กว่าจะเสร็จ อยากเก็บเพชรไว้ใช่ไหม?<br><b>ดูวิดีโอสั้นๆ</b> ลดเวลาได้ครั้งละ 30 นาที ไม่เสียเพชรเลย`,`${tfmt(leftOf(b))} to go. Want to save your gems?<br><b>A short video</b> takes off 30 minutes, for free.`),[['▶ '+L('ดูวิดีโอ','Watch'),()=>watch(()=>{if(b.w)b.w.e-=18e5;step();hud();save()})],[L('รอได้','I can wait')]])}
+ if(!webPublic&&S.q>=8&&!k('t_x3')&&!boosted()&&(k('t_vid')||S.q>=12)){mark('t_x3');return say(ART.ic_coin,L('ปุ่ม <b>เหรียญ ×3</b> ทางขวา ทำให้ภาษี ร้านค้า และการขายของได้เงิน <b>3 เท่า</b> นาน 10 นาที<br>ครั้งแรกฟรี!','The <b>coins ×3</b> button on the right <b>triples</b> tax, shop and sales income for 10 minutes.<br>The first one is free!'),[[L('เปิด ×3 เลย','Turn on ×3'),addBoost]])}}
 function waiting(){const w=S.b.filter(b=>b.w);if(w.length&&w.every(b=>leftOf(b)<=12)){const b=w.sort((a,b)=>a.w.e-b.w.e)[0];cam.x=b.x;cam.y=b.y;return toast(L('ช่างเป็ดกำลังสร้าง อีกแป๊บเดียว','The builders are almost done'),1300)}menSheet()}
 let workId=null;
 function workSheet(b){
@@ -262,7 +330,7 @@ function workSheet(b){
  workId=b.id;
  if(!b.w)return sheet('work',`<h2>${T(B[b.t].n)}</h2><div class="card"><img src="${pic1(b.t)}"><div><h3>✓ ${L('เสร็จเรียบร้อยแล้ว','Work completed')}</h3></div></div>`);
  const s=leftOf(b),h=hurry(b),progress=clamp(100-s/b.w.t*100,0,100);
- sheet('work',`<h2>${L('เร่งก่อสร้าง','Speed up')}: ${T(B[b.t].n)}</h2><div class="card"><img src="${pic1(b.t)}"><div><h3>${b.w.n?L('กำลังก่อสร้าง','Under construction'):L('กำลังอัปเกรด','Upgrading')}</h3><div class="prog"><i style="width:${progress}%"></i></div><b>⏱ ${tfmt(s)}</b></div></div><div class="card"><div><h3>${L('ใช้เพชร','Use gems')}</h3><p>${L('เสร็จทันที','Finish instantly')}</p></div><button class="btn y" data-a="fast" data-k="${b.id}" ${s===0?'disabled':''}><img src="${ART.ic_gem}" style="height:20px;vertical-align:-4px"> ${h}</button></div><div class="card"><div><h3>${vip()?L('สิทธิ์บัตรผู้ใหญ่บ้าน','Mayor Pass'):L('ดูวิดีโอ','Watch video')}</h3><p>${L('ลดเวลาครั้งละ 30 นาที','Reduce time by 30 minutes')}</p></div><button class="btn ad" data-a="fastad" data-k="${b.id}" ${s===0||watching?'disabled':''}>${filmTxt()}${s>1800?L('-30 นาที','-30 min'):L('เสร็จเลย','Finish')}</button></div>`);
+ sheet('work',`<h2>${L('เร่งก่อสร้าง','Speed up')}: ${T(B[b.t].n)}</h2><div class="card"><img src="${pic1(b.t)}"><div><h3>${b.w.n?L('กำลังก่อสร้าง','Under construction'):L('กำลังอัปเกรด','Upgrading')}</h3><div class="prog"><i style="width:${progress}%"></i></div><b>⏱ ${tfmt(s)}</b></div></div><div class="card"><div><h3>${L('ใช้เพชร','Use gems')}</h3><p>${L('เสร็จทันที','Finish instantly')}</p></div><button class="btn y" data-a="fast" data-k="${b.id}" ${s===0?'disabled':''}><img src="${ART.ic_gem}" style="height:20px;vertical-align:-4px"> ${h}</button></div><div class="card"><div><h3>${vip()?L('สิทธิ์บัตรผู้ใหญ่บ้าน','Mayor Pass'):L('ดูวิดีโอ','Watch video')}</h3><p>${L('ลดเวลาครั้งละ 30 นาที','Reduce time by 30 minutes')}</p></div><button class="btn ad" data-a="fastad" data-k="${b.id}" ${s===0||watching||webPublic?'disabled':''}>${filmTxt()}${s>1800?L('-30 นาที','-30 min'):L('เสร็จเลย','Finish')}</button></div>`);
 }
 function refreshWork(b){
  if(open==='work'&&workId===b.id)workSheet(b);
@@ -277,26 +345,26 @@ const SHOP=[{id:'gems_1000',g:1000,p:'$1'},{id:'gems_5500',g:5500,p:'$5',x:'+10%
  PASS=[{id:'pass_7',d:7,p:'$3'},{id:'pass_30',d:30,p:'$8',g:3000}],STARTER={id:'starter',p:'$2',g:2000,c:3000,d:3};
 const app=window.DuckStore,live=()=>{try{return!!app&&app.live()}catch(e){return false}},vip=()=>S.pass>now(),filmTxt=()=>vip()?'':'▶ ';
 let prices={},watching=null;
-let adFail=null;function watch(done,fail){if(vip())return done();if(watching)return;watching=done;adFail=fail||null;if(app){try{toast(L('กำลังโหลดวิดีโอ…','Loading video…'),6000);app.reward();return}catch(e){}}sampleAd()}
+let adFail=null;function watch(done,fail){if(webPublic){if(fail)fail();toast(L('เว็บยังไม่มีโฆษณา เล่นต่อได้โดยไม่ต้องดู','Ads are not available on the web. You can keep playing without them.'),3000);return}if(vip())return done();if(watching)return;watching=done;adFail=fail||null;if(app){try{toast(L('กำลังโหลดวิดีโอ…','Loading video…'),6000);app.reward();return}catch(e){window.onAdResult('none');return}}sampleAd()}
 window.onAdResult=k=>{const f=watching,bad=adFail;watching=adFail=null;$('#toast').style.opacity=0;if(k==='earned'){if(f)f();save();return}if(bad)bad();toast(k==='closed'?L('ดูไม่จบ เลยยังไม่ได้รางวัล','Watch to the end to get the reward'):L('ตอนนี้ยังไม่มีวิดีโอ ลองใหม่อีกสักครู่','No video right now. Try again soon.'),3000)};
 function sampleAd(){let n=5;const e=$('#ad');e.classList.remove('hide');const f=()=>{e.innerHTML=`<div><img src="${ART.mayor}"><b>${L('โฆษณาตัวอย่าง','Sample ad')}</b><p>${L('รุ่นทดสอบ ยังไม่ใช่โฆษณาจริง','Test build. Not a real ad.')}</p><span>${n}</span></div>`;if(n--<=0){e.classList.add('hide');window.onAdResult('earned')}else setTimeout(f,1000)};f()}
 const perMin=()=>S.b.reduce((n,b)=>n+(B[b.t].out==='coin'&&!b.br&&up4(b)?yieldOf(b)*60/time(b):0),0)/(boosted()?3:1),bagOf=m=>Math.max(100,Math.round(perMin()*m/10)*10);
 function addBoost(){S.boost=Math.max(now(),S.boost)+10*60000;snd('win');confetti();toast(L('เมืองคึกคัก! รายได้ ×3 นาน 10 นาที','Boom time! Income ×3 for 10 minutes'),3000);hud();save()}
 function shopSheet(){const pr=x=>prices[x.id]||x.p,left=Math.ceil((S.pass-now())/86400000);sheet('shop',`<h2>${L('ร้านค้า','Shop')} <small><img src="${ART.ic_gem}" style="height:20px;vertical-align:-3px"> ${S.gems.toLocaleString()}</small></h2>`
- +(S.starter?'':`<div class="card gold"><img src="${ART.ic_gem}"><div><h3>${L('ชุดเริ่มต้น','Starter pack')}</h3><p>${L('ซื้อได้ครั้งเดียว','One time only')}<br><b>2,000</b> ${L('เพชร','gems')} · <b>3,000</b> ${L('เหรียญ','coins')} · ${L('บัตร ×3 นาน 3 วัน','×3 pass for 3 days')}</p></div><button class="btn y" data-a="buy" data-k="starter">${pr(STARTER)}</button></div>`)
+ +(webPublic?`<p class="note">${L('รุ่นเว็บ: ไม่มีการซื้อเงินจริงหรือโฆษณา รับเพชรจากภารกิจได้ตามปกติ','Web edition: no real-money purchases or ads. Earn gems from quests as usual.')}</p>`:((S.starter?'':`<div class="card gold"><img src="${ART.ic_gem}"><div><h3>${L('ชุดเริ่มต้น','Starter pack')}</h3><p>${L('ซื้อได้ครั้งเดียว','One time only')}<br><b>2,000</b> ${L('เพชร','gems')} · <b>3,000</b> ${L('เหรียญ','coins')} · ${L('บัตร ×3 นาน 3 วัน','×3 pass for 3 days')}</p></div><button class="btn y" data-a="buy" data-k="starter">${pr(STARTER)}</button></div>`)
  +`<div class="card gold"><b class="flag x3">×3</b><div><h3>${L('บัตรผู้ใหญ่บ้าน','Mayor Pass')}</h3><p>${L('รายได้ ×3 ตลอด และรับรางวัลทุกปุ่มวิดีโอโดยไม่ต้องดู','Income ×3 all the time, and every video reward without watching')}</p>${left>0?`<b style="color:#2c7d3e">${L(`เหลืออีก ${left} วัน`,`${left} day${left>1?'s':''} left`)}</b>`:''}</div><div class="two-btn">${PASS.map(x=>`<button class="btn" data-a="buy" data-k="${x.id}">${x.d} ${L('วัน','days')}<br>${pr(x)}</button>`).join('')}</div></div><p class="note">${L('บัตร 30 วันแถม 3,000 เพชร ไม่ต่ออายุอัตโนมัติ','The 30-day pass includes 3,000 gems. Passes never renew by themselves.')}</p>`
- +`<div class="grid">${SHOP.map(x=>`<button data-a="buy" data-k="${x.id}"><img src="${ART.ic_gem}"><b>${x.g.toLocaleString()}</b>${x.x?`<i>${x.x}</i>`:''}<span>${pr(x)}</span></button>`).join('')}</div><h2 style="margin-top:16px">${L('ใช้เพชร','Spend gems')}</h2><p class="note">${L('ได้เพชรฟรีจากภารกิจ ใช้เร่งก่อสร้าง จ้างช่าง แลกเหรียญ และซื้อของพิเศษ','Goals give free gems. Use them to finish buildings, hire builders, get coins and buy special things.')}</p>`
+ +`<div class="grid">${SHOP.map(x=>`<button data-a="buy" data-k="${x.id}"><img src="${ART.ic_gem}"><b>${x.g.toLocaleString()}</b>${x.x?`<i>${x.x}</i>`:''}<span>${pr(x)}</span></button>`).join('')}</div>`))+`<h2 style="margin-top:16px">${L('ใช้เพชร','Spend gems')}</h2><p class="note">${L('ได้เพชรฟรีจากภารกิจ ใช้เร่งก่อสร้าง จ้างช่าง แลกเหรียญ และซื้อของพิเศษ','Goals give free gems. Use them to finish buildings, hire builders, get coins and buy special things.')}</p>`
  +`<div class="card"><b class="flag">🔨</b><div><h3>${L('เร่งก่อสร้าง','Finish buildings')}</h3><p>${L('อาคารที่กำลังสร้างเสร็จทันที','Whatever is being built is done at once')}</p></div><button class="btn" data-a="men">${L('ดูงานก่อสร้าง','See the sites')}</button></div>`+(MEN[S.men-2]?`<div class="card"><b class="flag">👷</b><div><h3>${L(`ช่างคนที่ ${S.men+1}`,`Builder no. ${S.men+1}`)}</h3><p>${L('สร้างพร้อมกันได้มากขึ้น อยู่ถาวร','Build more at once. Stays for good.')}</p>${need('ic_gem',MEN[S.men-2],S.gems>=MEN[S.men-2])}</div><button class="btn" data-a="hire" ${S.gems<MEN[S.men-2]?'disabled':''}>${L('จ้าง','Hire')}</button></div>`:'')
  +`<div class="grid">${[[15,150],[60,450],[240,1400]].map(([m,g])=>`<button data-a="bag" data-k="${m}" data-g="${g}"><img src="${ART.ic_coin}"><b>${bagOf(m).toLocaleString()}</b><span class="g">◆ ${g}</span></button>`).join('')}</div>`
  +['golden','balloon'].filter(k=>!count(k)).map(k=>`<div class="card"><img src="${ART[k]}"><div><h3>${T(B[k].n)}</h3><p>${desc(k)}</p>${need('ic_gem',B[k].gem.toLocaleString(),S.gems>=B[k].gem)}</div><button class="btn" data-a="build" data-k="${k}" ${S.gems<B[k].gem?'disabled':''}>${L('สร้าง','Build')}</button></div>`).join('')
- +(live()?'':`<p class="note">${L('รุ่นทดสอบ: ปุ่มซื้อยังไม่คิดเงินจริง','Test build: buying does not charge real money.')}</p>`))}
-function buy(id){if(live()){try{app.buy(id)}catch(e){}return}say(null,L('รุ่นทดสอบ ยังไม่คิดเงินจริง<br>จำลองการซื้อเลยไหม?','Test build. No real money is charged.<br>Simulate this purchase?'),[[L('จำลองการซื้อ','Simulate'),()=>grant(id,'test-'+now())],[L('ไม่ซื้อ','No thanks')]])}
+ +(live()||webPublic?'':`<p class="note">${L('รุ่นทดสอบ: ปุ่มซื้อยังไม่คิดเงินจริง','Test build: buying does not charge real money.')}</p>`))}
+function buy(id){if(webPublic)return toast(L('ซื้อไอเทมได้ในแอป Google Play เท่านั้น','Purchases are available only in the Google Play app.'),3000);if(live()){try{app.buy(id)}catch(e){}return}say(null,L('รุ่นทดสอบ ยังไม่คิดเงินจริง<br>จำลองการซื้อเลยไหม?','Test build. No real money is charged.<br>Simulate this purchase?'),[[L('จำลองการซื้อ','Simulate'),()=>grant(id,'test-'+now())],[L('ไม่ซื้อ','No thanks')]])}
 /* every receipt is credited once, saved, and only then closed with Google Play */
 function grant(id,token){if(home)return void setTimeout(()=>grant(id,token),1500);if(!S.receipts.includes(token)){const g=SHOP.find(x=>x.id===id),p=PASS.find(x=>x.id===id);if(id==='starter'){S.starter=1;S.gems+=STARTER.g;S.coins+=STARTER.c;S.pass=Math.max(now(),S.pass)+STARTER.d*864e5}else if(g)S.gems+=g.g;else if(p){S.pass=Math.max(now(),S.pass)+p.d*864e5;S.gems+=p.g||0}else return;S.receipts.push(token);S.receipts=S.receipts.slice(-60);snd('win');confetti();toast(L('ขอบคุณมาก! ของเข้าแล้ว','Thank you! Your items are here.'),3000);hud();if(open==='shop')shopSheet()}save();try{let ok=JSON.parse(localStorage.getItem(KEY)).receipts.includes(token);if(ok&&app&&!token.startsWith('test-'))app.finish(token)}catch(e){}}
 window.onPurchase=grant;window.onPrices=j=>{prices=typeof j==='string'?JSON.parse(j):j;if(open==='shop')shopSheet()};window.onStoreMessage=k=>toast({cancel:L('ยกเลิกแล้ว','Cancelled'),pending:L('รอ Google Play ยืนยันการชำระเงิน','Waiting for Google Play to confirm the payment')}[k]||L('ซื้อไม่สำเร็จ ยังไม่มีการคิดเงิน ลองใหม่ได้','The purchase did not go through. Please try again.'),3200);
-function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
+function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${webPublic?`<p class="note">${L('บันทึกเมืองในเบราว์เซอร์นี้ แยกจากแอป หากล้างข้อมูลเว็บไซต์ เซฟอาจหาย','Your town is saved in this browser, separately from the app. Clearing site data may remove your save.')}</p>`:''}${oldPotDuckCard()}${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
 /* welcome back: the town kept earning, up to four hours */
-function welcomeBack(gone){const m=Math.min(240,gone/60000);if(m<3||S.taxed<1||S.q<6)return;const c=Math.round(perMin()*m*.4/5)*5;if(c<20)return;const take=n=>{S.coins+=c*n;snd('coin');fly('coin',W/2,H*.6,10,'#pcoin');hud();save()};say(null,`<b>${L('กลับมาแล้ว!','Welcome back!')}</b><br>${L('ระหว่างที่ไม่อยู่ เมืองเก็บเงินไว้ให้','While you were away the town earned')} <b>${c.toLocaleString()}</b> ${L('เหรียญ','coins')}`,[[L('รับ ','Take ')+c.toLocaleString(),()=>take(vip()?3:1)],...(vip()?[]:[[`▶ ×3 = ${(c*3).toLocaleString()}`,()=>watch(()=>take(3),()=>take(1))]])])}
+function welcomeBack(gone){const m=Math.min(240,gone/60000);if(m<3||S.taxed<1||S.q<6)return;const c=Math.round(perMin()*m*.4/5)*5;if(c<20)return;const take=n=>{S.coins+=c*n;snd('coin');fly('coin',W/2,H*.6,10,'#pcoin');hud();save()};say(null,`<b>${L('กลับมาแล้ว!','Welcome back!')}</b><br>${L('ระหว่างที่ไม่อยู่ เมืองเก็บเงินไว้ให้','While you were away the town earned')} <b>${c.toLocaleString()}</b> ${L('เหรียญ','coins')}`,[[L('รับ ','Take ')+c.toLocaleString(),()=>take(vip()?3:1)],...(vip()||webPublic?[]:[[`▶ ×3 = ${(c*3).toLocaleString()}`,()=>watch(()=>take(3),()=>take(1))]])])}
 /* ---------- goals ---------- */
 const QUEST=[
  {card:'mug',t:['สร้างบ้านหลังแรกของเมือง','Build the first home in town'],c:20},
@@ -389,7 +457,7 @@ function sheet(k,html){if(open===k&&shown===html)return;const s=$('#sheet'),y=op
 function closeSheet(){open=null;$('#shade').classList.remove('typing');$('#shade').classList.add('hide')}
 const need=(img,n,ok)=>`<span class="need ${ok?'':'no'}"><img src="${ART[img]}">${n}</span>`,pic1=k=>ART[k==='corn'||k==='berry'?k+'2':k];
 const desc=k=>{const d=B[k];return d.home?L(`เป็ดย้ายเข้า ${d.home} ตัว`,`Home for ${d.home} ducks`):d.pw?L(`ไฟฟ้าพอสำหรับเป็ด ${d.pw} ตัว`,`Power for ${d.pw} ducks`):d.wt?L(`น้ำพอสำหรับเป็ด ${d.wt} ตัว`,`Water for ${d.wt} ducks`):d.def?L(`ป้องกัน ${d.def} แต้ม เก่งเรื่อง${T(FOE[d.vs].n)}`,`Guard ${d.def}, best against ${T(FOE[d.vs].n).toLowerCase()}`):d.up?L(`รายได้ทั้งเมือง +${d.up}%`,`City income +${d.up}%`):T(d.d)};
-function buildSheet(){sheet('build',`<h2>${L('สร้างเมือง','Build the city')}</h2><div class="tabs">${TABS.map((t,i)=>`<button data-a="tab" data-k="${i}" class="${i===tab?'on':''}">${T(t)}</button>`).join('')}</div>`+(tab===3&&S.th&&!S.aid?[0]:[]).concat(ORDER.filter(k=>B[k].tab===tab)).map(k=>{if(!k)return`<div class="card gold"><img src="${ART.dk_gp||pic1('guard')}"><div><h3>${L('เรียกกำลังเสริม','Call reinforcements')}</h3><p>${L('กันภัยรอบนี้ได้แน่นอน','Makes sure this attack is stopped')}</p></div><button class="btn ad" data-a="guard">${filmTxt()}${L('เรียก','Call')}</button></div>`;const d=B[k],n=count(k),c=cost(k),lock=!open4(k),full=n>=d.max;if(d.rare!=null){const o=S.sv[k]||0,A=LANDS[d.rare];return`<div class="card"><img class="${o||n?'':'dim'}" src="${ART[k]}"><div><h3>${o||n?T(d.n):'???'}${n?` <small>×${n}</small>`:''}</h3><p>${L(`ของหายาก จากนักท่องเที่ยว${T(A.n)}`,`Rare. From tourists of ${T(A.n)}`)} ${A.f}</p>${o?`<b>${L(`มีอยู่ ${o} ชิ้น · รายได้ +2%`,`You have ${o} · Income +2%`)}</b>`:''}</div>${o?`<button class="btn" data-a="build" data-k="${k}">${L('วาง','Place')}</button>`:''}</div>`}
+function buildSheet(){sheet('build',`<h2>${L('สร้างเมือง','Build the city')}</h2><div class="tabs">${TABS.map((t,i)=>`<button data-a="tab" data-k="${i}" class="${i===tab?'on':''}">${T(t)}</button>`).join('')}</div>`+(tab===3&&S.th&&!S.aid&&!webPublic?[0]:[]).concat(ORDER.filter(k=>B[k].tab===tab)).map(k=>{if(!k)return`<div class="card gold"><img src="${ART.dk_gp||pic1('guard')}"><div><h3>${L('เรียกกำลังเสริม','Call reinforcements')}</h3><p>${L('กันภัยรอบนี้ได้แน่นอน','Makes sure this attack is stopped')}</p></div><button class="btn ad" data-a="guard">${filmTxt()}${L('เรียก','Call')}</button></div>`;const d=B[k],n=count(k),c=cost(k),lock=!open4(k),full=n>=d.max;if(d.rare!=null){const o=S.sv[k]||0,A=LANDS[d.rare];return`<div class="card"><img class="${o||n?'':'dim'}" src="${ART[k]}"><div><h3>${o||n?T(d.n):'???'}${n?` <small>×${n}</small>`:''}</h3><p>${L(`ของหายาก จากนักท่องเที่ยว${T(A.n)}`,`Rare. From tourists of ${T(A.n)}`)} ${A.f}</p>${o?`<b>${L(`มีอยู่ ${o} ชิ้น · รายได้ +2%`,`You have ${o} · Income +2%`)}</b>`:''}</div>${o?`<button class="btn" data-a="build" data-k="${k}">${L('วาง','Place')}</button>`:''}</div>`}
  return`<div class="card ${lock?'lock':''}"><img src="${pic1(k)}"><div><h3>${T(d.n)}${n?` <small>×${n}</small>`:''}</h3><p>${desc(k)}</p>${lock?`<b>${L(`ต้องมีเป็ด ${d.pop} ตัว`,`Needs ${d.pop} ducks`)}</b>`:full?`<b>${L('สร้างครบแล้ว','All built')}</b>`:(d.gem?need('ic_gem',d.gem.toLocaleString(),S.gems>=d.gem):need('ic_coin',c.toLocaleString(),S.coins>=c))+(d.deco?'':`<b>⏱ ${tfmt(siteSec(k,d.gem?60:c))}</b>`)}</div>${lock||full?'':wantItem(k)?`<button class="btn y" data-a="raid" data-k="${k}">${L('ไปยืม','Borrow')}</button>`:`<button class="btn" id="b_${k}" data-a="${d.gem&&S.gems<d.gem?'shop':'build'}" data-k="${k}" ${!d.gem&&S.coins<c?'disabled':''}>${L('สร้าง','Build')}</button>`}</div>`}).join(''))}
 let otab=0;
 const landOpen=i=>has('harbor')&&(!i||S.ex.n[i-1]>=3);
@@ -397,14 +465,14 @@ function wantOf(i){if(!S.ex.o[i]){const g=GOODS.filter(k=>S.b.some(b=>B[b.t].out
 const slot=()=>!S.ex.ship?'ship':has('airport')&&!S.ex.plane?'plane':null,away=i=>['ship','plane'].find(k=>S.ex[k]&&S.ex[k].i===i),canShip=i=>{const w=wantOf(i).w;return Object.keys(w).every(k=>S.stock[k]>=w[k])};
 function sail(i){const v=slot();if(!v||away(i)||!landOpen(i)||!canShip(i))return;const o=wantOf(i),h=S.b.find(b=>b.t==='harbor');for(const k in o.w)S.stock[k]-=o.w[k];const s=LANDS[i].s*(1-.25*(h.lv-1))*1000;S.ex[v]={i,c:Math.round(o.c*tip()),t0:now(),t1:now()+s};S.ex.o[i]=null;closeSheet();{const a=v==='plane'&&S.b.find(b=>b.t==='airport');cam.x=a?a.x:BOAT[0]-40;cam.y=a?a.y-60:BOAT[1]-150}snd('win');toast(L(`ส่งของไป${T(LANDS[i].n)}แล้ว!`,`Off to ${T(LANDS[i].n)}!`));step();hud();save()}
 let boostKey='';
-function boostTick(){const e=$('#boost'),show=S.q>=8&&!att&&!raid&&!moving,m=S.boost-now(),k=!show?'':vip()?'v':m>0?'m'+Math.ceil(m/1000):'o'+S.lang;if(k===boostKey)return;boostKey=k;e.className=!show?'hide':m>0||vip()?'on':'';e.innerHTML=vip()?'×3<small>PASS</small>':m>0?`×3<small>${Math.floor(m/60000)}:${String(Math.ceil(m/1000)%60).padStart(2,'0')}</small>`:`<small>▶ ${L('เหรียญ','Coins')}</small>×3`}
+function boostTick(){const e=$('#boost'),show=!webPublic&&S.q>=8&&!att&&!raid&&!moving,m=S.boost-now(),k=!show?'':vip()?'v':m>0?'m'+Math.ceil(m/1000):'o'+S.lang;if(k===boostKey)return;boostKey=k;e.className=!show?'hide':m>0||vip()?'on':'';e.innerHTML=vip()?'×3<small>PASS</small>':m>0?`×3<small>${Math.floor(m/60000)}:${String(Math.ceil(m/1000)%60).padStart(2,'0')}</small>`:`<small>▶ ${L('เหรียญ','Coins')}</small>×3`}
 function docked(){for(const v of['ship','plane'])arrive(v)}
 function arrive(v){const s=S.ex[v];if(!s||now()<s.t1)return;S.ex[v]=null;S.coins+=s.c;S.ex.n[s.i]++;S.sold++;const A=LANDS[s.i];snd('coin');fly('coin',innerWidth/2,innerHeight*.7,10,'#pcoin');toast(L(`ขายที่${T(A.n)}ได้ +${s.c.toLocaleString()} เหรียญ`,`Sold in ${T(A.n)} +${s.c.toLocaleString()} coins`),3200);
  if(S.ex.n[s.i]===3&&LANDS[s.i+1])setTimeout(()=>say(ART.ship,L(`${A.f} ${T(A.n)}ติดใจของเราแล้ว!<br>เปิดเส้นทางใหม่ไป ${LANDS[s.i+1].f} <b>${T(LANDS[s.i+1].n)}</b>`,`${A.f} ${T(A.n)} loves our goods!<br>New route: ${LANDS[s.i+1].f} <b>${T(LANDS[s.i+1].n)}</b>`),[[L('ไปทั่วโลกเลย','To the whole world')]]),500);hud();quest();save()}
 function orderSheet(){const hb=has('harbor');if(!hb)otab=0;if(!has('market'))otab=1;const tabs=hb&&has('market')?`<div class="tabs two">${[L('เกาะใกล้ๆ','Nearby'),L('ต่างประเทศ','Abroad')].map((t,i)=>`<button data-a="otab" data-k="${i}" class="${i===otab?'on':''}">${t}</button>`).join('')}</div>`:'';
  if(!otab)return sheet('order',`<h2>${L('ขายของ','Sell goods')}</h2>${tabs}`+S.orders.map(o=>o.at>now()?`<div class="card"><img src="${ART.boat}"><div><p>${L('เรือลำใหม่กำลังมา…','A new boat is on its way…')}</p></div></div>`:`<div class="card"><img src="${ART.boat}"><div>${Object.keys(o.w).map(k=>need('ic_'+k,`${S.stock[k]}/${o.w[k]}`,S.stock[k]>=o.w[k])).join('')}<p style="margin:5px 0 0">${L('ได้ ','Earn ')}<b>${Math.round(o.c*tip())}</b> ${L('เหรียญ','coins')}</p></div><button class="btn" data-a="send" data-k="${o.id}" ${canSend(o)?'':'disabled'}>${L('ส่งของ','Deliver')}</button></div>`).join(''));
  const free=slot();sheet('order',`<h2>${L('ขายของ','Sell goods')}</h2>${tabs}`+LANDS.map((A,i)=>{if(!landOpen(i))return i&&landOpen(i-1)?`<div class="card lock"><b class="flag">${A.f}</b><div><h3>${T(A.n)}</h3><p>${L(`ส่งไป${T(LANDS[i-1].n)}ให้ครบ 3 เที่ยวก่อน`,`Make 3 trips to ${T(LANDS[i-1].n)} first`)}</p></div></div>`:'';const o=wantOf(i),v=away(i),me=!!v,sh=S.ex[v];
-  return`<div class="card"><b class="flag">${A.f}</b><div><h3>${T(A.n)} <small>${'●'.repeat(Math.min(3,S.ex.n[i]))+'○'.repeat(Math.max(0,3-S.ex.n[i]))}</small></h3>${me?`<p>${L('ถึงใน ','Arrives in ')}<b>${Math.max(0,Math.ceil((sh.t1-now())/1000))}</b> ${L('วิ','s')} · +${sh.c.toLocaleString()}</p>`:Object.keys(o.w).map(k=>need('ic_'+k,`${S.stock[k]}/${o.w[k]}`,S.stock[k]>=o.w[k])).join('')+`<p style="margin:5px 0 0">${L('ได้ ','Earn ')}<b>${Math.round(o.c*tip()).toLocaleString()}</b> ${L('เหรียญ','coins')}</p>`}</div>${me?`<button class="btn ad" data-a="rush" data-k="${v}">${filmTxt()}${L('ถึงเลย','Arrive now')}</button>`:`<button class="btn" data-a="sail" data-k="${i}" ${free&&canShip(i)?'':'disabled'}>${L('ส่งไปขาย','Send')}</button>`}</div>`}).join(''))}
+  return`<div class="card"><b class="flag">${A.f}</b><div><h3>${T(A.n)} <small>${'●'.repeat(Math.min(3,S.ex.n[i]))+'○'.repeat(Math.max(0,3-S.ex.n[i]))}</small></h3>${me?`<p>${L('ถึงใน ','Arrives in ')}<b>${Math.max(0,Math.ceil((sh.t1-now())/1000))}</b> ${L('วิ','s')} · +${sh.c.toLocaleString()}</p>`:Object.keys(o.w).map(k=>need('ic_'+k,`${S.stock[k]}/${o.w[k]}`,S.stock[k]>=o.w[k])).join('')+`<p style="margin:5px 0 0">${L('ได้ ','Earn ')}<b>${Math.round(o.c*tip()).toLocaleString()}</b> ${L('เหรียญ','coins')}</p>`}</div>${me?(webPublic?'':`<button class="btn ad" data-a="rush" data-k="${v}">${filmTxt()}${L('ถึงเลย','Arrive now')}</button>`):`<button class="btn" data-a="sail" data-k="${i}" ${free&&canShip(i)?'':'disabled'}>${L('ส่งไปขาย','Send')}</button>`}</div>`}).join(''))}
 function isleSheet(i){const I=ISLES[i],ok=pop()>=I.pop;sheet('isle',`<h2>${T(I.n)}</h2><div class="card"><div><p>${L(`ที่ดินใหม่ ${LOTS.filter(l=>l.i===i).length} แปลง พร้อมสะพานข้าม`,`${LOTS.filter(l=>l.i===i).length} new lots and a bridge`)}</p>${need('ic_coin',I.c,S.coins>=I.c)}${ok?'':`<b>${L(`ต้องมีเป็ด ${I.pop} ตัว`,`Needs ${I.pop} ducks`)}</b>`}</div><button class="btn" data-a="isle" data-k="${i}" ${ok&&S.coins>=I.c?'':'disabled'}>${L('เปิดเกาะ','Open')}</button></div>`)}
 const topLv=b=>b.t==='hall'?20:3;
 const upCost=b=>b.t==='hall'?Math.round(1500*1.55**(b.lv-1)/50)*50:Math.round((B[b.t].gem?900:B[b.t].c)*(1.8+b.lv*1.5));
@@ -568,7 +636,7 @@ function tourTick(dt){if(home){T9=null;return tourBar()}
   if(V.st>0&&ducks[0]){ducks[0].x=PIER[1][0]+24;ducks[0].y=PIER[1][1]-10}}
  const m=ducks[0],X=T9;X.t+=dt;if(!m)return;
  if(X.p==='sail'){X.q=Math.max(0,X.q-dt/4.5);if(!X.q){X.p='dock';X.t=0;snd('stir')}}
- if(X.p==='dock'&&!V.n&&!X.told&&calm()){X.told=1;say(null,L('มีเรือ<b>นักท่องเที่ยว</b>มาเยี่ยมหมู่บ้านเรา!<br>ไปต้อนรับ แล้วพาชมที่ที่เขาอยากดูกัน ก่อนกลับเขามีของขวัญให้ด้วย','A boat of <b>tourists</b> is here!<br>Welcome them and show them what they want to see. They leave a gift before they go.'),[[L('ไปต้อนรับ','Welcome them'),tourGo]])}
+ if(X.p==='dock'&&!V.n&&!X.told&&calm()){X.told=1;say(null,L('มีเรือ<b>นักท่องเที่ยว</b>มาเยี่ยมหมู่บ้านเรา!<br>ไปต้อนรับ แล้วพาชมที่ที่เขาอยากดูกัน ก่อนกลับเขามีของขวัญให้ด้วย','A boat of <b>tourists</b> is here!<br>Welcome them and show them what they want to see. They leave a gift before they go.'),[[L('ไปต้อนรับ','Welcome them'),tourGo],[L('ไว้ทีหลัง','Later')]])}
  if(X.p==='off'){X.q+=dt/4.5;if(X.q>=1){T9=null;V.st=-1;V.at=now()+REST;save()}}
  /* the Mayor walks in front, everyone else keeps behind the one before */
  if(X.path&&X.path.length){const a=X.p==='leave'?X.g[0]:m;let left=(X.p==='meet'?330:150)*dt;while(left>0&&X.path.length){const[x,y]=X.path[0],dx=x-a.x,dy=y-a.y,l=Math.hypot(dx,dy);if(l>1){a.dir=dx>0?1:-1;a.back=dy<-.15*l?1:0}if(l<=left){a.x=x;a.y=y;left-=l;X.path.shift()}else{a.x+=dx/l*left;a.y+=dy/l*left;left=0}}a.f=(a.f+dt*13)%8;a.hop=0;if(X.p==='walk')cam.x+=(a.x-cam.x)*Math.min(1,dt*2.5),cam.y+=(a.y-40-cam.y)*Math.min(1,dt*2.5);if(!X.path.length)tourThere()}
@@ -721,7 +789,7 @@ const NB=[['หนอง','Pond'],['บึง','Marsh'],['ดอน','Mound'],['
 const nameOf=w=>{const a=NA[w.na|0]||NA[0],b=NB[w.nb|0]||NB[0];return S.lang?`${a[1]} ${b[1]}`:b[0]+a[0]};
 const mine=()=>home||S,townOpen=()=>has('market')&&pop()>=14,num=(v,a,b)=>clamp(Math.floor(Number(v)||0),a,b);
 let thPic;function thiefPic(){if(thPic)return thPic;const c=document.createElement('canvas');c.width=c.height=150;c.getContext('2d').drawImage(IMG.dk_shades,0,0,150,150,0,0,150,150);return thPic=c.toDataURL()}
-async function call(what,a={}){const n=mine().net,c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(NET,{method:'POST',headers:{apikey:NKEY,'Content-Type':'application/json'},body:JSON.stringify({p_id:n.id||null,p_secret:n.key,p_do:what,p_a:a}),signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
+async function call(what,a={}){if(webPublic)throw Error('Online neighbours unavailable in browser edition');const n=mine().net,c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch(NET,{method:'POST',headers:{apikey:NKEY,'Content-Type':'application/json'},body:JSON.stringify({p_id:n.id||null,p_secret:n.key,p_do:what,p_a:a}),signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(t)}}
 const again=async(w,a)=>{try{return await call(w,a)}catch(e){await new Promise(r=>setTimeout(r,900));return call(w,a)}};
 const bagTxt=b=>Object.keys(b).filter(k=>k==='coin'||GOODS.includes(k)).map(k=>`<span class="need"><img src="${ART['ic_'+k]}">${num(b[k],0,1e6).toLocaleString()}</span>`).join('');
 const FREE=5,today=()=>new Date().toDateString();
@@ -739,7 +807,7 @@ async function pulse(){const N=S.net;if(home||busy||going||!N.id||document.hidde
   if(open==='town'&&ttab===2)townSheet()}catch(e){}finally{busy=false}}
 /* a finished trip pays out exactly once: only while its number is still pending */
 function settle(r){const N=S.net;if(N.pend!==r.id)return;N.pend=0;if(r.state==='caught')S.coins-=Math.min(S.coins,num(r.fine,0,600));else if(r.state==='home')for(const k in r.bag){const n=num(r.bag[k],0,1e4);if(k==='coin')S.coins+=n;else if(GOODS.includes(k))S.stock[k]+=n}hud();save()}
-function openTown(){if(!S.net.id)return say(thiefPic(),L('มาเล่นกับหมู่บ้านอื่นกัน!<br><small>แอบไปหยิบของเขาได้ แต่เขาก็มาหยิบของเราได้เหมือนกัน แล้วเราขโมยคืนได้<br>คนอื่นจะเห็นหน้าตาหมู่บ้านและจำนวนยามของเรา</small>','Play with other towns!<br><small>Sneak in and take things. They can do the same to you, and you can steal it back.<br>Others will see your town and how many guards you have.</small>'),[[L('เข้าร่วม','Join in'),join],[L('ไว้ก่อน','Not now')]]);
+function openTown(){if(webPublic)return toast(L('รุ่นเว็บยังไม่เชื่อมเมืองของผู้เล่นในแอป','Online neighbours are not connected in the web edition.'),3000);if(!S.net.id)return say(thiefPic(),L('มาเล่นกับหมู่บ้านอื่นกัน!<br><small>แอบไปหยิบของเขาได้ แต่เขาก็มาหยิบของเราได้เหมือนกัน แล้วเราขโมยคืนได้<br>คนอื่นจะเห็นหน้าตาหมู่บ้านและจำนวนยามของเรา</small>','Play with other towns!<br><small>Sneak in and take things. They can do the same to you, and you can steal it back.<br>Others will see your town and how many guards you have.</small>'),[[L('เข้าร่วม','Join in'),join],[L('ไว้ก่อน','Not now')]]);
  S.net.new=ttab===2?0:S.net.new;hud();townSheet();load();pulse()}
 async function join(){const N=S.net;try{if(!N.key){N.key=[...crypto.getRandomValues(new Uint8Array(20))].map(x=>x.toString(16).padStart(2,'0')).join('');save()}toast(L('กำลังเข้าร่วม…','Joining…'));const r=await call('join');N.id=r.id;N.code=r.code;N.na=r.na;N.nb=r.nb;save();snd('win');openTown()}catch(e){toast(L('ต่อเน็ตไม่ได้ ลองใหม่อีกทีนะ','No connection. Please try again.'))}}
 async function load(force){if(!force&&nb.list&&now()-nb.at<20000)return;try{const r=await call('list');nb={list:r,at:now(),bad:0}}catch(e){nb.bad=1}if(open==='town')townSheet()}
@@ -754,11 +822,6 @@ function townSheet(){const N=S.net,l=nb.list,wait=`<p class="note">${nb.bad?L('�
  sheet('town',`<h2>${L('เพื่อนบ้าน','Neighbours')}</h2><div class="tabs" style="grid-template-columns:repeat(3,1fr)">${[L('แอบไปหยิบ','Sneak out'),L('เพื่อน','Friends'),L('ประวัติ','History')].map((t,i)=>`<button data-a="ttab" data-k="${i}" class="${i===ttab?'on':''}">${t}</button>`).join('')}</div>`+h)}
 $('#shade').addEventListener('focusin',e=>{if(e.target.id==='fcode')$('#shade').classList.add('typing')});
 /* a list that counts down must not redraw under a finger, or the tap is lost */
-/* A tap that opens a window must not press that window as well: the phone sends the click of the same tap to whatever is under the finger by then,
-   so windows closed at once. A window only takes clicks from fingers that went down on it. (detail 0 is a keyboard or a script) */
-let downOn=null;const layerOf=e=>e.target.closest?e.target.closest('#shade,#say'):null;
-addEventListener('pointerdown',e=>{downOn=layerOf(e)},true);
-addEventListener('click',e=>{const o=layerOf(e);if(o&&e.detail&&o!==downOn){e.stopPropagation();e.preventDefault()}},true);
 let press=0;$('#shade').addEventListener('pointerdown',()=>press=1);for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>press=0,60),true);
 async function townTap(a,k,t){if(a[0]!=='t'||a==='tab')return;
  if(a==='ttab'){$('#shade').classList.remove('typing');ttab=+k;if(ttab===2){S.net.new=0;hud()}townSheet();if(ttab<2)load()}

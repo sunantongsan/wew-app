@@ -8,6 +8,7 @@ const src = fs.readFileSync('src/game.html', 'utf8');
 const between = (a,b) => src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)));
 const c = vm.createContext({console});
 vm.runInContext(`
+const webPublic=false;
 let nowMs=1000, open=null, workIdUnused, watching=null, home=null, moving=null, att=null, raid=null, menus=[], shadeClick, gemsSpent=0, lang=0, actions=[];
 const now=()=>nowMs, L=(th,en)=>lang?en:th, T=x=>x[lang], B={hall:{n:['ศาลา','Hall']},mug:{n:['บ้าน','House']}}, ART={ic_gem:'gem'}, clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const S={gems:10000,b:[{id:1,t:'hall',lv:1,x:0,y:0,w:{e:7201000,t:7200,n:0},ready:1},{id:2,t:'mug',lv:1,x:200,y:0,w:{e:7201000,t:7200,n:1}}]};

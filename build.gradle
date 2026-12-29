@@ -9,10 +9,11 @@ android {
     buildFeatures { buildConfig true }
     defaultConfig {
         applicationId (play ? 'com.sunantongsan.networkcokcro' : 'com.cockro.islandkingdom')
-        minSdk 26
+        minSdk 24
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode (play ? 120 : 8)
-        versionName (play ? '6.0.2' : '0.5.1')
+        versionCode (play ? 121 : 8)
+        versionName (play ? '6.0.3' : '0.5.1')
     }
     // test builds use Google's public sample IDs; -PadmobAppId=... -PadmobRewardId=... override either
     def admobApp = providers.gradleProperty('admobAppId').getOrElse(play ? 'ca-app-pub-4585492700643566~3340769116' : 'ca-app-pub-3940256099942544~3347511713')
@@ -41,6 +42,8 @@ android {
     compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
 }
 dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
