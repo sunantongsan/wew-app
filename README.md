@@ -14,7 +14,7 @@
 
 ## ก่อนขึ้น Google Play
 
-1. AdMob: สร้างแอปและหน่วยโฆษณาแบบ Rewarded แล้วส่งค่าตอน build: `-PadmobAppId=ca-app-pub-xxx~yyy -PadmobRewardId=ca-app-pub-xxx/zzz`
+1. `gradle -PduckPlay=true bundleRelease` (หรือ workflow "Google Play bundle") ได้ AAB ที่ใช้รหัสแอปและหน่วยโฆษณาจริงของ Pot Duck ไฟล์ยังไม่เซ็น ต้องเซ็นด้วย upload key เดิม และเพิ่ม versionCode ทุกครั้งที่ส่งใหม่
 2. AdMob → Privacy & messaging: สร้างข้อความ GDPR (แสดงเฉพาะประเทศที่กฎหมายบังคับ)
 3. Play Console → สินค้าในแอป (ซื้อซ้ำได้): `starter` $2, `pass_7` $3, `pass_30` $8, `gems_1000` $1, `gems_5500` $5, `gems_12000` $10, `gems_26000` $20
 4. เซ็นด้วยกุญแจ release และแจ้งข้อมูลโฆษณา/การซื้อใน Data safety
