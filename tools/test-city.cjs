@@ -6,7 +6,7 @@ const server=http.createServer((req,res)=>{res.writeHead(200,{'content-type':'te
 (async()=>{await new Promise(r=>server.listen(8765,'127.0.0.1',r));
 const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage'],headless:true});
 const c=await browser.newContext({viewport:{width:1080,height:1920},deviceScaleFactor:1,locale:'en-US',isMobile:true,hasTouch:true});
-const p=await c.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));await p.route('**/rest/v1/**',r=>r.abort());
+const p=await c.newPage();const errs=[];p.on('pageerror',e=>errs.push(e.stack||e.message));await p.route('**/rest/v1/**',r=>r.abort());
 await p.goto('http://127.0.0.1:8765/');await p.waitForFunction(()=>document.querySelector('#say')&&!document.querySelector('#say').classList.contains('hide'));
 await p.screenshot({path:'release/screenshots/new-intro-en.png'});
 await p.locator('#say button').first().click();await p.locator('#say button').first().click();
@@ -29,7 +29,7 @@ const tests=await p.evaluate(()=>{
  // Construction + timed completion + save/reopen data.
  const prev=S.coins;quickBuild('mug');let m=S.b.find(b=>b.t==='mug');chk('build deducts and schedules',m&&m.w&&S.coins<prev);
  m.w.e=now()-1;works(now());chk('completion and population',has('mug')&&pop()>2);
- m.ready=1;S.b[0].ready=1;let tax=S.coins;collect(S.b[0]);chk('tax collection',S.coins>=tax&&S.taxed);
+ S.b[0].ready=1;let tax=S.coins;collect(S.b[0]);chk('tax collection',S.coins>=tax&&S.taxed);
  S.coins=10000;S.gems=5000;let startGem=S.gems;let startPass=S.pass;
  grant('gems_1000','test-123');chk('mock purchase adds gems',S.gems===startGem+1000);
  grant('gems_1000','test-123');chk('duplicate receipt ignored',S.gems===startGem+1000);
@@ -51,7 +51,7 @@ const advanced=await p.evaluate(()=>{
  const checks=[],chk=(n,v)=>{if(!v)throw Error(n);checks.push(n)};
  closeSheet();$('#say').classList.add('hide');later.length=0;S.mute=1;S.coins=25000;S.gems=300;S.q=31;S.intro=1;S.sold=1;S.isles=[1,2];S.guests=10;S.stock={corn:80,popcorn:40,berry:40,jam:40,pillow:40,snack:20};
  const types=['teapot','teapot','carton','carton','mug','mug','corn','corn','popcorn','market','battery','faucet','toaster','berry','jam','assist','books','guard','sling','yarn','sponge','washer','harbor','fountain'];
- for(const k of types){const l=freeLot();if(!l)throw Error('no free lot');const b={id:S.nid++,t:k,lv:1,ready:1,st:0,born:0,sq:0};seat(b,l);S.b.push(b)}
+ for(const k of types){const l=freeLot();if(!l)throw Error('no free lot');const b={id:S.nid++,t:k,lv:1,ready:B[k].out?1:0,st:0,born:0,sq:0};seat(b,l);S.b.push(b)}
  syncDucks();S.tier=tierOf();S.q=QUEST.length-1;S.rest=99999;
  chk('population and utilities',pop()>40&&gridOf('pw')>14&&gridOf('wt')>14);
  chk('three islands available',isOpen(1)&&isOpen(2));chk('factories and market available',has('washer')&&has('market')&&has('jam'));

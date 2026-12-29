@@ -3,7 +3,11 @@ package com.cockro.islandkingdom;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
-import android.test.InstrumentationTestCase;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import org.json.JSONObject;
@@ -12,17 +16,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** This is a fixture, not a live account. Use a real 117 -> 118 install test before release, too. */
-public class LegacyUpgradeTest extends InstrumentationTestCase {
+@RunWith(AndroidJUnit4.class)
+public class LegacyUpgradeTest {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private static final String OLD = "{\"level\":49,\"stars\":{\"1\":3,\"2\":2},\"bonus\":5,\"spent\":3,\"pots\":[\"silver\",\"gold\"],\"outfits\":[\"chef\"]}";
     private final AtomicReference<WebView> oldView = new AtomicReference<>();
 
-    public void testLegacyOriginArchiveAndReadOnly() throws Exception {
-        Instrumentation inst = getInstrumentation();
+    @Test public void testLegacyOriginArchiveAndReadOnly() throws Exception {
+        Instrumentation inst = InstrumentationRegistry.getInstrumentation();
         Context target = inst.getTargetContext();
         CountDownLatch seeded = new CountDownLatch(1);
         target.getSharedPreferences("potduck_upgrade_archive", Context.MODE_PRIVATE).edit().clear().commit();
-        runTestOnUiThread(() -> {
+        inst.runOnMainSync(() -> {
             WebView w = new WebView(target);
             oldView.set(w);
             w.getSettings().setJavaScriptEnabled(true);
@@ -47,11 +52,11 @@ public class LegacyUpgradeTest extends InstrumentationTestCase {
             assertEquals("private archive differs from original",OLD,backup);
             CountDownLatch read = new CountDownLatch(1);
             AtomicReference<String> after = new AtomicReference<>();
-            runTestOnUiThread(() -> oldView.get().evaluateJavascript("localStorage.getItem('potduck.v1')", r -> {after.set(r);read.countDown();}));
+            inst.runOnMainSync(() -> oldView.get().evaluateJavascript("localStorage.getItem('potduck.v1')", r -> {after.set(r);read.countDown();}));
             assertTrue(read.await(15,TimeUnit.SECONDS));
             assertEquals("old origin changed",JSONObject.quote(OLD),after.get());
         } finally {
-            runTestOnUiThread(() -> {main.finish();if(oldView.get()!=null)oldView.get().destroy();});
+            inst.runOnMainSync(() -> {main.finish();if(oldView.get()!=null)oldView.get().destroy();});
         }
     }
 }
