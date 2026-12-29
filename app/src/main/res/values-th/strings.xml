@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">หมู่บ้านเป็ด</string>
+    <string name="welcome_title">หมู่บ้านเป็ด</string>
+    <string name="welcome_sub">Duck Village</string>
+    <string name="welcome_greeting">ก๊าบ! ยินดีต้อนรับกลับบ้าน</string>
+    <string name="check_patch">กำลังตรวจสอบแพตช์</string>
+    <string name="download_patch">กำลังดาวน์โหลดแพตช์</string>
+    <string name="open_game">กำลังเข้าหมู่บ้าน</string>
+    <string name="play_now">เข้าเกมเลย</string>
+    <string name="updated">🔄 อัปเดตเกมเป็นเวอร์ชัน %1$d แล้ว</string>
+    <string name="load_failed">โหลดเกมไม่สำเร็จ</string>
+</resources>

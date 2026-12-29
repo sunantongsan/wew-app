@@ -177,7 +177,7 @@ public class MainActivity extends Activity {
                 } else if (updated > currentVersion) {
                     web.evaluateJavascript("typeof save==='function'&&save()", saved -> {
                         if (isFinishing() || isDestroyed()) return;
-                        pendingToast = "🔄 อัปเดตเกมเป็นเวอร์ชัน " + updated + " แล้ว";
+                        pendingToast = getString(R.string.updated, updated);
                         loadBest();
                     });
                 }
@@ -288,7 +288,7 @@ public class MainActivity extends Activity {
         try {
             return new String(readAll(getAssets().open("index.html")), UTF8);
         } catch (Exception e) {
-            return "<html><body>โหลดเกมไม่สำเร็จ</body></html>";
+            return "<html><body>" + getString(R.string.load_failed) + "</body></html>";
         }
     }
 

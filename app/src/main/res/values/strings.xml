@@ -1,9 +1,12 @@
 <resources>
-    <string name="app_name">หมู่บ้านเป็ด</string>
+    <string name="app_name">Duck Village</string>
     <string name="welcome_title">Duck Village</string>
-    <string name="welcome_greeting">Quack! Welcome home · ก๊าบ! ยินดีต้อนรับกลับบ้าน</string>
-    <string name="check_patch">Checking for updates\nกำลังตรวจสอบแพตช์</string>
-    <string name="download_patch">Downloading update\nกำลังดาวน์โหลดแพตช์</string>
-    <string name="open_game">Opening the village\nกำลังเข้าหมู่บ้าน</string>
-    <string name="play_now">Play now · เข้าเกมเลย</string>
+    <string name="welcome_sub">Build a cozy town of ducks</string>
+    <string name="welcome_greeting">Quack! Welcome home</string>
+    <string name="check_patch">Checking for updates</string>
+    <string name="download_patch">Downloading update</string>
+    <string name="open_game">Opening the village</string>
+    <string name="play_now">Play now</string>
+    <string name="updated">🔄 The game is now version %1$d</string>
+    <string name="load_failed">The game could not be loaded</string>
 </resources>
