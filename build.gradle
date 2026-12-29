@@ -1,20 +1,22 @@
 plugins {
     id 'com.android.application' version '8.13.0'
 }
+// -PduckPlay=true builds the Google Play release: it takes over the Pot Duck listing, so it carries that app's ID and AdMob units.
+def play = providers.gradleProperty('duckPlay').map { it.toBoolean() }.getOrElse(false)
 android {
     namespace 'com.cockro.islandkingdom'
     compileSdk 36
     buildFeatures { buildConfig true }
     defaultConfig {
-        applicationId 'com.cockro.islandkingdom'
+        applicationId (play ? 'com.sunantongsan.networkcokcro' : 'com.cockro.islandkingdom')
         minSdk 26
         targetSdk 36
-        versionCode 6
-        versionName '0.4.0'
+        versionCode (play ? 118 : 7)
+        versionName (play ? '6.0.0' : '0.5.0')
     }
-    // Google's public sample IDs. Before release, pass the game's own: -PadmobAppId=... -PadmobRewardId=...
-    def admobApp = providers.gradleProperty('admobAppId').getOrElse('ca-app-pub-3940256099942544~3347511713')
-    def admobReward = providers.gradleProperty('admobRewardId').getOrElse('ca-app-pub-3940256099942544/5224354917')
+    // test builds use Google's public sample IDs; -PadmobAppId=... -PadmobRewardId=... override either
+    def admobApp = providers.gradleProperty('admobAppId').getOrElse(play ? 'ca-app-pub-4585492700643566~3340769116' : 'ca-app-pub-3940256099942544~3347511713')
+    def admobReward = providers.gradleProperty('admobRewardId').getOrElse(play ? 'ca-app-pub-4585492700643566/6530873388' : 'ca-app-pub-3940256099942544/5224354917')
     defaultConfig {
         manifestPlaceholders = [admobAppId: admobApp]
         buildConfigField 'String', 'REWARD_UNIT', "\"${admobReward}\""
