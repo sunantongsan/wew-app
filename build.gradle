@@ -11,8 +11,8 @@ android {
         applicationId (play ? 'com.sunantongsan.networkcokcro' : 'com.cockro.islandkingdom')
         minSdk 26
         targetSdk 36
-        versionCode (play ? 118 : 7)
-        versionName (play ? '6.0.0' : '0.5.0')
+        versionCode (play ? 120 : 8)
+        versionName (play ? '6.0.2' : '0.5.1')
     }
     // test builds use Google's public sample IDs; -PadmobAppId=... -PadmobRewardId=... override either
     def admobApp = providers.gradleProperty('admobAppId').getOrElse(play ? 'ca-app-pub-4585492700643566~3340769116' : 'ca-app-pub-3940256099942544~3347511713')
