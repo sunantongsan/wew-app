@@ -1,0 +1,32 @@
+name: Duck Village web rewarded QA
+on:
+  push:
+    branches: [qa/duck-village-h5-rewarded]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  h5-callback-and-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52489074826
+          name: DuckVillage-browser-qa
+          path: release/h5-qa/verified-base
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify original browser artifact and build QA only
+        run: |
+          echo '2ecc62d214855bdc0f0f526029291e714ae93c24239cf76883d5f525e460cf67  release/h5-qa/verified-base/index.html' | sha256sum -c -
+          python release/h5-qa/build-h5.py release/h5-qa/verified-base/index.html release/h5-qa/staged-sdk-test.html --mode sdk-test --publisher ca-pub-1234567890123456
+          node release/h5-qa/test-h5.cjs
+      - name: Browser integration without real ad requests
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          node release/h5-qa/test-browser-h5.cjs
