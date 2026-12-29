@@ -284,7 +284,7 @@ const SHOP=[{id:'gems_1000',g:1000,p:'$1'},{id:'gems_5500',g:5500,p:'$5',x:'+10%
  PASS=[{id:'pass_7',d:7,p:'$3'},{id:'pass_30',d:30,p:'$8',g:3000}],STARTER={id:'starter',p:'$2',g:2000,c:3000,d:3};
 const app=window.DuckStore,live=()=>{try{return!!app&&app.live()}catch(e){return false}},vip=()=>S.pass>now(),filmTxt=()=>vip()?'':'▶ ';
 let prices={},watching=null;
-let adFail=null;function watch(done,fail){if(vip())return done();if(watching)return;watching=done;adFail=fail||null;if(app){try{toast(L('กำลังโหลดวิดีโอ…','Loading video…'),6000);app.reward();return}catch(e){}}sampleAd()}
+let adFail=null;function watch(done,fail){if(vip())return done();if(watching)return;watching=done;adFail=fail||null;if(app){try{toast(L('กำลังโหลดวิดีโอ…','Loading video…'),6000);app.reward();return}catch(e){window.onAdResult('none');return}}sampleAd()}
 window.onAdResult=k=>{const f=watching,bad=adFail;watching=adFail=null;$('#toast').style.opacity=0;if(k==='earned'){if(f)f();save();return}if(bad)bad();toast(k==='closed'?L('ดูไม่จบ เลยยังไม่ได้รางวัล','Watch to the end to get the reward'):L('ตอนนี้ยังไม่มีวิดีโอ ลองใหม่อีกสักครู่','No video right now. Try again soon.'),3000)};
 function sampleAd(){let n=5;const e=$('#ad');e.classList.remove('hide');const f=()=>{e.innerHTML=`<div><img src="${ART.mayor}"><b>${L('โฆษณาตัวอย่าง','Sample ad')}</b><p>${L('รุ่นทดสอบ ยังไม่ใช่โฆษณาจริง','Test build. Not a real ad.')}</p><span>${n}</span></div>`;if(n--<=0){e.classList.add('hide');window.onAdResult('earned')}else setTimeout(f,1000)};f()}
 const perMin=()=>S.b.reduce((n,b)=>n+(B[b.t].out==='coin'&&!b.br&&up4(b)?yieldOf(b)*60/time(b):0),0)/(boosted()?3:1),bagOf=m=>Math.max(100,Math.round(perMin()*m/10)*10);

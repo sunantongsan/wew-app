@@ -1,6 +1,8 @@
 package com.cockro.islandkingdom;
 
 import android.os.SystemClock;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
@@ -42,6 +44,9 @@ public final class DuckStore implements PurchasesUpdatedListener {
     private static final String[] PRODUCTS = {
             "starter", "pass_7", "pass_30", "gems_1000", "gems_5500", "gems_12000", "gems_26000"};
     private static final long AD_LIFE_MS = 55 * 60 * 1000L;
+    private static final long AD_WAIT_MS = 10000L;
+    private final Handler adTimer = new Handler(Looper.getMainLooper());
+    private final Runnable adTimeout = this::expireAdWait;
 
     private final MainActivity activity;
     private final WebView web;
@@ -49,7 +54,7 @@ public final class DuckStore implements PurchasesUpdatedListener {
     private final BillingClient billing;
     private RewardedAd ad;
     private long adLoadedAt;
-    private boolean adsStarted, loading, wanted, showing, pageReady, connecting, closed;
+    private boolean adsStarted, adsReady, loading, wanted, showing, pageReady, connecting, closed;
 
     DuckStore(MainActivity activity, WebView web) {
         this.activity = activity;
@@ -85,16 +90,22 @@ public final class DuckStore implements PurchasesUpdatedListener {
     }
 
     @JavascriptInterface public void privacy() {
-        activity.runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> startAds()));
+        activity.runOnUiThread(() -> UserMessagingPlatform.showPrivacyOptionsForm(activity, error -> {
+            ad = null;
+            if (wanted) result("none");
+            if (consent.canRequestAds()) { startAds(); load(); }
+        }));
     }
 
     @JavascriptInterface public void reward() {
         activity.runOnUiThread(() -> {
-            if (closed || showing) return;
+            if (closed || showing || wanted) return;
+            wanted = true;
+            if (!consent.canRequestAds()) { ad = null; result("none"); askConsent(); return; }
             if (ad != null && SystemClock.elapsedRealtime() - adLoadedAt < AD_LIFE_MS) { show(); return; }
             ad = null;
-            wanted = true;
-            if (!consent.canRequestAds()) { result("none"); askConsent(); return; }
+            adTimer.removeCallbacks(adTimeout);
+            adTimer.postDelayed(adTimeout, AD_WAIT_MS);
             startAds();
             load();
         });
@@ -132,15 +143,16 @@ public final class DuckStore implements PurchasesUpdatedListener {
     private void startAds() {
         if (adsStarted || closed || !consent.canRequestAds()) return;
         adsStarted = true;
-        new Thread(() -> MobileAds.initialize(activity, status -> activity.runOnUiThread(this::load))).start();
+        new Thread(() -> MobileAds.initialize(activity, status -> activity.runOnUiThread(() -> { adsReady = true; load(); }))).start();
     }
 
     private void load() {
-        if (closed || loading || ad != null || !consent.canRequestAds()) return;
+        if (closed || !adsReady || loading || ad != null || !consent.canRequestAds()) return;
         loading = true;
         RewardedAd.load(activity, BuildConfig.REWARD_UNIT, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
             @Override public void onAdLoaded(RewardedAd loaded) {
                 loading = false;
+                if (closed || !consent.canRequestAds()) { if (wanted) result("none"); return; }
                 ad = loaded;
                 adLoadedAt = SystemClock.elapsedRealtime();
                 if (wanted) show();
@@ -154,6 +166,8 @@ public final class DuckStore implements PurchasesUpdatedListener {
     }
 
     private void show() {
+        if (closed || !wanted || showing || ad == null || !consent.canRequestAds()) { if (wanted) result("none"); return; }
+        adTimer.removeCallbacks(adTimeout);
         RewardedAd video = ad;
         ad = null;
         wanted = false;
@@ -175,7 +189,10 @@ public final class DuckStore implements PurchasesUpdatedListener {
         video.show(activity, item -> earned[0] = true);
     }
 
+    private void expireAdWait() { if (wanted && !showing) result("none"); }
+
     private void result(String kind) {
+        adTimer.removeCallbacks(adTimeout);
         wanted = false;
         js("onAdResult('" + kind + "')");
     }
@@ -250,6 +267,7 @@ public final class DuckStore implements PurchasesUpdatedListener {
 
     void destroy() {
         closed = true;
+        adTimer.removeCallbacksAndMessages(null);
         billing.endConnection();
     }
 }
