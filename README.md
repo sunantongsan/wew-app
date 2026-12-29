@@ -41,10 +41,10 @@ Free gems: 50 at the start, 3 per goal (`GEM_Q`), 20/40/60 per town rank: about 
 (patch 168: 850 free against 660, so nobody ever ran short).
 Bot runs of the whole game: about 56 hours of clock time without videos, 2 hours with a video on every job (about 160 videos).
 
-## Sky (patch 170)
+## Sky (patches 170-171)
 
 A day lasts 10 minutes (about 3 of them night) and the weather changes every 2, both from the clock since `S.sky0`; the first five spells show every kind once.
-Weather only helps: sun +20% income, rain grows crops 30% faster, snow speeds popcorn and pillows 30%, wind makes ships 25% faster. Burglars prefer the night.
+It is only for show: income, growing, shipping and burglars never depend on it (patch 171 removed the bonuses).
 Drawing is in `drawSky`: one tint, lights (off when power is short), then rain, snow, wind or sun rays.
 
 ## Neighbours (patch 167)

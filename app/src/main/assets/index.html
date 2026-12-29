@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="170">
+<meta name="game-version" content="171">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
@@ -155,13 +155,13 @@ const fresh=()=>({v:4,coins:80,stock:{corn:0,popcorn:0,berry:0,jam:0,pillow:0,sn
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 const oldSave=S&&S.v<3,midSave=S&&S.v===3;{const f=fresh();S=Object.assign(f,S||{});for(const k of['stock','wins'])S[k]=Object.assign(fresh()[k],S[k])}
 /* ---------- sky: one day lasts 10 minutes, the weather changes every 2. Both follow the clock, counted from S.sky0 ----------
-   Weather only ever helps; there is nothing to lose by playing in the rain. */
+   It is only for show: nothing in the economy may depend on it. */
 let SKY0=S.sky0=S.sky0||now();
 const DAY=600000,SPELL=120000,FIRST=['clear','sun','rain','wind','snow'],SKIES=['clear','clear','sun','sun','sun','rain','rain','rain','wind','wind','snow','snow'];
 const hour=()=>Math.max(0,now()-SKY0)%DAY/DAY,isNight=()=>{const h=hour();return h>.62&&h<.95};
 const spell=()=>{const n=Math.max(0,Math.floor((now()-SKY0)/SPELL));if(n<5)return FIRST[n];let h=Math.imul(n+7,2654435761);h=Math.imul(h^h>>>15,2246822507);return SKIES[((h^h>>>13)>>>0)%SKIES.length]};
 const sky=()=>{const k=spell();return k==='sun'&&isNight()?'clear':k};
-const SKY={clear:['⛅','อากาศดี','Fair','อากาศกำลังสบาย','A pleasant day'],sun:['☀️','แดดจ้า','Sunny','แดดจ้า! คนออกมาเที่ยว รายได้ +20%','Sunny! Everyone is out. Income +20%'],rain:['🌧️','ฝนตก','Rain','ฝนตกแล้ว! ข้าวโพดกับเบอร์รี่โตไวขึ้น 30%','Rain! Corn and berries grow 30% faster'],wind:['🌬️','พายุลม','Windy','พายุลมมา! เรือที่ออกตอนนี้ถึงไวขึ้น 25%','Strong wind! Ships that leave now sail 25% faster'],snow:['❄️','หิมะตก','Snow','หิมะตก! ป๊อปคอร์นกับหมอนผลิตไวขึ้น 30%','Snow! Popcorn and pillows are made 30% faster'],night:['🌙','กลางคืน','Night','กลางคืนแล้ว ระวังโจรแมวนะ','Night time. Watch out for the cat burglar']};
+const SKY={clear:['⛅','อากาศดี','Fair','อากาศกำลังสบาย','A pleasant day'],sun:['☀️','แดดจ้า','Sunny','แดดจ้า! วันนี้น่าออกไปเดินเล่น','Sunny! A lovely day for a walk'],rain:['🌧️','ฝนตก','Rain','ฝนตกแล้ว! กางร่มกันเร็ว','Rain! Umbrellas up, everyone'],wind:['🌬️','พายุลม','Windy','พายุลมมา! จับหมวกไว้ให้ดี','Strong wind! Hold on to your hats'],snow:['❄️','หิมะตก','Snow','หิมะตก! หนาวจนขนฟูเลย','Snow! Time to fluff up those feathers'],night:['🌙','กลางคืน','Night','กลางคืนแล้ว เปิดไฟกันเถอะ','Night time. Lights on!']};
 const skyKey=()=>{const k=sky();return k==='clear'&&isNight()?'night':k};
 let home=null;/* my own town, kept aside while visiting a neighbour */
 function save(){const s=home||S;s.last=now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
@@ -169,10 +169,10 @@ const T=a=>Array.isArray(a)?a[S.lang]:a,L=(th,en)=>S.lang?en:th;
 const count=t=>B[t].deco?S.b.filter(b=>b.d===t).length:S.b.filter(b=>b.t===t).length;
 const up4=b=>!(b.w&&b.w.n),has=t=>B[t].deco?count(t)>0:S.b.some(b=>b.t===t&&up4(b)),pendingOf=f=>S.b.some(b=>b.w&&f(B[b.t],b));
 const room=b=>Math.round(B[b.t].home*(1+(b.lv-1)*.5)),pop=()=>2+S.guests+S.b.reduce((n,b)=>n+(B[b.t].home&&up4(b)?room(b):0),0),payers=()=>pop()-S.b.reduce((n,b)=>n+(b.br&&up4(b)&&B[b.t].home?room(b):0),0);
-const bonus=()=>(S.b[0].lv-1)*6+S.b.reduce((n,b)=>n+(B[b.t].up&&!b.br&&up4(b)?B[b.t].up*(1+(b.lv-1)*.5):0)+(b.d?B[b.d].up:0),0),gridOf=k=>Math.round(14+S.b.reduce((n,b)=>n+(B[b.t][k]&&!b.br&&up4(b)?B[b.t][k]*(1+(b.lv-1)*.6):0),0)),dry=k=>pop()>gridOf(k),tip=()=>(1+bonus()/100)*(dry('pw')?.75:1)*(dry('wt')?.75:1)*(boosted()?3:1)*(sky()==='sun'?1.2:1),boosted=()=>S.boost>now()||S.pass>now();
+const bonus=()=>(S.b[0].lv-1)*6+S.b.reduce((n,b)=>n+(B[b.t].up&&!b.br&&up4(b)?B[b.t].up*(1+(b.lv-1)*.5):0)+(b.d?B[b.d].up:0),0),gridOf=k=>Math.round(14+S.b.reduce((n,b)=>n+(B[b.t][k]&&!b.br&&up4(b)?B[b.t][k]*(1+(b.lv-1)*.6):0),0)),dry=k=>pop()>gridOf(k),tip=()=>(1+bonus()/100)*(dry('pw')?.75:1)*(dry('wt')?.75:1)*(boosted()?3:1),boosted=()=>S.boost>now()||S.pass>now();
 const ins=d=>typeof d.in[0]==='string'?[d.in]:d.in,full=d=>d.out!=='coin'&&S.stock[d.out]>=(d.in?15:d.out==='pillow'?20:40),hasIn=d=>!full(d)&&ins(d).every(([k,n])=>S.stock[k]>=n+(d.out==='snack'?4:0)),takeIn=d=>ins(d).forEach(([k,n])=>S.stock[k]-=n);
 const cost=k=>Math.round(B[k].c*(1+count(k)*B[k].g)),open4=k=>pop()>=B[k].pop,afford=k=>B[k].gem?S.gems>=B[k].gem:S.coins>=cost(k),pay=k=>{if(B[k].gem)S.gems-=B[k].gem;else S.coins-=cost(k)},wantItem=k=>B[k].item&&!count(k)&&!S.items[k];
-const HELP={rain:['corn','berry'],snow:['popcorn','washer']},time=b=>B[b.t].t*(1-.2*(b.lv-1))*((HELP[sky()]||[]).includes(b.t)?1/1.3:1),yieldOf=b=>b.t==='hall'?Math.max(1,Math.round(payers()*.95*tip())):B[b.t].out==='coin'?Math.round(B[b.t].q*tip()*(1+(b.lv-1)*.4)):B[b.t].q+(B[b.t].in?0:b.lv-1),capOf=b=>B[b.t].cap+(B[b.t].in?(b.lv-1)*2:0);
+const time=b=>B[b.t].t*(1-.2*(b.lv-1)),yieldOf=b=>b.t==='hall'?Math.max(1,Math.round(payers()*.95*tip())):B[b.t].out==='coin'?Math.round(B[b.t].q*tip()*(1+(b.lv-1)*.4)):B[b.t].q+(B[b.t].in?0:b.lv-1),capOf=b=>B[b.t].cap+(B[b.t].in?(b.lv-1)*2:0);
 /* ---------- sound ---------- */
 let AC;
 function snd(k){if(S.mute)return;try{AC=AC||new(window.AudioContext||webkitAudioContext);if(AC.state==='suspended')AC.resume();const t=AC.currentTime;
@@ -266,7 +266,7 @@ let prices={},watching=null;
 function watch(done){if(vip())return done();if(watching)return;watching=done;if(app){try{toast(L('กำลังโหลดวิดีโอ…','Loading video…'),6000);app.reward();return}catch(e){}}sampleAd()}
 window.onAdResult=k=>{const f=watching;watching=null;$('#toast').style.opacity=0;if(k==='earned'){if(f)f();save()}else toast(k==='closed'?L('ดูไม่จบ เลยยังไม่ได้รางวัล','Watch to the end to get the reward'):L('ตอนนี้ยังไม่มีวิดีโอ ลองใหม่อีกสักครู่','No video right now. Try again soon.'),3000)};
 function sampleAd(){let n=5;const e=$('#ad');e.classList.remove('hide');const f=()=>{e.innerHTML=`<div><img src="${ART.mayor}"><b>${L('โฆษณาตัวอย่าง','Sample ad')}</b><p>${L('รุ่นทดสอบ ยังไม่ใช่โฆษณาจริง','Test build. Not a real ad.')}</p><span>${n}</span></div>`;if(n--<=0){e.classList.add('hide');window.onAdResult('earned')}else setTimeout(f,1000)};f()}
-const perMin=()=>S.b.reduce((n,b)=>n+(B[b.t].out==='coin'&&!b.br&&up4(b)?yieldOf(b)*60/time(b):0),0)/(boosted()?3:1)/(sky()==='sun'?1.2:1),bagOf=m=>Math.max(100,Math.round(perMin()*m/10)*10);
+const perMin=()=>S.b.reduce((n,b)=>n+(B[b.t].out==='coin'&&!b.br&&up4(b)?yieldOf(b)*60/time(b):0),0)/(boosted()?3:1),bagOf=m=>Math.max(100,Math.round(perMin()*m/10)*10);
 function addBoost(){S.boost=Math.max(now(),S.boost)+10*60000;snd('win');confetti();toast(L('เมืองคึกคัก! รายได้ ×3 นาน 10 นาที','Boom time! Income ×3 for 10 minutes'),3000);hud();save()}
 function shopSheet(){const pr=x=>prices[x.id]||x.p,left=Math.ceil((S.pass-now())/86400000);sheet('shop',`<h2>${L('ร้านค้า','Shop')} <small><img src="${ART.ic_gem}" style="height:20px;vertical-align:-3px"> ${S.gems.toLocaleString()}</small></h2>`
  +(S.starter?'':`<div class="card gold"><img src="${ART.ic_gem}"><div><h3>${L('ชุดเริ่มต้น','Starter pack')}</h3><p>${L('ซื้อได้ครั้งเดียว','One time only')}<br><b>2,000</b> ${L('เพชร','gems')} · <b>3,000</b> ${L('เหรียญ','coins')} · ${L('บัตร ×3 นาน 3 วัน','×3 pass for 3 days')}</p></div><button class="btn y" data-a="buy" data-k="starter">${pr(STARTER)}</button></div>`)
@@ -381,7 +381,7 @@ let otab=0;
 const landOpen=i=>has('harbor')&&(!i||S.ex.n[i-1]>=3);
 function wantOf(i){if(!S.ex.o[i]){const g=GOODS.filter(k=>S.b.some(b=>B[b.t].out===k)||k==='corn'),big=g.slice(-3),w={},n=S.ex.n[i];for(let j=0;j<Math.min(2,big.length);j++){const k=big[(n+i+j*2+1)%big.length];w[k]=(w[k]||0)+Math.max(1,Math.round((2+i+Math.min(n,4)*.7)*({corn:2,berry:1.6,jam:.6,snack:.4,pillow:.7}[k]||1)))}let c=0;for(const k in w)c+=PRICE[k]*w[k];S.ex.o[i]={w,c:Math.round(c*LANDS[i].x)}}return S.ex.o[i]}
 const slot=()=>!S.ex.ship?'ship':has('airport')&&!S.ex.plane?'plane':null,away=i=>['ship','plane'].find(k=>S.ex[k]&&S.ex[k].i===i),canShip=i=>{const w=wantOf(i).w;return Object.keys(w).every(k=>S.stock[k]>=w[k])};
-function sail(i){const v=slot();if(!v||away(i)||!landOpen(i)||!canShip(i))return;const o=wantOf(i),h=S.b.find(b=>b.t==='harbor');for(const k in o.w)S.stock[k]-=o.w[k];const s=LANDS[i].s*(sky()==='wind'&&v==='ship'?.75:1)*(1-.25*(h.lv-1))*1000;S.ex[v]={i,c:Math.round(o.c*tip()),t0:now(),t1:now()+s};S.ex.o[i]=null;closeSheet();{const a=v==='plane'&&S.b.find(b=>b.t==='airport');cam.x=a?a.x:BOAT[0]-40;cam.y=a?a.y-60:BOAT[1]-150}snd('win');toast(L(`ส่งของไป${T(LANDS[i].n)}แล้ว!`,`Off to ${T(LANDS[i].n)}!`));step();hud();save()}
+function sail(i){const v=slot();if(!v||away(i)||!landOpen(i)||!canShip(i))return;const o=wantOf(i),h=S.b.find(b=>b.t==='harbor');for(const k in o.w)S.stock[k]-=o.w[k];const s=LANDS[i].s*(1-.25*(h.lv-1))*1000;S.ex[v]={i,c:Math.round(o.c*tip()),t0:now(),t1:now()+s};S.ex.o[i]=null;closeSheet();{const a=v==='plane'&&S.b.find(b=>b.t==='airport');cam.x=a?a.x:BOAT[0]-40;cam.y=a?a.y-60:BOAT[1]-150}snd('win');toast(L(`ส่งของไป${T(LANDS[i].n)}แล้ว!`,`Off to ${T(LANDS[i].n)}!`));step();hud();save()}
 let boostKey='';
 function boostTick(){const e=$('#boost'),show=S.q>=8&&!att&&!raid&&!moving,m=S.boost-now(),k=!show?'':vip()?'v':m>0?'m'+Math.ceil(m/1000):'o'+S.lang;if(k===boostKey)return;boostKey=k;e.className=!show?'hide':m>0||vip()?'on':'';e.innerHTML=vip()?'×3<small>PASS</small>':m>0?`×3<small>${Math.floor(m/60000)}:${String(Math.ceil(m/1000)%60).padStart(2,'0')}</small>`:`<small>▶ ${L('เหรียญ','Coins')}</small>×3`}
 function docked(){for(const v of['ship','plane'])arrive(v)}
@@ -449,7 +449,7 @@ const power=k=>(S.aid||0)+Math.round(S.b.reduce((n,b)=>{const d=B[b.t];return n+
 function repair(b){const c=Math.min(S.coins,Math.round((B[b.t].c||50)*.15));S.coins-=c;b.br=0;b.st=0;b.born=performance.now();snd('build');puff(b.x,b.y,12);toast(L('ซ่อมเสร็จแล้ว','Good as new')+(c?` -${c}`:''));hud();save()}
 function threatTick(dt){if(att)return fight(dt);if(open||moving||raid||!$('#say').classList.contains('hide'))return;
  for(const b of S.b)if(b.br&&(b.br-=dt)<=1)repair(b);
- const q=QUEST[S.q];if(!S.th){if(q.fight&&has(FOE[q.fight].def))S.th={k:q.fight,left:12};else if(!q.fight&&S.wins.gull){S.rest-=dt;if(S.rest<=0){const ks=Object.keys(FOE).filter(k=>S.wins[k]),k=isNight()&&S.wins.thief&&R()<.6?'thief':ks[R()*ks.length|0];S.th={k,left:k==='thief'?25:40}}}if(S.th){snd('stir');bar()}return}
+ const q=QUEST[S.q];if(!S.th){if(q.fight&&has(FOE[q.fight].def))S.th={k:q.fight,left:12};else if(!q.fight&&S.wins.gull){S.rest-=dt;if(S.rest<=0){const ks=Object.keys(FOE).filter(k=>S.wins[k]),k=ks[R()*ks.length|0];S.th={k,left:k==='thief'?25:40}}}if(S.th){snd('stir');bar()}return}
  S.th.left-=dt;if(S.th.left<=0)startFight(S.th.k)}
 function startFight(k){const is=[0,1,2].filter(i=>S.b.filter(b=>b.i===i&&b.t!=='hall').length>3),i=is.length?is[R()*is.length|0]:0,pool=S.b.filter(b=>b.i===i&&b.t!=='hall'&&!b.br&&up4(b)&&!B[b.t].def).sort((a,b)=>b.x-b.y*.3-(a.x-a.y*.3));if(!pool.length){S.th=null;S.rest=60;return}
  const thief=k==='thief';if(thief)pool.unshift(S.b[0]);const need=needOf(k),max=need*10,n=k==='gull'?Math.min(7,2+(need/2|0)):1;att={k,need,hp:max,max,t:0,broke:0,over:0,fire:0,units:[]};
