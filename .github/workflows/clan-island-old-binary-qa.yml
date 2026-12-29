@@ -1,0 +1,30 @@
+name: Isolated prior binary rollback compatibility
+on:
+  push:
+    branches: ['wip/duck-clans-island-war-server']
+    paths:
+      - 'tests/clan-island-old-binary.cjs'
+      - '.github/workflows/clan-island-old-binary-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  old-binary:
+    if: github.ref == 'refs/heads/wip/duck-clans-island-war-server'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 6f9577086274adfe721dd71fa8dcffd9dd758033
+          path: previous-binary
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node scripts/prepare-raid-engine.cjs && node previous-binary/scripts/prepare-raid-engine.cjs
+      - name: Synthetic database only
+        run: DUCK_LEGACY_CHECKOUT="$PWD/previous-binary" node --test tests/clan-island-old-binary.cjs
