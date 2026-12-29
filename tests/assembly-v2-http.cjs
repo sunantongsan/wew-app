@@ -16,6 +16,7 @@ const extended={...legacy,assemblyVersion:1,makers:{...legacy.makers,maker6:[0,0
  const token=randomBytes(32).toString('hex'),targetToken=randomBytes(32).toString('hex'),uid=k=>createHash('sha256').update('duck-war-v1:'+k).digest('hex');
  const call=async (op,data,k=token)=>{const r=await fetch('http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/'+op,{method:'POST',headers:{Authorization:'Bearer '+k},body:JSON.stringify(data)});return {status:r.status,json:await r.json()};};
  try{
+  const health=await fetch('http://127.0.0.1:'+app.server.address().port+'/duck-war/v1/health');assert.equal((await health.json()).assemblyVersion,1);
   assert.equal((await call('uploadBase',legacy)).status,200);
   const old=app.store.player(uid(token));
   assert.equal((await call('uploadBase',extended)).status,200);
