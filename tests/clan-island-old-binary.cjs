@@ -120,12 +120,17 @@ test('expired reserved war drains exactly once before quiescent old-binary rollb
     assert.equal(war.status,'active');
     s.islandInventorySave('u1',{honey:0,troops:{fork:42}});
     const loan=s.islandWithdraw('u1',{nonce:'expiry-loan',k:'fork',qty:20,purpose:'attack'},t);
+    const quotaBefore=s.islandState('u1',{},t);
+    assert.equal(quotaBefore.war.quota,2); // level 1 permits two attacks per day
+    assert.equal(quotaBefore.war.remaining,quotaBefore.war.quota);
+    assert.equal(quotaBefore.limits.remaining,0); // one daily support trip already reserved
     const request={nonce:'expiry-ticket',army:{fork:40}},ticket=s.islandWarStart('u1',request,t);
     assert.equal(ticket.battle.islandLoan,loan.id);
     const deadline=t+ticket.remaining,expired=deadline+1;
     assert(deadline<war.end);
     assert.equal(s.islandInventory('u1').troops.fork,2);
-    assert.equal(s.islandState('u1',{},t).war.remaining,0);
+    const remainingAfterStart=quotaBefore.war.remaining-1;
+    assert.equal(s.islandState('u1',{},t).war.remaining,remainingAfterStart);
     const normal=s.sql('SELECT * FROM players ORDER BY id').all();
     s.db.close();s=new RaidStore(file,{islands:true});
     // The maintenance expiry path, not a fabricated battle result.
@@ -142,11 +147,16 @@ test('expired reserved war drains exactly once before quiescent old-binary rollb
     assert.equal(s.islandInventory('u1').troops.fork,42);
     const state=s.islandState('u1',{},expired+2);
     assert.equal(state.limits.stock,80);assert.equal(state.limits.outstanding,0);
-    assert.equal(state.war.remaining,0);assert.equal(state.limits.remaining,0);
+    assert.equal(state.war.remaining,remainingAfterStart);assert.equal(state.limits.remaining,0);
     s.apply(ticket.id,null,expired+3);
     assert.deepEqual(s.islandWarFinish('u1',{id:ticket.id},expired+4),result);
     assert.equal(s.islandInventory('u1').troops.fork,42);
-    assert.equal(s.islandState('u1',{},expired+4).limits.stock,80);
+    const afterRetry=s.islandState('u1',{},expired+4);
+    assert.equal(afterRetry.limits.stock,80);
+    assert.equal(afterRetry.limits.outstanding,0);
+    assert.equal(afterRetry.war.remaining,remainingAfterStart);
+    assert.equal(afterRetry.limits.remaining,0);
+    assert.equal(result.participated,false);
     assert.equal(s.sql('SELECT count(*) n FROM clan_island_attacks WHERE result IS NULL OR input IS NOT NULL').get().n,0);
     assert.equal(s.sql('SELECT count(*) n FROM clan_island_loans WHERE closed=0').get().n,0);
     assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),normal);
