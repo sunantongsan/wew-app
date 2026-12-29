@@ -15,9 +15,9 @@ const legacy={...make(),maker:[10,13,16,4],makers:{maker2:[10,13,16,4,0,62,0],ma
 db.uploadBase('old',legacy,t);const saved=db.player('old');assert.deepEqual(saved.maker,legacy.maker);assert.deepEqual(saved.makers,legacy.makers);
 const next={...legacy,assemblyVersion:1,makers:{...legacy.makers}};
 for(let i=1;i<=19;i++)next.makers['maker'+(i+3)]=[10,13,16,4,i%8,[60,62,66][i%3],0,i];
-next.makers.maker6=[10,13,16,4,0,60,0,1];
-next.makers.maker7=[10,13,16,47,0,62,0,2];
-next.makers.maker8=[10,13,16,3,0,66,0,4];
+next.makers.maker6=[0,0,0,4,0,60,0,1];
+next.makers.maker7=[0,0,0,47,0,62,0,2];
+next.makers.maker8=[0,0,0,3,0,66,0,4];
 next.makers.maker480=[10,13,16,4,0,0,0,1];
 db.uploadBase('old',next,t);const upgraded=db.player('old');assert.deepEqual(upgraded.makers,next.makers);assert.deepEqual(upgraded.maker,legacy.maker);assert.deepEqual(upgraded.res,saved.res);assert.deepEqual(upgraded.layout,saved.layout);
 for(const bad of [
@@ -36,13 +36,13 @@ const request={...flags,assemblyVersion:1,army,fitness:{fork:1,sling:2,thief:3},
 assert.throws(()=>db.startAttack('old',{...request,assemblyVersion:0},t));
 assert.throws(()=>db.startAttack('old',{...request,army:{maker6:cap+1}},t));
 assert.throws(()=>db.startAttack('old',{...request,army:{maker479:1}},t));
-const raid=db.startAttack('old',request,t);assert.equal(raid.battle.assemblyVersion,1);assert.deepEqual(raid.battle.army,army);
+const raid=db.startAttack('old',request,t);assert.throws(()=>db.startAttack('old',{...request,assemblyVersion:0},t));assert.throws(()=>db.uploadBase('old',{seq:0},t));assert.throws(()=>db.finishAttack('old',{id:raid.id,events:[],ticks:0},t));assert.equal(raid.battle.assemblyVersion,1);assert.deepEqual(raid.battle.army,army);
 assert.deepEqual(raid.battle.fitness,{maker6:1,maker7:2,maker8:3});
 const f=field.FIELDS[raid.battle.field.map],spot=i=>[f.beach[(i*31)%f.beach.length]%f.size+.5,Math.floor(f.beach[(i*31)%f.beach.length]/f.size)+.5];
 // full camp deployment, three branches in the same battle. Queue all on the beach at tick zero.
 const events=Object.entries(army).flatMap(([k,n])=>Array.from({length:n},(_,i)=>({t:0,k,x:spot(i)[0],y:spot(i)[1]})));
 const ticks=1000,elapsed=60000,r=replay(raid.battle,events,ticks,elapsed);
 assert.deepEqual(replay(raid.battle,events,ticks,elapsed),r);assert(r.pct>0);
-db.finishAttack('old',{id:raid.id,events,ticks},t+elapsed);db.apply(raid.id,r,t+elapsed);
+db.finishAttack('old',{id:raid.id,events,ticks,assemblyVersion:1},t+elapsed);db.apply(raid.id,r,t+elapsed);
 if(process.env.ASSEMBLY_FIXTURE)fs.writeFileSync(process.env.ASSEMBLY_FIXTURE,JSON.stringify({battle:raid.battle,events,ticks,result:r}));
 db.db.close();fs.rmSync(dir,{recursive:true});console.log('PASS assembly v2: 19 body profiles, over five designs, ID 480, unchanged legacy save, invalid protocol rejected, durable restart, full camp '+cap+' troops and deterministic three-branch replay '+JSON.stringify(r));

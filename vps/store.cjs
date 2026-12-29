@@ -167,9 +167,10 @@ class RaidStore {
   }
   uploadBase(uid,d,t) {
     let p=this.sql(`SELECT medals,locked lockedUntil,json_extract(state,'$.active') active,
-      json_extract(state,'$.seq') seq,COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq')) hqMedalLevel FROM players WHERE id=?`).get(uid);
+      json_extract(state,'$.seq') seq,json_extract(state,'$.assemblyVersion') assemblyVersion,COALESCE(json_extract(state,'$.hqMedalLevel'),json_extract(state,'$.hq')) hqMedalLevel FROM players WHERE id=?`).get(uid);
     if(!p && !d.layout) return {needBase:true};
     if(!p) p={isBot:false,medals:0,shieldUntil:0,lockedUntil:0,seq:0};
+    if(p.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนซิงก์ฐาน');
     if(p.active) return {recover:p.active};
     if(p.lockedUntil>t) return {locked:true};
     if(p.seq!==(d.seq||0)) return {needReports:true};
@@ -305,7 +306,7 @@ class RaidStore {
     return this.atomic(()=>{
       const old=this.sql('SELECT * FROM attacks WHERE id=?').get(id);
       if(old){
-        if(old.target===d.target && old.expires>t && old.submitted===null) return {id,battle:JSON.parse(old.battle),remaining:old.expires-t};
+        if(old.target===d.target && old.expires>t && old.submitted===null){const battle=JSON.parse(old.battle);if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนกู้การบุก');return {id,battle,remaining:old.expires-t};}
         reject('การบุกครั้งนี้สิ้นสุดแล้ว');
       }
       if(this.sql('SELECT 1 FROM attacks WHERE input IS NOT NULL LIMIT 1 OFFSET 63').get())
@@ -342,9 +343,10 @@ class RaidStore {
   }
   finishAttack(uid,d,t) {
     if(typeof d.id!=='string') reject('รหัสการบุกไม่ถูกต้อง',400);
-    const row=this.sql('SELECT owner,result,submitted,expires FROM attacks WHERE id=?').get(d.id);
+    const row=this.sql('SELECT owner,result,submitted,expires,battle FROM attacks WHERE id=?').get(d.id);
     if(!row||row.owner!==uid) reject('ไม่พบการบุกของฐานนี้',404);
-    if(row.result) return JSON.parse(row.result);
+    if(row.result){const result=JSON.parse(row.result);if(result.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนยืนยันผลบุก');return result;}
+    if(JSON.parse(row.battle).assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนยืนยันผลบุก');
     if(row.submitted===null) {
       const expired=t>=row.expires;
       if(!expired && (!Array.isArray(d.events)||d.events.length>5000||!Number.isInteger(d.ticks)||d.ticks<0||d.ticks>7201)) reject('ข้อมูลผลการบุกไม่ถูกต้อง',400);
@@ -400,6 +402,7 @@ class RaidStore {
         this.sql('INSERT INTO raid_videos(ticket,attack,issued) VALUES(?,?,?)').run(result.videoTicket,id,t);
       }
       if(timely) this.allianceSettle(a.owner,a.target,battle,sim||{});
+      if(battle.assemblyVersion===1)result.assemblyVersion=1;
       this.sql('UPDATE attacks SET result=?,input=NULL,battle=NULL WHERE id=?').run(JSON.stringify(result),id);
     });
   }
