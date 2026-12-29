@@ -23,4 +23,7 @@ for(const gun of [90,91,92]){
 for(const f of require('./fixtures/starter-duck.json')){
   const r=replay(f.battle,f.events,f.ticks,1e7);assert.deepEqual(JSON.parse(JSON.stringify(r)),f.result);assert(r.pct>0);out.push([f.battle.maker[3],r.stars,r.pct]);
 }
+// Ordinary troops carrying the same weapons.
+for(const f of require('./fixtures/armed-troops.json'))assert.deepEqual(JSON.parse(JSON.stringify(replay(f.battle,f.events,f.ticks,1e7))),f.result);
+for(const k of ['fork','sling','giant'])for(const i of ['seed','sticks','bigfork'])assert(field.U[field.WEAPONS?field.WEAPONS[k][i].unit:k+'_'+i].hidden);
 db.db.close();fs.rmSync(dir,{recursive:true});console.log('PASS starter duck: hq '+hq+', camp '+space+' '+JSON.stringify(out));
