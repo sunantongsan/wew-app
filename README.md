@@ -31,13 +31,15 @@
 
 เกมต้องเล่นง่าย: แกนหลักคือการสร้างเมืองและสร้างป้อมรับภัย แตะอย่างเดียว ไม่มีแพ้ถาวร แถบภารกิจพาไปขั้นถัดไปได้เสมอ ข้อความสั้น 1–2 ประโยค ทุกอย่างที่ให้ทำต้องมีเหตุผลในเรื่อง
 
-## Construction time (patches 167-168)
+## Construction time and gems (patches 167-169)
 
-Things that cost up to 60 coins take 4-10 seconds, so the first minutes stay quick. Above that a job takes `cost ^ 0.9` seconds, at most
-8 hours; defences take 40% of that (`workSec`, `siteSec`). Time runs while the game is closed, and a building keeps working during an upgrade.
-Two builder ducks work at once; a third and fourth cost 800 and 1,600 gems. Gems finish a job (`hurry`: 1.2 x minutes ^ 0.8), a video takes
+Things that cost up to 60 coins take 4-10 seconds, so the first minutes stay quick. Above that a job takes `cost ^ 1.1` seconds, at most
+12 hours; defences take 40% of that (`workSec`, `siteSec`). Time runs while the game is closed, and a building keeps working during an upgrade.
+Two builder ducks work at once; a third and fourth cost 800 and 1,600 gems. Gems finish a job (`hurry`: 5 x minutes ^ 0.8, at least 5), a video takes
 off 30 minutes and can be repeated. The Mayor teaches gems, videos and the x3 button once each (`teach`), with the first gem finish and the first x3 free.
-Bot runs of the whole game: about 21 hours of clock time without videos, 76 minutes with a video on every job, 45 with x3 as well.
+Free gems: 50 at the start, 3 per goal (`GEM_Q`), 20/40/60 per town rank: about 305 in the whole game, while finishing every job would cost about 6,750
+(patch 168: 850 free against 660, so nobody ever ran short).
+Bot runs of the whole game: about 56 hours of clock time without videos, 2 hours with a video on every job (about 160 videos).
 
 ## Neighbours (patch 167)
 

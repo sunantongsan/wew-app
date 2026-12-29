@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="168">
+<meta name="game-version" content="169">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
@@ -151,7 +151,7 @@ const NOTE={
 const LANDS=[{n:['ญี่ปุ่น','Japan'],f:'🇯🇵',x:1.4,s:35},{n:['อียิปต์','Egypt'],f:'🇪🇬',x:1.55,s:45},{n:['ฝรั่งเศส','France'],f:'🇫🇷',x:1.75,s:60},{n:['บราซิล','Brazil'],f:'🇧🇷',x:1.95,s:70},{n:['อเมริกา','the USA'],f:'🇺🇸',x:2.2,s:80},{n:['ดวงจันทร์','the Moon'],f:'🌙',x:3.2,s:100}];
 /* ---------- state ---------- */
 let S;
-const fresh=()=>({v:4,coins:80,stock:{corn:0,popcorn:0,berry:0,jam:0,pillow:0,snack:0},items:{},b:[{id:1,t:'hall',i:0,c:0,r:0,lv:1}],nid:2,orders:[],oid:1,q:0,raids:0,sold:0,solved:0,taxed:0,guests:0,tier:0,wins:{gull:0,cat:0,wave:0,thief:0},ex:{n:[0,0,0,0,0,0],o:[],ship:null,plane:null},gems:100,boost:0,pass:0,last:0,receipts:[],starter:0,men:2,net:{got:[],new:0},th:null,rest:35,tr:null,trAt:0,trN:0,hats:[],seen:[],isles:[],lang:/^th/i.test(navigator.language||'th')?0:1,mute:0,intro:0});
+const fresh=()=>({v:4,coins:80,stock:{corn:0,popcorn:0,berry:0,jam:0,pillow:0,snack:0},items:{},b:[{id:1,t:'hall',i:0,c:0,r:0,lv:1}],nid:2,orders:[],oid:1,q:0,raids:0,sold:0,solved:0,taxed:0,guests:0,tier:0,wins:{gull:0,cat:0,wave:0,thief:0},ex:{n:[0,0,0,0,0,0],o:[],ship:null,plane:null},gems:50,boost:0,pass:0,last:0,receipts:[],starter:0,men:2,net:{got:[],new:0},th:null,rest:35,tr:null,trAt:0,trN:0,hats:[],seen:[],isles:[],lang:/^th/i.test(navigator.language||'th')?0:1,mute:0,intro:0});
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 const oldSave=S&&S.v<3,midSave=S&&S.v===3;{const f=fresh();S=Object.assign(f,S||{});for(const k of['stock','wins'])S[k]=Object.assign(fresh()[k],S[k])}
 let home=null;/* my own town, kept aside while visiting a neighbour */
@@ -218,7 +218,7 @@ function step(){const t=now();let ch=works(t);
  if(has('market'))while(S.orders.length<3)S.orders.push(newOrder(t));
  if(!S.tr&&S.trAt&&t>S.trAt){S.tr={k:S.trN%TROUBLE.length};S.trN++;snd('quack')}
  if(!S.trAt&&has('fountain'))S.trAt=t+3000;
- const k=tierOf();if(k>S.tier&&calm()){S.tier=k;snd('win');confetti();const c=k*100;S.coins+=c;S.gems+=k*50;say(null,`<b>${T(TIER[k].slice(1))}!</b><br>${[,L('ถนนดินกลายเป็นถนนหิน แล้วมีรถวิ่งแล้ว','Dirt tracks are now stone streets, and cars have arrived.'),L('ปูถนนทั้งเมืองแล้ว! นี่คือเมืองจริงๆ','Every street is paved. This is a real city!'),L('ไม่มีใครเชื่อว่าเริ่มจากหม้อใบเดียว','Nobody would believe it began with one pot.')][k]}<br>+${c} ${L('เหรียญ','coins')} · +${k*50} ${L('เพชร','gems')}`,[[L('ก๊าบ!','Quack!')]]);ch=true}
+ const k=tierOf();if(k>S.tier&&calm()){S.tier=k;snd('win');confetti();const c=k*100;S.coins+=c;S.gems+=k*20;say(null,`<b>${T(TIER[k].slice(1))}!</b><br>${[,L('ถนนดินกลายเป็นถนนหิน แล้วมีรถวิ่งแล้ว','Dirt tracks are now stone streets, and cars have arrived.'),L('ปูถนนทั้งเมืองแล้ว! นี่คือเมืองจริงๆ','Every street is paved. This is a real city!'),L('ไม่มีใครเชื่อว่าเริ่มจากหม้อใบเดียว','Nobody would believe it began with one pot.')][k]}<br>+${c} ${L('เหรียญ','coins')} · +${k*20} ${L('เพชร','gems')}`,[[L('ก๊าบ!','Quack!')]]);ch=true}
  if(ch)hud()}
 const tierOf=()=>TIER.reduce((k,t,i)=>pop()>=t[0]?i:k,0);
 function newOrder(t){const can=['corn'];if(has('popcorn'))can.push('popcorn','popcorn');if(has('berry'))can.push('berry');if(has('jam'))can.push('jam','jam');if(has('washer'))can.push('pillow');
@@ -231,13 +231,13 @@ function deputy(dt){const a=S.b.find(b=>b.t==='assist'&&!b.br&&up4(b));if(!a||at
  if(a.lv>1){const o=S.orders.find(canSend);if(o&&open!=='order'){for(const g in o.w)S.stock[g]-=o.w[g];S.coins+=Math.round(o.c*tip());S.sold++;S.orders.splice(S.orders.indexOf(o),1);S.orders.push(newOrder(now()));fly('coin',sx(a.x),sy(a.y),4,'#pcoin');hud()}}
  if(a.lv>2){const b=S.b.find(b=>b.br);if(b)repair(b)}}
 /* ---------- building takes time: seconds for the first few, then minutes, then hours. This is what gems and videos are for ---------- */
-const men=()=>S.men-S.b.filter(b=>b.w).length,workSec=c=>c<=60?Math.max(4,Math.round(c/6)):Math.round(Math.min(28800,c**.9)/5)*5,siteSec=(k,c)=>Math.round(workSec(c)*(B[k].def?.4:1)),leftOf=b=>Math.max(0,Math.ceil((b.w.e-now())/1000)),hurry=b=>Math.max(2,Math.ceil(1.2*(leftOf(b)/60)**.8));
+const men=()=>S.men-S.b.filter(b=>b.w).length,workSec=c=>c<=60?Math.max(4,Math.round(c/6)):Math.round(Math.min(43200,c**1.1)/5)*5,siteSec=(k,c)=>Math.round(workSec(c)*(B[k].def?.4:1)),leftOf=b=>Math.max(0,Math.ceil((b.w.e-now())/1000)),hurry=b=>Math.max(5,Math.ceil(5*(leftOf(b)/60)**.8));
 const tfmt=s=>s<60?s+L(' วิ','s'):s<3600?(s/60|0)+':'+String(s%60).padStart(2,'0')+L(' นาที',' min'):(s/3600|0)+L(' ชม. ','h ')+(s%3600/60|0)+L(' นาที','m');
 function startWork(b,c,n){const t=siteSec(b.t,c);b.w={e:now()+t*1000,t,n}}
 function works(t){let ch=false;if(home)return ch;for(const b of S.b)if(b.w){if(b.w.e>t+b.w.t*1000)b.w.e=t+b.w.t*1000;if(b.w.e<=t){finishWork(b);ch=true}}if(ch){syncDucks();save()}return ch}
 function finishWork(b){const n=b.w.n;delete b.w;if(!n)b.lv++;b.st=0;b.born=performance.now();snd('build');puff(b.x,b.y,20);
  if(n===2){pend=1;setTimeout(()=>{pend=0;storyT=performance.now()+2500;ducks.forEach(d=>d.hop=1);say(pic1(b.t),T(STORY[b.t][1]),[[L('ดีใจจัง','Hooray')]])},600)}else if(!open)toast((n?L('สร้างเสร็จแล้ว: ','Finished: '):L('อัปเกรดเสร็จแล้ว: ','Upgraded: '))+T(B[b.t].n))}
-const MEN=[800,1600];
+const MEN=[800,1600],GEM_Q=3;/* free gems per goal: kept small so that finishing a job stays a choice */
 /* the Mayor shows each helper once, with the first try free */
 let teachT=0;const jobs=()=>S.b.filter(b=>b.w).sort((a,b)=>b.w.e-a.w.e);
 function teach(){if(!calm()||performance.now()<teachT||S.q<5)return;const b=jobs()[0],k=x=>S.seen.includes(x),mark=x=>{S.seen.push(x);teachT=performance.now()+45000;save()};
@@ -330,7 +330,7 @@ function tell(k){say(duckPic(),T(STORY[k][0]),[wantItem(k)?[L('ไปยืม�
 const wish=()=>{const k=QUEST[S.q].card;return k&&STORY[k]&&wantItem(k)&&open4(k)&&S.seen.includes(k)?k:null};
 function quest(){const q=QUEST[S.q],k=q.card;
  if(k&&STORY[k]&&open4(k)&&!done(q)&&!S.seen.includes(k)&&!S.items[k]&&calm()){S.seen.push(k);save();snd('quack');tell(k)}
- if(done(q)){S.q++;storyT=performance.now()+2500;S.coins+=q.c;S.gems+=10;snd('win');toast(L('ภารกิจสำเร็จ +','Goal done +')+q.c.toLocaleString()+L(' เหรียญ +10 เพชร',' coins +10 gems'));
+ if(done(q)){S.q++;storyT=performance.now()+2500;S.coins+=q.c;S.gems+=GEM_Q;snd('win');toast(L('ภารกิจสำเร็จ +','Goal done +')+q.c.toLocaleString()+L(` เหรียญ +${GEM_Q} เพชร`,` coins +${GEM_Q} gems`));
   if(k==='bulb')setTimeout(()=>{confetti();say(null,L('ไฟติดแล้ว! ไกลออกไป หน้าต่างบ้านหลังใหญ่กะพริบไฟตอบกลับมาสามครั้ง เขามองเห็นเมืองของเราแล้ว','It is lit! Far away, a window in the big house blinks back three times. Someone can see our city now.'),[[L('ดีใจจัง','Hooray')]])},900);hud();save()}}
 const canBuild=k=>open4(k)&&count(k)<B[k].max&&afford(k)&&!wantItem(k)&&(B[k].deco?S.b.some(b=>!b.d):!!freeLot());
 function tryBuild(k){if(canBuild(k))quickBuild(k)}
