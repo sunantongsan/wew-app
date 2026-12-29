@@ -41,6 +41,13 @@ Free gems: 50 at the start, 3 per goal (`GEM_Q`), 20/40/60 per town rank: about 
 (patch 168: 850 free against 660, so nobody ever ran short).
 Bot runs of the whole game: about 56 hours of clock time without videos, 2 hours with a video on every job (about 160 videos).
 
+## Tourists (patch 172)
+
+From the ninth goal on, a boat brings three ducks to the pier, 12 minutes after the last one left; it waits until the player welcomes it. They ask for 2 or 3
+buildings the town already has, the Mayor walks them there, and they leave a box: coins (3 minutes of income) 55%, 5 gems 25% (at most 3 times a day), or the rare
+souvenir of their country 20% (always in the first box). A video triples it. If the video fails, the box stays. Souvenirs are `sv_*` in `B`, counted in `S.sv`, placed as decor.
+Code: `S.tour` (saved), `T9` (what is on screen), `tourTick`, `rollGift`, `openGift`.
+
 ## Sky (patches 170-171)
 
 A day lasts 10 minutes (about 3 of them night) and the weather changes every 2, both from the clock since `S.sky0`; the first five spells show every kind once.

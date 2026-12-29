@@ -1,6 +1,6 @@
 """Models and renders the Duck Village sprites.
 
-    pip install bpy==5.1.2 pillow
+    pip install bpy==5.1.2 (or 5.3.1) pillow
     python art/duck/duckville.py [name ...]      # no names = everything
 """
 import math, sys
@@ -247,6 +247,58 @@ def boat():
     mesh('sail',[(-.78,0,.55),(.78,0,.55),(0,0,1.75),(0,-.5,.6),(0,.5,.6)],[(0,3,2),(3,1,2),(0,2,4),(4,2,1)],'rubber')
     mesh('st',[(-.36,-.30,.86),(0,-.46,.86),(.36,-.30,.86),(.29,-.27,1.06),(0,-.40,1.06),(-.29,-.27,1.06)],[(0,1,4,5),(1,2,3,4)],'red')
 
+def tourboat():
+    """a bathtub ferry with a striped awning"""
+    o=lathe('hull',[(.55,0),(.8,.1),(1.0,.45),(1.06,.8),(1.0,.8),(.9,.46),(.01,.42)],'porc'); o.scale=(1.75,.95,1)
+    o=torus('rim',(0,0,.8),1.03,.07,'teal'); o.scale=(1.75,.95,1)
+    o=lathe('wl',[(.86,.17),(.93,.3),(.965,.34),(.89,.16)],'red'); o.scale=(1.76,.96,1)
+    for x in(-.95,.95):
+        for y in(-.55,.55): rod('po',(x,y,.7),(x,y,1.85),.05,'wood')
+    for i in range(6): box('aw',(-1.0+i*.4,0,1.92),(.4,1.45,.12),'red' if i%2 else 'rubber',.03); box('fr',(-1.0+i*.4,-.73,1.8),(.36,.05,.22),'red' if i%2 else 'rubber',.03)
+    torus('ring',(-.35,-1.02,.5),.2,.075,'beak',(math.pi/2,0,0)); torus('ring2',(.45,-1.0,.5),.2,.075,'rubber',(math.pi/2,0,0))
+    rod('fp',(1.6,0,.8),(1.6,0,2.1),.035,'wood'); mesh('fl',[(1.6,0,2.1),(1.6,0,1.65),(2.2,0,1.88)],[(0,1,2)],'gold')
+    for x in(-.6,.1): box('se',(x,.1,.62),(.3,1.1,.1),'woodl',.03)
+def giftbox(opened=False):
+    box('b',(0,0,.62),(1.7,1.7,1.2),'red',.12); box('r1',(0,0,.62),(.34,1.74,1.22),'gold',.04); box('r2',(0,0,.62),(1.74,.34,1.22),'gold',.04)
+    j=S.joint('lid',(0,0,1.32) if not opened else (.55,.75,1.75))
+    if opened: j.rotation_euler=(-.75,.5,0); ball('gl',(0,0,1.22),(1.45,1.45,.3),'lit'); [ball('st',(.45*math.cos(i*1.26),.45*math.sin(i*1.26),1.4+.12*(i%3)),(.3,)*3,('gold','teal','pink','lav','lit')[i]) for i in range(5)]
+    box('l',(0,0,0),(1.9,1.9,.34),'redd',.09,j); box('l1',(0,0,.01),(.36,1.94,.35),'gold',.04,j); box('l2',(0,0,.01),(1.94,.36,.35),'gold',.04,j)
+    for q in(-1,1): o=torus('bw',(q*.3,0,.36),.25,.1,'gold',(math.pi/2,q*.5,0),j); o.scale=(1.15,.8,1)
+    ball('k',(0,0,.28),(.3,)*3,'sun',j)
+def plinth(m='silver'):
+    lathe('pl',[(.5,0),(.52,.06),(.46,.12),(.44,.2),(.01,.2)],m)
+def sv_lantern():
+    plinth('stone'); rod('p',(-.34,.1,.2),(-.34,.1,1.9),.055,'redd'); rod('a',(-.42,.1,1.8),(.3,.1,1.8),.05,'redd')
+    lathe('la',[(.16,.72),(.34,.84),(.42,1.12),(.34,1.4),(.16,1.52)],'red',(.12,.1,0)); torus('t',(.12,.1,1.53),.17,.045,'black'); torus('b',(.12,.1,.71),.17,.045,'black')
+    for z,R in((.9,.385),(1.12,.425),(1.34,.385)): torus('q',(.12,.1,z),R,.018,'gold')
+    rod('ts',(.12,.1,.7),(.12,.1,.45),.05,'gold',end=.02)
+def sv_pyramid():
+    lathe('sd',[(.62,0),(.64,.06),(.55,.1),(.01,.1)],'sand'); mesh('py',[(-.52,-.52,.1),(.52,-.52,.1),(.52,.52,.1),(-.52,.52,.1),(0,0,1.0)],[(0,1,4),(1,2,4),(2,3,4),(3,0,4)],'gold').rotation_euler.z=.25
+    mesh('tp',[(-.17,-.17,.74),(.17,-.17,.74),(.17,.17,.74),(-.17,.17,.74),(0,0,1.08)],[(0,1,4),(1,2,4),(2,3,4),(3,0,4)],'sun').rotation_euler.z=.25
+    box('d',(.1,-.45,.24),(.2,.2,.28),'bark',.02).rotation_euler.z=.25
+def sv_tower():
+    plinth('stone')
+    for x in(-1,1):
+        for y in(-1,1): line('lg',[(x*.4,y*.4,.2),(x*.24,y*.24,.7),(x*.12,y*.12,1.25),(x*.03,y*.03,1.95)],.055,'pink')
+    for z,w in((.7,.66),(1.25,.4),(1.8,.2)): box('dk',(0,0,z),(w,w,.09),'red',.03)
+    for q in(-1,1): line('ar',[(-.36,q*.36,.32),(-.2,q*.33,.52),(0,q*.32,.6),(.2,q*.33,.52),(.36,q*.36,.32)],.035,'pink')
+    rod('sp',(0,0,1.9),(0,0,2.2),.03,'pink'); ball('ht',(0,0,2.25),(.17,)*3,'gold')
+def sv_toucan():
+    plinth('stone'); rod('p',(0,0,.2),(0,0,.8),.08,'wood'); rod('br',(-.45,0,.8),(.45,0,.8),.07,'wood'); ball('lf',(.46,-.02,.86),(.3,.16,.1),'grassy'); ball('lf2',(-.46,-.02,.86),(.3,.16,.1),'grassy')
+    ball('b',(0,.06,1.2),(.56,.6,.8),'black'); ball('bb',(0,-.14,1.32),(.42,.34,.46),'rubber'); ball('h',(0,-.05,1.66),(.5,.5,.46),'black'); ball('tl',(0,.3,.82),(.2,.16,.5),'red')
+    k=ball('bk',(0,-.46,1.6),(.24,.74,.28),'beak'); k.rotation_euler.x=.22; ball('bt',(0,-.8,1.53),(.16,.18,.18),'red')
+    for q in(-1,1): ball('er',(q*.17,-.22,1.72),(.2,.12,.2),'teal'); ball('e',(q*.18,-.275,1.72),(.1,.07,.11),'black'); ball('ft',(q*.12,-.06,.86),(.14,.2,.08),'gold'); ball('w',(q*.27,.1,1.2),(.12,.42,.56),'coal')
+def sv_liberty():
+    plinth('stone'); lathe('dr',[(.36,.2),(.34,.4),(.27,.95),(.01,1.0)],'teal'); ball('w',(0,0,.85),(.62,.56,.56),'teal'); ball('h',(0,-.05,1.34),(.56,.52,.52),'teal'); ball('bk',(0,-.36,1.28),(.26,.28,.1),'gold')
+    for q in(-1,1): ball('e',(q*.12,-.29,1.4),(.09,.06,.12),'black')
+    for i in range(7): a=math.pi*i/6; rod('r',(.24*math.cos(a),0,1.48+.1*math.sin(a)),(.44*math.cos(a),0,1.52+.38*math.sin(a)),.05,'gold',end=.01)
+    rod('ar',(.24,0,.95),(.46,0,1.62),.09,'teal'); rod('to',(.46,0,1.56),(.48,0,1.82),.06,'gold',end=.12); ball('fl',(.48,0,1.96),(.2,.2,.32),'lit')
+def sv_rocket():
+    lathe('mo',[(.6,0),(.62,.08),(.5,.18),(.01,.2)],'silver'); [ball('cr',(.42*math.cos(a),.42*math.sin(a),.15),(.2,.2,.08),'stone') for a in(.4,2.2,4.1,5.2)]
+    lathe('bd',[(.2,.42),(.34,.62),(.38,1.05),(.3,1.45)],'rubber'); lathe('ns',[(.305,1.44),(.18,1.78),(.01,2.0)],'red'); torus('rg',(0,0,1.44),.3,.035,'gold')
+    for i in range(3): a=TAU*i/3-.9; rod('fn',(.3*math.cos(a),.3*math.sin(a),.8),(.52*math.cos(a),.52*math.sin(a),.2),.1,'red',end=.05)
+    rod('w1',(.17,-.27,1.08),(.21,-.35,1.08),.17,'gold'); rod('w2',(.18,-.29,1.08),(.225,-.375,1.08),.12,'blue2'); rod('fi',(0,0,.44),(0,0,.16),.16,'lit',end=.03)
+
 # ---------- characters ----------
 def duck(view='front',frame=0,hat=None,mayor=False,carry=False,sit=False):
     """frame 0-7 walk cycle; geometry built around the origin facing -Y and turned by view."""
@@ -290,6 +342,20 @@ def duck(view='front',frame=0,hat=None,mayor=False,carry=False,sit=False):
     if hat=='guard':
         lathe('cp',[(.5,.24),(.52,.3),(.6,.46),(.56,.56),(.01,.62)],'navy',parent=h); ball('vz',(0,-.5,.27),(.6,.42,.08),'black',h); ball('bd',(0,-.52,.42),(.2,.08,.2),'gold',h)
         ball('vs',(0,.02,.78),(1.16,1.2,.72),'navy',b); ball('vb',(-.22,-.58,.86),(.16,.08,.18),'gold',b)
+    if hat in('t1','t2','t3'):
+        t=S.joint('tilt',(0,.1,.1),h); t.rotation_euler.x=-.34
+    if hat=='t1':
+        lathe('st',[(.74,.26),(.76,.3),(.5,.36),(.47,.62),(.36,.72),(.01,.74)],'sun',parent=t); torus('rb',(0,0,.42),.49,.06,'red',(0,0,0),t)
+        for i in range(9): a=TAU*i/9; ball('lei',(.43*math.cos(a),-.06+.43*math.sin(a),1.12),(.24,)*3,('pink','rubber','lav')[i%3],b)
+    if hat=='t2':
+        lathe('cp',[(.53,.2),(.55,.28),(.47,.52),(.25,.66),(.01,.69)],'blue2',parent=t); ball('vz',(0,-.58,.27),(.66,.6,.09),'rubber',t); ball('bt',(0,0,.7),(.13,)*3,'rubber',t)
+        box('cam',(0,-.72,.78),(.46,.2,.32),'black',.05,b); rod('ln',(0,-.8,.78),(0,-.92,.78),.12,'silver',b); box('pk',(0,.62,.98),(.72,.42,.72),'red',.12,b)
+    if hat=='t3':
+        lathe('sh',[(.8,.2),(.82,.25),(.54,.36),(.5,.58),(.34,.68),(.01,.7)],'pink',parent=t); torus('rb',(0,0,.42),.52,.06,'rubber',(0,0,0),t)
+        for i in range(5): a=TAU*i/5; ball('fl',(.42+.09*math.cos(a),-.38,.44+.09*math.sin(a)),(.13,.1,.13),'red',t)
+        ball('fc',(.42,-.44,.44),(.1,)*3,'gold',t)
+        for q in(-1,1): ball('g',(q*.23,-.48,.12),(.4,.12,.32),'redd',h); ball('gg',(q*.17,-.545,.2),(.1,.03,.06),'rubber',h)
+        rod('br',(-.1,-.5,.16),(.1,-.5,.16),.03,'redd',h)
     if hat=='shades':
         for s in(-1,1): ball('g',(s*.23,-.47,.12),(.4,.14,.3),'black',h); ball('gg',(s*.17,-.545,.18),(.1,.03,.05),'rubber',h)
         rod('br',(-.1,-.5,.16),(.1,-.5,.16),.03,'black',h); 
@@ -742,9 +808,12 @@ JOBS['boat']=(boat,.6,3.4,220)
 for n,f in(('teapot',teapot),('sneaker',sneaker),('popcorn',popcorn),('jam',jam),('market',market),('bulb',bulb)): JOBS['it_'+n]=((lambda f=f:f(True)),.95,4.0,200)
 for k in('corn','popcorn','berry','jam','coin','heart'): JOBS['ic_'+k]=((lambda k=k:icon(k)),.95,2.15,128)
 JOBS['cat0']=(lambda:cat(False),.8,4.4,460); JOBS['cat1']=(lambda:cat(True),1.0,4.4,460)
-for tag,hat,mayor in(('n',None,False),('m',None,True),('muffs','muffs',False),('sock','sock',False),('shades','shades',False),('a','assist',False),('g','guard',False)):
+for tag,hat,mayor in(('n',None,False),('m',None,True),('muffs','muffs',False),('sock','sock',False),('shades','shades',False),('a','assist',False),('g','guard',False),('t1','t1',False),('t2','t2',False),('t3','t3',False)):
     for v in('front','back'):
         for fr in range(8): JOBS[f'dk_{tag}_{v}_{fr}']=((lambda v=v,fr=fr,hat=hat,mayor=mayor:duck(v,fr,hat,mayor)),1.16,2.75,150)
+for n,f,h,sp in[('tourboat',tourboat,1.0,5.2)]: JOBS[n]=(f,h,sp,340)
+JOBS['gift0']=(lambda:giftbox(False),.95,3.6,260); JOBS['gift1']=(lambda:giftbox(True),1.2,4.2,300)
+for n in('lantern','pyramid','tower','toucan','liberty','rocket'): JOBS['sv_'+n]=(globals()['sv_'+n],1.05,2.9,190)
 def kshot():
     S.materials.clear(); sc=S.studio((0,2,0),(0,-7,11),15,512); sc.cycles.samples=32; sc.cycles.use_denoising=True; sc.view_settings.view_transform='Standard'
     for o in [o for o in bpy.data.objects if o.type=='LIGHT']: bpy.data.objects.remove(o)
