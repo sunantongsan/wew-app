@@ -40,3 +40,5 @@ Do not merge, deploy, or submit until every release gate below is checked. The a
 
 ## Owner-approved icon (2026-12-29)
 - Owner explicitly approved the exact new image. Use `release/store-screenshots/approved-icon.png` (512x512; SHA256 8792724e7dc421cf9b7f0b27a5b47bd38bd83b58b9bfdf41ea87e6028886d4c9), unchanged for Play listing. Launcher density assets and adaptive icon are faithful size/framing conversions of the same image; no alternate artwork. No repeated icon approval needed. All other release gates remain required.
+
+- CI run 52488140359: migration, gameplay simulation and five device viewports passed; the first tourist welcome dialog intercepted a menu click on a later viewport. Add a genuine Later action, test defer/reopen visitor, and schedule the next fixture tourist later for deterministic viewport checks. Re-run full QA; no test bypass or public deploy before success.

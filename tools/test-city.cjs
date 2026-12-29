@@ -78,8 +78,15 @@ for(const lang of ['en','th']){
  await p.evaluate(()=>{closeSheet();otab=1;orderSheet()});await p.screenshot({path:`release/screenshots/${lang}-03-trade.png`});
  await p.evaluate(()=>{closeSheet();tab=3;buildSheet()});await p.screenshot({path:`release/screenshots/${lang}-04-defense.png`});
 }
-// Device-size/rotation checks on the same persistent city, including older compact phones.
-await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');S.lang=1;S.coins=132600;S.gems=26000;hud();save()});
+// Exercise the first tourist dialog itself: a player can defer it without losing the visitor.
+await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');later.length=0;storyT=0;pend=0;S.lang=1;S.tour={n:0,at:now()-1,st:-1};newTour();T9={p:'dock',q:0,t:0,g:[],l:null};tourTick(0)});
+await p.locator('#say button').filter({hasText:'Later'}).click();
+assert(await p.evaluate(()=>T9.p==='dock'&&T9.told&&$('#say').classList.contains('hide')),'deferring tourist preserves docked boat');
+await p.locator('#tour').click();
+assert(await p.evaluate(()=>T9.p==='meet'),'visitor can be welcomed later');
+// Device-size/rotation checks use a saved city with the next tourist due later, so unrelated
+// timed event dialogs cannot intercept the actual pointer clicks made by the layout test.
+await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');later.length=0;T9=null;S.tour={n:1,at:now()+REST,st:-1};tourBar();S.lang=1;S.coins=132600;S.gems=26000;hud();save()});
 const identity=await p.evaluate(()=>JSON.stringify([S.nid,S.legacyPotDuck,S.receipts,S.gems]));
 for(const [width,height] of [[320,568],[360,640],[412,915],[568,320],[800,1280],[1280,800],[1024,600],[1080,1920]]){
  await p.setViewportSize({width,height});

@@ -621,7 +621,7 @@ function tourTick(dt){if(home){T9=null;return tourBar()}
   if(V.st>0&&ducks[0]){ducks[0].x=PIER[1][0]+24;ducks[0].y=PIER[1][1]-10}}
  const m=ducks[0],X=T9;X.t+=dt;if(!m)return;
  if(X.p==='sail'){X.q=Math.max(0,X.q-dt/4.5);if(!X.q){X.p='dock';X.t=0;snd('stir')}}
- if(X.p==='dock'&&!V.n&&!X.told&&calm()){X.told=1;say(null,L('มีเรือ<b>นักท่องเที่ยว</b>มาเยี่ยมหมู่บ้านเรา!<br>ไปต้อนรับ แล้วพาชมที่ที่เขาอยากดูกัน ก่อนกลับเขามีของขวัญให้ด้วย','A boat of <b>tourists</b> is here!<br>Welcome them and show them what they want to see. They leave a gift before they go.'),[[L('ไปต้อนรับ','Welcome them'),tourGo]])}
+ if(X.p==='dock'&&!V.n&&!X.told&&calm()){X.told=1;say(null,L('มีเรือ<b>นักท่องเที่ยว</b>มาเยี่ยมหมู่บ้านเรา!<br>ไปต้อนรับ แล้วพาชมที่ที่เขาอยากดูกัน ก่อนกลับเขามีของขวัญให้ด้วย','A boat of <b>tourists</b> is here!<br>Welcome them and show them what they want to see. They leave a gift before they go.'),[[L('ไปต้อนรับ','Welcome them'),tourGo],[L('ไว้ทีหลัง','Later')]])}
  if(X.p==='off'){X.q+=dt/4.5;if(X.q>=1){T9=null;V.st=-1;V.at=now()+REST;save()}}
  /* the Mayor walks in front, everyone else keeps behind the one before */
  if(X.path&&X.path.length){const a=X.p==='leave'?X.g[0]:m;let left=(X.p==='meet'?330:150)*dt;while(left>0&&X.path.length){const[x,y]=X.path[0],dx=x-a.x,dy=y-a.y,l=Math.hypot(dx,dy);if(l>1){a.dir=dx>0?1:-1;a.back=dy<-.15*l?1:0}if(l<=left){a.x=x;a.y=y;left-=l;X.path.shift()}else{a.x+=dx/l*left;a.y+=dy/l*left;left=0}}a.f=(a.f+dt*13)%8;a.hop=0;if(X.p==='walk')cam.x+=(a.x-cam.x)*Math.min(1,dt*2.5),cam.y+=(a.y-40-cam.y)*Math.min(1,dt*2.5);if(!X.path.length)tourThere()}
