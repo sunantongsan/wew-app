@@ -31,7 +31,12 @@ android {
         }
     }
     buildTypes {
-        debug { signingConfig signingConfigs.test }
+        debug {
+            signingConfig signingConfigs.test
+            // Never request live ads from a debug build, even if -PduckPlay=true.
+            manifestPlaceholders = [admobAppId: 'ca-app-pub-3940256099942544~3347511713']
+            buildConfigField 'String', 'REWARD_UNIT', '"ca-app-pub-3940256099942544/5224354917"'
+        }
     }
     sourceSets.main {
         manifest.srcFile 'app/src/main/AndroidManifest.xml'
@@ -45,6 +50,13 @@ dependencies {
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // QA only until Meta property, consent and all platform checks are verified.
+    implementation 'com.google.ads.mediation:facebook:6.22.1.0'
     implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
     implementation 'com.android.billingclient:billing:9.1.0'
+}
+
+// Keep the existing Google Mobile Ads SDK; avoid pulling in a second SDK via mediation.
+configurations.configureEach {
+    exclude group: 'com.google.android.libraries.ads.mobile.sdk', module: 'ads-mobile-sdk'
 }
