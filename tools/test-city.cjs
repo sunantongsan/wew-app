@@ -58,7 +58,7 @@ await p.evaluate(()=>{S.lang=0;hud();setSheet()});await p.screenshot({path:'rele
 // Representative mid-game QA fixture; real renderer, no production data or user account.
 const advanced=await p.evaluate(()=>{
  const checks=[],chk=(n,v)=>{if(!v)throw Error(n);checks.push(n)};
- closeSheet();$('#say').classList.add('hide');later.length=0;S.mute=1;S.coins=25000;S.gems=300;S.q=31;S.intro=1;S.sold=1;S.isles=[1,2];S.guests=10;S.stock={corn:80,popcorn:40,berry:40,jam:40,pillow:40,snack:20};
+ closeSheet();$('#say').classList.add('hide');later.length=0;S.seen=Array.from(new Set([...S.seen,'t_gem','t_vid','t_x3']));S.mute=1;S.coins=25000;S.gems=300;S.q=31;S.intro=1;S.sold=1;S.isles=[1,2];S.guests=10;S.stock={corn:80,popcorn:40,berry:40,jam:40,pillow:40,snack:20};
  const types=['teapot','teapot','carton','carton','mug','mug','corn','corn','popcorn','market','battery','faucet','toaster','berry','jam','assist','books','guard','sling','yarn','sponge','washer','harbor','fountain'];
  for(const k of types){const l=freeLot();if(!l)throw Error('no free lot');const b={id:S.nid++,t:k,lv:1,ready:B[k].out?1:0,st:0,born:0,sq:0};seat(b,l);S.b.push(b)}
  syncDucks();S.tier=tierOf();S.q=QUEST.length-1;S.rest=99999;
@@ -78,6 +78,11 @@ for(const lang of ['en','th']){
  await p.evaluate(()=>{closeSheet();otab=1;orderSheet()});await p.screenshot({path:`release/screenshots/${lang}-03-trade.png`});
  await p.evaluate(()=>{closeSheet();tab=3;buildSheet()});await p.screenshot({path:`release/screenshots/${lang}-04-defense.png`});
 }
+// Test the first ×3 tutorial separately from viewport regression: a mid-game fixture has normally seen it.
+await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');later.length=0;S.lang=1;S.seen=S.seen.filter(k=>k!=='t_x3');S.pass=0;S.boost=0;teachT=0;storyT=0;pend=0;teach()});
+await p.locator('#say button').filter({hasText:'Turn on ×3'}).click();
+assert(await p.evaluate(()=>S.boost>now()&&S.seen.includes('t_x3')),'first free boost tutorial works');
+await p.evaluate(()=>{S.boost=0;save()});
 // Exercise the first tourist dialog itself: a player can defer it without losing the visitor.
 await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');later.length=0;storyT=0;pend=0;S.lang=1;S.tour={n:0,at:now()-1,st:-1};newTour();T9={p:'dock',q:0,t:0,g:[],l:null};tourTick(0)});
 await p.locator('#say button').filter({hasText:'Later'}).click();
