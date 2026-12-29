@@ -18,8 +18,12 @@ jobs:
       - run: pip install pillow
       - run: python tools/build.py
       - run: node tools/test-migration.cjs
-      - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium firefox webkit
       - run: mkdir -p release/screenshots && node tools/test-city.cjs
+      - run: python tools/build.py --web && node tools/test-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with: {name: DuckVillage-browser-qa, path: release/web/index.html}
       - name: Store graphics from supplied game art
         run: |
           python - <<'PY'

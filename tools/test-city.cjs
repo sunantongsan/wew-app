@@ -96,7 +96,7 @@ for(const [width,height] of [[320,568],[360,640],[412,915],[568,320],[800,1280],
   assert.deepEqual(layout.clipped,[],'HUD clipped '+width+'x'+height+' language '+lang);
   assert.equal(layout.identity,identity,'save identity changed during resize');
   for(const selector of ['#bbuild','#border','#bshop','#bset']){
-   await p.locator(selector).click();await p.locator('#sheet').waitFor({state:'visible'});
+   await p.locator(selector).click();await p.locator('#sheet').waitFor({state:'visible'});await p.waitForTimeout(260);
    const sheet=await p.locator('#sheet').boundingBox();
    assert(sheet&&sheet.x>=-1&&sheet.y>=-1&&sheet.x+sheet.width<=width+1&&sheet.y+sheet.height<=height+1,'sheet clipped '+selector+' '+width+'x'+height);
    await p.evaluate(()=>closeSheet());

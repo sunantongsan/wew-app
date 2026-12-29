@@ -29,5 +29,11 @@ def main():
     if '/*__ASSETS__*/' not in html: sys.exit('src/game.html has no /*__ASSETS__*/ marker')
     html = html.replace('/*__ASSETS__*/', 'const ART='+json.dumps(art)+';\nconst META='+(SPR/'meta.json').read_text()+';\nconst MASK='+json.dumps(grass(SPR/'terrain.webp'))+';')
     OUT.write_text(html, encoding='utf-8')
+    if '--web' in sys.argv:
+        web = ROOT/'release/web/index.html'
+        web.parent.mkdir(parents=True, exist_ok=True)
+        web_html = html.replace('<head>', '<head><meta name="browser-release" content="1">', 1)
+        web_html = re.sub(r"const NET='[^']+',NKEY='[^']+';", "const NET='',NKEY='';", web_html, count=1)
+        web.write_text(web_html, encoding='utf-8')
     print(OUT.name, len(html)//1024, 'KB', 'version', re.search(r'game-version" content="(\d+)"', html).group(1))
 if __name__ == '__main__': main()
