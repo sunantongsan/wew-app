@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="172">
+<meta name="game-version" content="173">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
@@ -738,6 +738,11 @@ function townSheet(){const N=S.net,l=nb.list,wait=`<p class="note">${nb.bad?L('�
  sheet('town',`<h2>${L('เพื่อนบ้าน','Neighbours')}</h2><div class="tabs" style="grid-template-columns:repeat(3,1fr)">${[L('แอบไปหยิบ','Sneak out'),L('เพื่อน','Friends'),L('ประวัติ','History')].map((t,i)=>`<button data-a="ttab" data-k="${i}" class="${i===ttab?'on':''}">${t}</button>`).join('')}</div>`+h)}
 $('#shade').addEventListener('focusin',e=>{if(e.target.id==='fcode')$('#shade').classList.add('typing')});
 /* a list that counts down must not redraw under a finger, or the tap is lost */
+/* A tap that opens a window must not press that window as well: the phone sends the click of the same tap to whatever is under the finger by then,
+   so windows closed at once. A window only takes clicks from fingers that went down on it. (detail 0 is a keyboard or a script) */
+let downOn=null;const layerOf=e=>e.target.closest?e.target.closest('#shade,#say'):null;
+addEventListener('pointerdown',e=>{downOn=layerOf(e)},true);
+addEventListener('click',e=>{const o=layerOf(e);if(o&&e.detail&&o!==downOn){e.stopPropagation();e.preventDefault()}},true);
 let press=0;$('#shade').addEventListener('pointerdown',()=>press=1);for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>press=0,60),true);
 async function townTap(a,k,t){if(a[0]!=='t'||a==='tab')return;
  if(a==='ttab'){$('#shade').classList.remove('typing');ttab=+k;if(ttab===2){S.net.new=0;hud()}townSheet();if(ttab<2)load()}
