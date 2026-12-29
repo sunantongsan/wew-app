@@ -59,6 +59,54 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;touch-actio
 #visit{position:fixed;inset:0;pointer-events:none}#visit .head{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));text-align:center;background:#4a2f22d8;color:#fff;border-radius:16px;padding:9px;font-weight:700;font-size:16px;line-height:1.45}#visit .head b{color:#ffd76a}
 #visit .foot{position:absolute;left:10px;right:10px;bottom:calc(16px + env(safe-area-inset-bottom));background:#fff7e3;border-radius:22px;padding:11px;pointer-events:auto;box-shadow:0 5px 0 #c99a5b;display:grid;gap:9px}
 #visit .row{display:flex;gap:7px;justify-content:center;align-items:center;font-weight:800;min-height:34px}#visit .row img{height:25px;vertical-align:middle}#visit .spot{background:#ffc93a;box-shadow:0 4px 0 #c47f14;border-radius:14px;flex:1 1 0;max-width:86px;height:58px;font-size:16px;white-space:nowrap}#visit .spot:disabled{opacity:.35;box-shadow:none}
+
+/* Compact phones and landscape tablets: preserve usable controls and the canvas on resize. */
+#top .pill{min-width:0;flex-shrink:0}
+#top #xp{min-width:36px;flex:1 1 60px}
+#xp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+#bar .big span{max-width:100%;overflow-wrap:anywhere;line-height:1.15}
+@media(max-width:380px){
+ #top{left:5px;right:5px;gap:3px}
+ #top .pill{font-size:12px;padding-right:5px;gap:3px}
+ #top .pill img{max-width:22px;height:22px}
+ #top #pduck{height:24px!important}
+ #top #xp span{padding-left:3px;font-size:11px}
+ #top .sm{min-width:30px;padding:0 5px}
+ #stock{left:5px;right:5px;gap:3px}
+ #stock div,#stock button{height:26px;font-size:12px;padding-right:5px}
+ #stock img{width:20px;height:20px}
+ #threat{top:calc(145px + env(safe-area-inset-top));max-width:95%}
+ #boost{top:calc(210px + env(safe-area-inset-top))}
+ #bar{gap:5px;padding:0 5px}
+ .big{font-size:12px;height:68px;border-radius:15px}
+ .big img{height:40px}
+ #goal button{font-size:13px}
+ .tabs button{font-size:12px}
+ .card>img{width:59px;height:59px}
+}
+@media(orientation:landscape) and (max-height:600px){
+ #top{left:12px;right:12px;max-width:740px;margin:auto}
+ #stock{left:12px;right:12px;justify-content:center}
+ #boost{top:calc(102px + env(safe-area-inset-top));width:56px;height:56px}
+ #threat{left:10px;transform:none;top:calc(104px + env(safe-area-inset-top));max-width:42%;white-space:normal}
+ #threat img,#tour img{height:32px;width:36px}
+ #tour{left:10px;transform:none;bottom:auto;top:calc(166px + env(safe-area-inset-top));max-width:42%;white-space:normal}
+ #toast{top:calc(94px + env(safe-area-inset-top));max-width:50%}
+ #bar{bottom:calc(8px + env(safe-area-inset-bottom));gap:8px}
+ .big{height:52px;font-size:13px;border-radius:15px;padding-bottom:4px}
+ .big img{height:32px;margin-top:-9px}
+ #goal{bottom:calc(67px + env(safe-area-inset-bottom));left:18%;right:18%}
+ #goal button{padding:5px 9px;font-size:13px}
+ #goal img{height:30px;width:30px}
+ #sheet{max-height:94%;padding-top:10px}
+ #say{padding-bottom:calc(12px + env(safe-area-inset-bottom));overflow:auto}
+ #say>img{height:min(26vh,140px);margin-bottom:-12px}
+ #say .box{font-size:14px;padding:10px;line-height:1.35;max-height:70vh;overflow:auto}
+ #say .row{margin-top:7px}
+ #visit .foot{gap:4px;padding:6px}
+ #visit .spot{height:42px}
+ #ad img{height:min(130px,35vh)}
+}
 </style></head><body>
 <canvas id="c"></canvas>
 <div id="hud"><div id="top"><div class="pill"><img id="pcoin"><span id="coins"></span></div><div class="pill" id="xp"><i></i><span id="lvl"></span></div><div class="pill"><img id="pduck" style="height:32px"><span id="ducks"></span></div><button class="pill" id="pgem"><img id="pgemi"><span id="gems"></span></button><button class="pill sm" id="bset" aria-label="settings">⚙</button></div>

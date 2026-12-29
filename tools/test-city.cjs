@@ -78,5 +78,32 @@ for(const lang of ['en','th']){
  await p.evaluate(()=>{closeSheet();otab=1;orderSheet()});await p.screenshot({path:`release/screenshots/${lang}-03-trade.png`});
  await p.evaluate(()=>{closeSheet();tab=3;buildSheet()});await p.screenshot({path:`release/screenshots/${lang}-04-defense.png`});
 }
+// Device-size/rotation checks on the same persistent city, including older compact phones.
+await p.evaluate(()=>{closeSheet();$('#say').classList.add('hide');S.lang=1;S.coins=132600;S.gems=26000;hud();save()});
+const identity=await p.evaluate(()=>JSON.stringify([S.nid,S.legacyPotDuck,S.receipts,S.gems]));
+for(const [width,height] of [[320,568],[360,640],[412,915],[568,320],[800,1280],[1280,800],[1024,600],[1080,1920]]){
+ await p.setViewportSize({width,height});
+ for(const lang of [1,0]){
+  await p.evaluate(lang=>{S.lang=lang;closeSheet();$('#say').classList.add('hide');hud()},lang);
+  await p.waitForTimeout(150);
+  const layout=await p.evaluate(()=>{
+   const inBounds=el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};
+   const visible=e=>getComputedStyle(e).display!=='none';
+   const els=[...document.querySelectorAll('#top .pill,#stock > *,#bar .big,#goal button,#boost')].filter(visible);
+   return {canvas:cv.clientWidth===innerWidth&&cv.clientHeight===innerHeight,clipped:els.filter(e=>!inBounds(e)).map(e=>e.id||e.textContent),identity:JSON.stringify([S.nid,S.legacyPotDuck,S.receipts,S.gems])};
+  });
+  assert(layout.canvas,'canvas resize '+width+'x'+height);
+  assert.deepEqual(layout.clipped,[],'HUD clipped '+width+'x'+height+' language '+lang);
+  assert.equal(layout.identity,identity,'save identity changed during resize');
+  for(const selector of ['#bbuild','#border','#bshop','#bset']){
+   await p.locator(selector).click();await p.locator('#sheet').waitFor({state:'visible'});
+   const sheet=await p.locator('#sheet').boundingBox();
+   assert(sheet&&sheet.x>=-1&&sheet.y>=-1&&sheet.x+sheet.width<=width+1&&sheet.y+sheet.height<=height+1,'sheet clipped '+selector+' '+width+'x'+height);
+   await p.evaluate(()=>closeSheet());
+  }
+ }
+ await p.screenshot({path:'release/screenshots/compat-'+width+'x'+height+'.png'});
+ console.log('PASS device viewport:',width,height,'Thai and English, HUD, menus, canvas and save identity');
+}
 console.log('final page errors:',errs);assert.equal(errs.length,0);
 await browser.close();server.close();})().catch(e=>{console.error(e);server.close();process.exit(1)});

@@ -40,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [24, 34, 35, 36]
+        api: [24, 28, 30, 34, 35, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -70,5 +70,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && matrix.api == 34
         with:
-          name: DuckVillage-118-unsigned-qa
+          name: DuckVillage-119-unsigned-qa
           path: build/outputs/bundle/release/*.aab

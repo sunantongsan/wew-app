@@ -15,12 +15,25 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-/** This is a fixture, not a live account. Use a real 117 -> 118 install test before release, too. */
+/** This is a fixture, not a live account. Use a real 117 -> 119 install test before release, too. */
 @RunWith(AndroidJUnit4.class)
 public class LegacyUpgradeTest {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private static final String OLD = "{\"level\":49,\"stars\":{\"1\":3,\"2\":2},\"bonus\":5,\"spent\":3,\"pots\":[\"silver\",\"gold\"],\"outfits\":[\"chef\"]}";
     private final AtomicReference<WebView> oldView = new AtomicReference<>();
+
+    @Test public void testOrientationNotRequired() throws Exception {
+        Context target = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.pm.PackageManager pm = target.getPackageManager();
+        android.content.pm.PackageInfo pkg = pm.getPackageInfo(target.getPackageName(), android.content.pm.PackageManager.GET_CONFIGURATIONS);
+        if (pkg.reqFeatures != null) for (android.content.pm.FeatureInfo f : pkg.reqFeatures) {
+            if ("android.hardware.screen.portrait".equals(f.name) || "android.hardware.screen.landscape".equals(f.name)) {
+                assertEquals("Screen orientation must not be a device filter",0,f.flags & android.content.pm.FeatureInfo.FLAG_REQUIRED);
+            }
+        }
+        android.content.pm.ActivityInfo info = pm.getActivityInfo(new android.content.ComponentName(target, MainActivity.class),0);
+        assertEquals("Activity must support device orientation",android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED,info.screenOrientation);
+    }
 
     @Test public void testLegacyOriginArchiveAndReadOnly() throws Exception {
         Instrumentation inst = InstrumentationRegistry.getInstrumentation();

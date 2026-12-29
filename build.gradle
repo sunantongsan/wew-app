@@ -12,8 +12,8 @@ android {
         minSdk 24
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         targetSdk 36
-        versionCode (play ? 118 : 7)
-        versionName (play ? '6.0.0' : '0.5.0')
+        versionCode (play ? 119 : 7)
+        versionName (play ? '6.0.1' : '0.5.0')
     }
     // test builds use Google's public sample IDs; -PadmobAppId=... -PadmobRewardId=... override either
     def admobApp = providers.gradleProperty('admobAppId').getOrElse(play ? 'ca-app-pub-4585492700643566~3340769116' : 'ca-app-pub-3940256099942544~3347511713')
