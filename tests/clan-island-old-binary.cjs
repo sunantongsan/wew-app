@@ -100,3 +100,71 @@ test('same staged binary resumes a reserved war ticket and pending replay from i
     assert.deepEqual(recover(s),recover(backup));
   }finally{try{s?.db.close();}catch{}try{backup?.db.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('expired reserved war drains exactly once before quiescent old-binary rollback',()=>{
+  assert(legacyRoot,'Missing isolated legacy checkout');
+  const {RaidStore:OldStore}=require(path.join(legacyRoot,'vps/store.cjs'));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-expired-war-rollback-'));
+  const file=path.join(dir,'synthetic.sqlite');
+  const t=Date.UTC(2026,11,28,9);
+  let s=new RaidStore(file,{islands:true});
+  try{
+    for(let i=0;i<6;i++)s.put('u'+i,{...bot(406,t),isBot:false,name:'Synthetic '+i,visitKey:('0000000000000000000000000000000'+i).slice(-32),lockedUntil:0,onlineUntil:t-1000});
+    const a=s.allianceCreate('u0',{name:'Expiry A'},t).alliance,b=s.allianceCreate('u3',{name:'Expiry B'},t).alliance;
+    for(const i of [1,2])s.allianceJoin('u'+i,{id:a.id},t);
+    for(const i of [4,5])s.allianceJoin('u'+i,{id:b.id},t);
+    s.islandInventorySave('u0',{honey:0,troops:{fork:80}});
+    s.islandDonate('u0',{nonce:'expiry-donation',k:'fork',qty:80},t);
+    assert.equal(s.islandWarQueue('u0',{size:3},t).status,'queued');
+    const war=s.islandWarQueue('u3',{size:3},t);
+    assert.equal(war.status,'active');
+    s.islandInventorySave('u1',{honey:0,troops:{fork:42}});
+    const loan=s.islandWithdraw('u1',{nonce:'expiry-loan',k:'fork',qty:20,purpose:'attack'},t);
+    const request={nonce:'expiry-ticket',army:{fork:40}},ticket=s.islandWarStart('u1',request,t);
+    assert.equal(ticket.battle.islandLoan,loan.id);
+    const deadline=t+ticket.remaining,expired=deadline+1;
+    assert(deadline<war.end);
+    assert.equal(s.islandInventory('u1').troops.fork,2);
+    assert.equal(s.islandState('u1',{},t).war.remaining,0);
+    const normal=s.sql('SELECT * FROM players ORDER BY id').all();
+    s.db.close();s=new RaidStore(file,{islands:true});
+    // The maintenance expiry path, not a fabricated battle result.
+    s.expire(expired);
+    const job=s.nextJob();
+    assert.equal(job.id,ticket.id);
+    assert.deepEqual(JSON.parse(job.input),{ticks:0,events:[]});
+    assert(job.submitted>=job.expires);
+    s.db.close();s=new RaidStore(file,{islands:true});
+    assert.equal(s.nextJob().id,ticket.id);
+    s.apply(ticket.id,null,expired+1);
+    const result=s.islandWarFinish('u1',{id:ticket.id},expired+2);
+    assert.equal(result.expired,true);assert.equal(result.verified,false);assert.equal(result.points,0);
+    assert.equal(s.islandInventory('u1').troops.fork,42);
+    const state=s.islandState('u1',{},expired+2);
+    assert.equal(state.limits.stock,80);assert.equal(state.limits.outstanding,0);
+    assert.equal(state.war.remaining,0);assert.equal(state.limits.remaining,0);
+    s.apply(ticket.id,null,expired+3);
+    assert.deepEqual(s.islandWarFinish('u1',{id:ticket.id},expired+4),result);
+    assert.equal(s.islandInventory('u1').troops.fork,42);
+    assert.equal(s.islandState('u1',{},expired+4).limits.stock,80);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_attacks WHERE result IS NULL OR input IS NOT NULL').get().n,0);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_loans WHERE closed=0').get().n,0);
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),normal);
+    const afterWar=war.end+1;
+    assert.equal(s.islandState('u1',{},afterWar).war.status,'ended');
+    assert.throws(()=>s.islandWarClaim('u1',{id:war.id},afterWar),/ต้องเข้าร่วม/);
+    const islandRows=db=>Object.fromEntries(db.sql("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'clan_island_%' ORDER BY name").all().map(({name})=>[name,db.sql('SELECT * FROM "'+name.replaceAll('"','""')+'" ORDER BY rowid').all()]));
+    const before=islandRows(s);
+    s.db.close();s=new OldStore(file);
+    assert.deepEqual(islandRows(s),before);
+    s.put('u1',{...s.player('u1'),name:'Quiescent old binary write'});
+    const after=s.sql('SELECT * FROM players ORDER BY id').all();
+    s.db.close();s=new RaidStore(file,{islands:true});
+    assert.deepEqual(islandRows(s),before);
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),after);
+    assert.deepEqual(s.islandWarFinish('u1',{id:ticket.id},afterWar+1),result);
+    assert.equal(s.islandInventory('u1').troops.fork,42);
+    assert.equal(s.islandState('u1',{},afterWar+1).limits.stock,80);
+    assert.throws(()=>s.islandWarClaim('u1',{id:war.id},afterWar+1),/ต้องเข้าร่วม/);
+  }finally{try{s?.db.close();}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});
