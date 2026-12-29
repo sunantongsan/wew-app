@@ -445,7 +445,7 @@ const fieldSource = [
 "    if(!a.every(Number.isInteger)||!kitBody(a)||a[4]<0||a[4]>=DUCK_COLORS||(!a[5]&&a[6]))return 99;",
 "    for(var i=0;i<3;i++)if(a[i]&&(!Object.hasOwn(KIT_GEAR,a[i])||a[i]>=60||kitSlot(a[i])!==i))return 99;",
 "    if(!DUCK_GUNS.includes(a[3])||a[5]&&!HOUSE_MOVES.includes(a[5])||a[6]&&(!HOUSE_MOVES.includes(a[6])||a[6]<=a[5]))return 99;",
-"    return Math.max.apply(null,a.slice(0,4).concat(kitMoves(a)).map(function(i){return KIT_NEED[i]||1;}));",
+"    return Math.max.apply(null,a.slice(0,4).concat(kitMoves(a)).map(function(i){return i in KIT_NEED?KIT_NEED[i]:1;}));",
 "  }",
 "",
 "  if(Array.isArray(a)&&a.length===(tower?8:7)&&a.every(Number.isInteger))return houseLevel(a,tower);",
@@ -3139,7 +3139,41 @@ const fieldSource = [
 "}; })(raidTick);",
 "// One dragon jar and two mirror towers are all a base may have.",
 "function kitRules(list) { var jar = 0, veil = 0; list.forEach(function (a) { if (!a) return; if (kitGuns(a).indexOf(46) >= 0) jar++; if (a.length === 8 && a[6] === 58) veil++; }); return jar < 2 && veil < 3; }",
-"",
+"// ---- src/0671-starter-rules.js ----",
+"// Starter weapons and level-0 parts. This text is shared word for word by both game bundles and the raid server,",
+"// so a replay always gives the same result. A design made only of level-0 parts needs no workshop.",
+"var STARTER_GUNS=[90,91,92];",
+"DUCK_GUNS=STARTER_GUNS.concat(DUCK_GUNS);",
+"Object.assign(KIT_NEED,{90:0,91:0,92:0,10:0,11:0,30:0,13:0,14:0,33:0,16:0});",
+"Object.assign(KIT_POWER,{90:.27,91:.58,92:1.05});",
+"Object.assign(KIT_SHOTS,{90:4,91:2});",
+"Object.assign(KIT_SPEED,{90:22,91:20,92:13});",
+"Object.assign(KIT_ARC,{90:.12,91:.4,92:.7});",
+"kitShotSetup=(function(raw){return function(shot,id,j){",
+"  raw(shot,id,j);",
+"  if(id===90&&j)shot.t=-j*.09;",
+"  if(id===91&&j)shot.t=-j*.16;",
+"};})(kitShotSetup);",
+"kitImpact=(function(raw){return function(s,scene,applyHit){",
+"  if(!(s.kit>=90))return raw(s,scene,applyHit);",
+"  scene=scene||R;",
+"  var t=s.target,id=s.kit;if(!t)return;",
+"  var at=t.k?center(t):t,list=s.from.k?scene.ducks:scene.buildings.concat(scene.cats);",
+"  function hit(o,m){",
+"    if(o.dead)return;",
+"    var p=o.k?center(o):o;",
+"    if(scene.fx.length<128)scene.fx.push({t:'kit',id:id,big:0,n:s.n||0,x:p.x,y:p.y,sx:at.x,sy:at.y,life:.4,max:.4});",
+"    (applyHit||damage)(o,s.dmg*m,s.from);",
+"  }",
+"  function near(radius,each){",
+"    for(var i=0;i<list.length;i++){var o=list[i];if(o===t||o.dead||o.under||o.invis>scene.now)continue;",
+"      var p=o.k?center(o):o,d=(p.x-at.x)*(p.x-at.x)+(p.y-at.y)*(p.y-at.y);if(d<=radius*radius)each(o,d);}",
+"  }",
+"  if(id===92){var left=3;hit(t,1);near(1.8,function(o){if(left-->0)hit(o,.4);});return;}",
+"  if(!t.dead){hit(t,1);return;}",
+"  var next=null,gap=1e9;near(2.4,function(o,d){if(d<gap){gap=d;next=o;}});   // the rest of a burst finds the nearest one",
+"  if(next)hit(next,1);",
+"};})(kitImpact);",
 "",
 ].join('\n');
 const fieldFactory = new Function(`"use strict";
@@ -3234,7 +3268,7 @@ function roster(layout,army,resting,modern=false,designs={}) {
   const lim=game.limits(layout); let used=0; const accepted={}, heroes={};
   for(const [k,n] of Object.entries(army||{})){
     const made=modern&&field.isMaker(k), p=made&&designs[k], u=made?(p&&field.kitLevel(p,false)<=field.stationLevel("studio",layout)?field.bodyProfile(p):null):Object.hasOwn(game.U,k) && game.U[k];
-    if(!u || u.hidden || !Number.isSafeInteger(n) || n<0 || (made?!field.stationLevel('studio',layout):modern && field.AIR_LEVEL[k]?field.stationLevel("hangar",layout)<field.AIR_LEVEL[k] && (u.unlock||1)>lim.yard:(u.unlock||1)>lim.yard)) throw Error('army');
+    if(!u || u.hidden || !Number.isSafeInteger(n) || n<0 || (made?false:modern && field.AIR_LEVEL[k]?field.stationLevel("hangar",layout)<field.AIR_LEVEL[k] && (u.unlock||1)>lim.yard:(u.unlock||1)>lim.yard)) throw Error('army');
     used+=n*u.space; if(n) accepted[k]=n;
   }
   if(used>lim.space) throw Error('camp');
