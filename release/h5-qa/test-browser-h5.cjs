@@ -1,7 +1,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 const html=fs.readFileSync(__dirname+'/staged-sdk-test.html','utf8');
 const server=http.createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(html)});
-(async()=>{await new Promise(r=>server.listen(8771,'127.0.0.1',r));const b=await chromium.launch({args:['--no-sandbox'],executablePath:'/usr/bin/chromium'});try{
+(async()=>{await new Promise(r=>server.listen(8771,'127.0.0.1',r));const b=await chromium.launch({args:['--no-sandbox']});try{
 const p=await b.newPage({viewport:{width:390,height:844}});const errors=[];p.on('pageerror',e=>errors.push(e.message));
 await p.route('**/*',r=>{const u=r.request().url();if(u.startsWith('http://127.0.0.1:8771'))return r.continue();if(u.includes('pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'))return r.fulfill({contentType:'application/javascript',body:'window.adBreak=c=>{window.mockPlacement=c;if(window.mockResult==="none"){c.adBreakDone({breakStatus:"noAdPreloaded"});return}c.beforeReward(()=>{c.beforeAd();window.mockResult==="earned"?c.adViewed():c.adDismissed();c.afterAd();c.adBreakDone({breakStatus:window.mockResult==="earned"?"viewed":"dismissed"});c.adBreakDone({breakStatus:"viewed"})})}'});return r.abort()});
 await p.goto('http://127.0.0.1:8771');await p.locator('#say button').first().click();await p.locator('#say button').first().click();
