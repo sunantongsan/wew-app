@@ -34,7 +34,16 @@ const tests=await p.evaluate(()=>{
  grant('gems_1000','test-123');chk('mock purchase adds gems',S.gems===startGem+1000);
  grant('gems_1000','test-123');chk('duplicate receipt ignored',S.gems===startGem+1000);
  grant('pass_7','test-456');chk('pass extends entitlement',S.pass>startPass&&vip());
- S.pass=0;const g0=S.gems;watching=()=>S.gems+=3;window.onAdResult('closed');chk('incomplete rewarded ad no reward',S.gems===g0);
+ for(const [id,amount] of [['gems_5500',5500],['gems_12000',12000],['gems_26000',26000]]){
+  const before=S.gems,t='test-'+id;grant(id,t);chk(id+' credits correct amount',S.gems===before+amount);grant(id,t);chk(id+' rejects duplicate receipt',S.gems===before+amount);
+ }
+ let passBefore=S.pass, gemBefore=S.gems;grant('pass_30','test-pass30');chk('30-day pass adds 30 days and 3000 gems',S.pass===passBefore+30*864e5&&S.gems===gemBefore+3000);
+ let cBefore=S.coins;passBefore=S.pass;gemBefore=S.gems;grant('starter','test-starter');chk('starter adds 2000 gems, 3000 coins, 3 days',S.starter&&S.gems===gemBefore+2000&&S.coins===cBefore+3000&&S.pass===passBefore+3*864e5);
+ grant('starter','test-starter');chk('starter duplicate receipt ignored',S.gems===gemBefore+2000&&S.coins===cBefore+3000);
+ const stable=JSON.stringify({g:S.gems,c:S.coins,p:S.pass,r:S.receipts});grant('cockro_gold_5000','test-legacy');chk('legacy product is not consumed or granted incorrect currency',stable===JSON.stringify({g:S.gems,c:S.coins,p:S.pass,r:S.receipts}));
+ onStoreMessage('cancel');onStoreMessage('pending');onStoreMessage('error');chk('cancel/pending/error leave entitlement unchanged',stable===JSON.stringify({g:S.gems,c:S.coins,p:S.pass,r:S.receipts}));
+ chk('purchased receipt saved before finish',JSON.parse(localStorage.getItem(KEY)).receipts.includes('test-starter'));
+ S.pass=0;const g0=S.gems;watching=()=>S.gems+=3;window.onAdResult('none');chk('no-fill/timeout gives no reward and clears request',S.gems===g0&&!watching);watching=()=>S.gems+=3;window.onAdResult('closed');chk('incomplete rewarded ad no reward',S.gems===g0);
  watching=()=>S.gems+=3;window.onAdResult('earned');chk('earned rewarded ad credits once',S.gems===g0+3);window.onAdResult('earned');chk('duplicate callback no extra reward',S.gems===g0+3);
  let g=gridOf('pw'),w=gridOf('wt');chk('utilities finite',g>=0&&w>=0);
  chk('all threat types',Object.keys(FOE).length===4);
