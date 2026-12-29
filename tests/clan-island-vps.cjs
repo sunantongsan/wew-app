@@ -247,3 +247,43 @@ test('synthetic backup/restore rehearsal supports pre-migration rollback and pre
     assert.equal(s.sql("SELECT count(*) n FROM sqlite_master WHERE name LIKE 'clan_island_%'").get().n,0);
   }finally{try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('synthetic feature-off rollback preserves post-cutover normal writes and verified inventory receipts on re-enable',async()=>{
+  const {transferOne}=require('../vps/island-inventory.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-off-rollback-'));
+  const file=path.join(dir,'synthetic.sqlite'),snapshot=path.join(dir,'post-cutover.sqlite');
+  const owner='11111111-2222-4333-8444-555555555555';
+  const record={receipt:'training:rollback-001',owner,status:'debited',kind:'training-transfer',k:'fork',qty:80};
+  const source={readDebitedTransfer:async key=>key===record.receipt?{...record}:null};
+  const war='a1111111-2222-4333-8444-555555555555',receipt='b1111111-2222-4333-8444-555555555555';
+  const reward={receipt,diamonds:150,parts:1,blueprint:null,pendingDelivery:true};
+  let s=new RaidStore(file,{islands:true});
+  try {
+    fixture(s);
+    const c=s.islandAccountChallenge('u0',t);s.islandAccountBindVerified('u0',c.challenge,owner,t);
+    const credit=await transferOne(s,source,'u0',record.receipt,()=>t);
+    const donation=s.islandDonate('u0',{nonce:'rollback-donate-01',k:'fork',qty:20},t);
+    s.sql('INSERT INTO clan_island_reward_escrow VALUES(?,?,?,?)').run(war,'u0',JSON.stringify(reward),t);
+    const old=s.player('u0');s.put('u0',{...old,name:'After cutover'});
+    s.sql('VACUUM INTO ?').run(snapshot);s.db.close();
+    // Disable islands without restoring an older DB or discarding new writes.
+    // This is the SAME staged server binary, not an older production binary.
+    s=new RaidStore(file);
+    assert.throws(()=>s.islandState('u0',{},t+1),/ยังไม่เปิด/);
+    assert.equal(s.player('u0').name,'After cutover');
+    s.put('u0',{...s.player('u0'),name:'Normal write while off'});
+    const normal=s.sql('SELECT * FROM players ORDER BY id').all();
+    s.db.close();s=new RaidStore(file,{islands:true});
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),normal);
+    assert.equal(s.player('u0').name,'Normal write while off');
+    assert.deepEqual(await transferOne(s,source,'u0',record.receipt,()=>t+2),credit);
+    assert.deepEqual(s.islandDonate('u0',{nonce:'rollback-donate-01',k:'fork',qty:20},t+2),donation);
+    assert.equal(s.islandInventory('u0').troops.fork,60);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_inventory_receipts').get().n,1);
+    assert.deepEqual(JSON.parse(s.sql('SELECT reward FROM clan_island_reward_escrow WHERE war=? AND player=?').get(war,'u0').reward),reward);
+    assert.equal(s.islandNextDelivery().reward.receipt,receipt);
+    // Read-only comparison of the backup in its own independent copy.
+    const backup=new RaidStore(snapshot,{islands:true});
+    try{assert.equal(backup.player('u0').name,'After cutover');assert.equal(backup.islandInventory('u0').troops.fork,60);}finally{backup.db.close();}
+  } finally {try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});

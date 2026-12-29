@@ -73,3 +73,6 @@ migration remain release blockers.
   A real backup verification with the maintainer's isolated environment,
   cutover/rollback plan preserving post-cutover user transactions, and native
   device tests must still precede any production change.
+
+## Feature-off rollback regression (synthetic only)
+A new test rehearses disabling islands in the same staged server binary on a temporary database, preserving post-cutover normal player writes, account-bound transfer and donation receipts, and pending reward escrow through re-enable. It separately opens a post-cutover backup. This is a candidate test, not evidence of a successful CI run or old binary compatibility. Do not restore a pre-cutover snapshot over newer player transactions. Live cutover, pending war/loan quiescence, old binary compatibility, real wallet and device gates remain unverified.
