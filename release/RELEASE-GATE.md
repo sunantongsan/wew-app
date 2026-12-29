@@ -37,3 +37,6 @@ Do not merge, deploy, or submit until every release gate below is checked. The a
 ## Browser edition (separate QA artifact)
 - `python tools/build.py --web` generates `release/web/index.html`, a self-contained game with browser save key `duckVillageBrowser1`. No native Google Play billing, AdMob, simulated purchase/ad rewards or production neighbour calls; native APK keeps its existing bridge and save key. Browser players earn gems through normal gameplay. No cross-device sync or public hosting yet.
 - Web QA exercises Chromium, Firefox and WebKit on mobile/desktop sizes, persistence, no paid buttons or simulated rewards, no production requests, menus and zoom. Do not treat a local browser QA build as an already-published website.
+
+## Owner-approved icon (2026-12-29)
+- Owner explicitly approved the exact new image. Use `release/store-screenshots/approved-icon.png` (512x512; SHA256 8792724e7dc421cf9b7f0b27a5b47bd38bd83b58b9bfdf41ea87e6028886d4c9), unchanged for Play listing. Launcher density assets and adaptive icon are faithful size/framing conversions of the same image; no alternate artwork. No repeated icon approval needed. All other release gates remain required.

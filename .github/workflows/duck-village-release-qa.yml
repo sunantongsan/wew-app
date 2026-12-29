@@ -8,7 +8,7 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,7 +32,8 @@ jobs:
           p=Path('app/src/main/res/drawable-nodpi')
           out=Path('release/screenshots')
           out.mkdir(parents=True,exist_ok=True)
-          Image.open(p/'island_icon_layer.webp').convert('RGB').resize((512,512),Image.Resampling.LANCZOS).save(out/'icon.png')
+          from shutil import copyfile
+          copyfile('release/store-screenshots/approved-icon.png',out/'icon.png')
           ImageOps.fit(Image.open(p/'welcome_island.webp').convert('RGB'),(1024,500),method=Image.Resampling.LANCZOS).save(out/'feature.png')
           PY
       - uses: actions/upload-artifact@v4

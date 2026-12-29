@@ -32,7 +32,8 @@ def main():
     if '--web' in sys.argv:
         web = ROOT/'release/web/index.html'
         web.parent.mkdir(parents=True, exist_ok=True)
-        web_html = html.replace('<head>', '<head><meta name="browser-release" content="1">', 1)
+        web_icon = base64.b64encode((ROOT/'app/src/main/res/mipmap-xxxhdpi/island_icon.png').read_bytes()).decode()
+        web_html = html.replace('<head>', '<head><meta name="browser-release" content="1"><link rel="icon" type="image/png" href="data:image/png;base64,'+web_icon+'">', 1).replace('<title>Duck Village หมู่บ้านเป็ด</title>', '<title>Duck Village: City Builder</title>')
         web_html = re.sub(r"const NET='[^']+',NKEY='[^']+';", "const NET='',NKEY='';", web_html, count=1)
         web.write_text(web_html, encoding='utf-8')
     print(OUT.name, len(html)//1024, 'KB', 'version', re.search(r'game-version" content="(\d+)"', html).group(1))
