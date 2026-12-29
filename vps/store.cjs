@@ -82,11 +82,11 @@ function aidRoster(layout,slots) {
     return {key,rank};
   });
 }
-function fitnessRoster(layout, submitted, army) {
+function fitnessRoster(layout, submitted, army, designs={}) {
   const limit = layout.reduce((max,b) => b.k === 'fitness' ? Math.max(max,b.lv) : max,0);
   const ranks = {};
   for (const k of Object.keys(army)) {
-    const rank = submitted?.[engine.isMaker(k) ? 'maker' : k] ?? 0;   // designed ducks train as one kind
+    const rank = submitted?.[engine.isMaker(k) ? engine.kitBody(designs[k])||'maker' : k] ?? 0;   // designed ducks train as one kind
     if (!Number.isInteger(rank) || rank < 0 || rank > limit) throw Error('fitness rank');
     if (rank) ranks[k] = rank;
   }
@@ -191,6 +191,14 @@ class RaidStore {
       const visitKey=saved.visitKey || randomUUID().replaceAll('-','');
       const mods=modern?engine.equipmentFor(layout,{forge:{slot:d.mods?.forge},studio:{slot:d.mods?.studio}}):{};
       const kitVersion=modern&&d.kitVersion===1?1:0;
+      const assemblyVersion=d.assemblyVersion===1?1:0;
+      if(saved.assemblyVersion===1&&assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนซิงก์ฐาน');
+      function validDesign(k,plan){
+        if(!engine.isMaker(k)||(!assemblyVersion&&(k!=='maker'&&+k.slice(5)>5||engine.kitBody(plan)))||engine.kitLevel(plan,false)>engine.stationLevel('studio',layout))return false;
+        const body=engine.kitBody(plan);if(!body)return true;
+        const u=engine.U[body],yard=engine.stationLevel('barracks',layout);
+        return (u.unlock||1)<=yard||!!engine.AIR_LEVEL[body]&&engine.stationLevel('hangar',layout)>=engine.AIR_LEVEL[body];
+      }
       let maker,makers;
       if(kitVersion){
         const forge=engine.stationLevel('forge',layout);
@@ -206,19 +214,19 @@ class RaidStore {
         });
         if(!engine.kitRules(layout.map(b=>b.kit)))reject('ตรวจสอบชิ้นส่วนป้อม',400);
         if(d.maker!=null){
-          if(engine.kitLevel(d.maker,false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
+          if(!validDesign('maker',d.maker))reject('ตรวจสอบชุดทหาร',400);
           maker=d.maker.slice();
         }
         // Four more designs of their own, each within what the workshop can build.
         if(d.makers!=null){
           if(typeof d.makers!=='object'||Array.isArray(d.makers))reject('ตรวจสอบชุดทหาร',400);
           for(const k of Object.keys(d.makers)){
-            if(k==='maker'||!engine.isMaker(k)||engine.kitLevel(d.makers[k],false)>engine.stationLevel('studio',layout))reject('ตรวจสอบชุดทหาร',400);
+            if(k==='maker'||!validDesign(k,d.makers[k]))reject('ตรวจสอบชุดทหาร',400);
             (makers||={})[k]=d.makers[k].slice();
           }
         }
       }
-      this.put(uid,{...saved,kitVersion,maker,makers,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
+      this.put(uid,{...saved,kitVersion,assemblyVersion:saved.assemblyVersion===1||engine.kitBody(maker)||Object.entries(makers||{}).some(([k,p])=>+k.slice(5)>5||engine.kitBody(p))?1:0,maker,makers,mods,honeyVersion:modern?1:0,visitKey,hqMedalLevel:p.hqMedalLevel,ground,layout,field,hq,res,name:String(d.name||'ฐานเป็ด').slice(0,40),onlineUntil:t+95000});
     }
     return {medals:p.medals,hqMedalLevel:p.hqMedalLevel};
   }
@@ -247,7 +255,8 @@ class RaidStore {
     const r=typeof d.id==='string'&&this.sql('SELECT * FROM replays WHERE id=? AND owner=?').get(d.id,uid);
     if(!r)reject('ไม่มีภาพย้อนหลังของการบุกนี้แล้ว',404);
     const {events,ticks}=JSON.parse(r.input);
-    return {battle:JSON.parse(r.battle),events,ticks};
+    const battle=JSON.parse(r.battle);if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารเพื่อดูการรบย้อนหลัง');
+    return {battle,events,ticks};
   }
   findOpponent(uid,d,t) {
     const me=this.player(uid);if(!me)reject('กรุณาซิงก์ฐานก่อน');
@@ -313,11 +322,13 @@ class RaidStore {
       const seen=sight(p,d.target,d,t), lock=lockFor(seen.field);
       const modern=d.honeyVersion===1 && d.fieldVersion===1;
       if(modern!==(me.honeyVersion===1))reject(NEW_MAPS);
-      const army=checked(()=>roster(me.layout,d.army,d.resting,modern)), expires=t+lock;
+      if(me.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนบุก');
       const custom=modern&&d.kitVersion===1, maker=custom&&me.maker||undefined, makers=custom&&me.makers||undefined;
+      const designs={...(makers||{}),...(maker?{maker}: {})};
+      const army=checked(()=>roster(me.layout,d.army,d.resting,modern,designs)), expires=t+lock;
       for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(k==='maker'?maker:makers?.[k]))reject('บันทึกแบบทหารก่อนบุก',400);
-      const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army));
-      const battle={...army,...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern&&seen.jarFill!==undefined?{jarFill:seen.jarFill,jarShare:seen.jarShare}:{}),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
+      const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army,designs));
+      const battle={...army,...(me.assemblyVersion===1?{assemblyVersion:1}:{}),...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern&&seen.jarFill!==undefined?{jarFill:seen.jarFill,jarShare:seen.jarShare}:{}),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
       // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
       if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
@@ -434,6 +445,7 @@ class RaidStore {
       this.sql('DELETE FROM public_plans WHERE player=? AND kind=?').run(uid,kind);
       return {removed:true};
     }
+    if(kind==='studio'&&engine.kitBody(d.parts))reject('ยังไม่เปิดแชร์แบบทหารใหม่',400);
     const owner=this.player(uid),need=engine.kitLevel(d.parts,kind==='forge');
     if(!owner||!owner.kitVersion||need>engine.stationLevel(kind,owner.layout))reject('อัปเกรดโรงงานก่อน',400);
     const prev=this.sql('SELECT updated,parts FROM public_plans WHERE player=? AND kind=?').get(uid,kind);

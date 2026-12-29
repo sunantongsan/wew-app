@@ -390,9 +390,9 @@ const fieldSource = [
 "// A duck with ways to move is [suit, hat, pack, gun, colour, way, way or 0]; a dressed-up tower is [base, colour, four guns or 0, extra or 0, foot or 0].",
 "var HOUSE_GUNS=[43,40,47,41,44,45,42,46,48], HOUSE_WEAR=[50,51,52,53,54,55,56,57,58], HOUSE_MOVES=[60,61,62,63,64,65,66,67,68,69];",
 "var KIT_REACH={40:1.9,41:5.2,44:3.2,46:7.2,47:5}, JAR_NEAR=3.6;",
-"function kitMoves(a){return a.length===7?a.slice(5).filter(Boolean):[];}",
+"function kitMoves(a){return a&&(a.length===7||a.length===8)?a.slice(5,7).filter(Boolean):[];}",
 "function kitSwims(i){return i>=62&&i<=64||i===68||i===69;}",
-"function kitWears(a,i){return a.length===7&&a.indexOf(i,5)>=0||a.indexOf(i)>=0&&a.indexOf(i)<4;}",
+"function kitWears(a,i){return kitMoves(a).includes(i)||a.slice(0,4).includes(i);}",
 "function kitExtra(a){return a.length===8?[a[6],a[7]]:[0,0];}",
 "function kitForce(id,tower){return KIT_POWER[id]*(tower&&KIT_TOWER[id]||1);}",
 "Object.assign(KIT_NEED,{19:1,20:1,23:2,21:3,22:4,25:5,24:6,28:7,26:8,27:9,29:10,30:2,33:2,36:3,32:4,35:5,37:6,31:7,34:8,38:9});",
@@ -430,7 +430,22 @@ const fieldSource = [
 "  if(a[4]<0||a[4]>=DUCK_COLORS||!HOUSE_MOVES.includes(a[5])||a[6]&&(!HOUSE_MOVES.includes(a[6])||a[6]<=a[5]))return 99;",
 "  return Math.max(kitLevel(a.slice(0,4),false),KIT_NEED[a[5]],a[6]?KIT_NEED[a[6]]:1);",
 "}",
+"// V2 body IDs are permanent wire values. Existing V1 drawings have no body ID.",
+"var TROOP_BODIES=['fork','sling','giant','thief','bomber','digger','balloon','chef','nurse','plane','prop','pot','kite','mop','pig','egret','witch','fan','dog'];",
+"function kitBody(a){return a&&a.length===8?TROOP_BODIES[a[7]-1]:null;}",
+"function withBody(a,id){return a.slice(0,4).concat([a[4]||0,kitMoves(a)[0]||0,kitMoves(a)[1]||0,id]);}",
+"function bodyProfile(a){",
+"  var key=kitBody(a),u=key&&U[key];if(!u)return {hp:178,dmg:75,space:8,speed:1.5,h:.95,time:6};",
+"  // Use the original body's housing, resilience and speed. Damage budget scales",
+"  // with housing rather than stacking its former fixed weapon's special attack.",
+"  return {hp:u.hp,dmg:Math.max(9,Math.round(75*u.space/8)),space:u.space,speed:u.speed,h:Math.min(1.5,Math.max(.95,u.h)),time:u.time};",
+"}",
 "function kitLevel(a,tower){",
+"  if(!tower&&Array.isArray(a)&&a.length===8){",
+"    if(!a.every(Number.isInteger)||!kitBody(a)||a[4]<0||a[4]>=DUCK_COLORS||(!a[5]&&a[6]))return 99;",
+"    return a[5]?houseLevel(a.slice(0,7),false):kitLevel(a.slice(0,4),false);",
+"  }",
+"",
 "  if(Array.isArray(a)&&a.length===(tower?8:7)&&a.every(Number.isInteger))return houseLevel(a,tower);",
 "  if(!Array.isArray(a)||!(a.length===4||!tower&&a.length===5&&a[4]>0&&a[4]<DUCK_COLORS||tower&&(a.length===5||a.length===6))||!a.every(Number.isInteger))return 99;",
 "  if(tower){",
@@ -465,11 +480,30 @@ const fieldSource = [
 "  return Math.ceil(HONEY_SLOT[level]*(8+tier(a[0],10)*.5+tier(a[1],13)*.5+tier(a[2],16)*.75+v[a[3]]/5+kitMoves(a).length*1.5)*(1+.12*(rank||0)));",
 "}",
 "U.maker=Object.assign({},U.sling,{name:duckText('เป็ดประดิษฐ์'),space:8,hp:178,dmg:75,range:4.2,rate:1.7,speed:1.5,unlock:1});",
-"// A player keeps at most five designed ducks. Each one is its own troop; the first slot is the old single design.",
-"var MAKERS=['maker','maker2','maker3','maker4','maker5'];",
-"MAKERS.slice(1).forEach(function(k){U[k]=Object.assign({},U.maker);});",
+"// Legacy five IDs remain stable. Extend dynamically from saved designs/raid tickets.",
+"var LEGACY_MAKERS=['maker','maker2','maker3','maker4','maker5'],MAKERS=LEGACY_MAKERS.slice(),DESIGN_LIMIT=480;",
+"var MAKER_BASE=Object.assign({},U.maker);",
+"MAKERS.slice(1).forEach(function(k){U[k]=Object.assign({},MAKER_BASE);});",
+"function validMakerKey(k){return typeof k==='string'&&(k==='maker'||/^maker[1-9][0-9]{0,2}$/.test(k)&&+k.slice(5)>=2&&+k.slice(5)<=DESIGN_LIMIT);}",
+"function makerNumber(k){return k==='maker'?1:+k.slice(5);}",
+"function registerMaker(k){",
+"  if(!validMakerKey(k))return false;",
+"  if(!Object.hasOwn(U,k)){U[k]=Object.assign({},MAKER_BASE,{key:k,res:'honey'});MAKERS.push(k);}",
+"  return true;",
+"}",
+"function makerList(d){",
+"  return Array.from(new Set(LEGACY_MAKERS.concat(Object.keys(d&&d.makers||{}).filter(validMakerKey),(d&&d.buildings||[]).filter(function(b){return b.craft&&b.craft.k==='design'&&validMakerKey(b.craft.i);}).map(function(b){return b.craft.i;})))).sort(function(a,b){return makerNumber(a)-makerNumber(b);});",
+"}",
+"function registerMakerList(d){makerList(d).forEach(registerMaker);}",
+"function applyMakerProfile(k,p){",
+"  if(!registerMaker(k))return;",
+"  var profile=bodyProfile(p),u=U[k];",
+"  Object.assign(u,profile);u.range=KIT_REACH[p&&p[3]]||4.2;",
+"  if(p&&kitWears(p,54))u.range+=1.2;",
+"  u.air=!!p&&kitMoves(p).some(function(i){return i>=65&&i<=67;});if(!u.air)delete u.air;",
+"}",
 "function flies(t){var u=U[t.kind];return !!u&&!!u.air&&!t.landed;}",
-"function isMaker(k){return MAKERS.indexOf(k)>=0;}",
+"function isMaker(k){return validMakerKey(k);}",
 "function designOf(k){return (k==='maker'?D.maker:D.makers&&D.makers[k])||null;}",
 "function makerKeys(){return MAKERS.filter(designOf);}",
 "",
@@ -1590,9 +1624,10 @@ const fieldSource = [
 "  R = { level: n, buildings: base.buildings.map(function (b) { var hp = bHp(b.k, b.lv); return Object.assign({}, b, { hp: hp, max: hp, cool: 0, aim: Math.PI * .75, dead: false }); }),",
 "        routeCache: new Map(), groundRevision: 0, troops: [], shots: [], fx: [], time: 180, deployed: 0, over: false, result: null, taken: { honey: 0, veggie: 0, syrup: 0 }, army: Object.assign({}, D.army), pick: null };",
 "  R.makers={};",
+"  registerMakerList(online?base:D);",
 "  MAKERS.forEach(function(k){",
 "    var p=online?base.makers&&base.makers[k]||k==='maker'&&base.maker:designOf(k);",
-"    if(p)R.makers[k]={p:p,s:kitStats(p,false,online?base.studioLevel:stationLevel('studio',D.buildings))};",
+"    if(p){applyMakerProfile(k,p);R.makers[k]={p:p,s:kitStats(p,false,online?base.studioLevel:stationLevel('studio',D.buildings))};}",
 "  });",
 "  R.buildings.forEach(function(b){",
 "    if(!b.kit)return;",
@@ -2957,9 +2992,7 @@ const fieldSource = [
 "// A maker kind takes its reach and its way of moving from the design in this battle (or, at home, from the player's own).",
 "function tuneMakers(list) {",
 "  MAKERS.forEach(function (k) {",
-"    var m = list[k], p = m && (m.p || m), gun = p && p[3], reach = KIT_REACH[gun] || 4.2;",
-"    if (p && kitWears(p, 54)) reach += 1.2;",
-"    U[k].range = reach; U[k].air = !!p && kitMoves(p).some(function (i) { return i >= 65 && i <= 67; }); if (!U[k].air) delete U[k].air;",
+"    var m=list[k],p=m&&(m.p||m);applyMakerProfile(k,p);",
 "  });",
 "}",
 "function outfit(t) {",
@@ -3105,7 +3138,7 @@ const fieldSource = [
 "// One dragon jar and two mirror towers are all a base may have.",
 "function kitRules(list) { var jar = 0, veil = 0; list.forEach(function (a) { if (!a) return; if (kitGuns(a).indexOf(46) >= 0) jar++; if (a.length === 8 && a[6] === 58) veil++; }); return jar < 2 && veil < 3; }",
 "",
-""
+"",
 ].join('\n');
 const fieldFactory = new Function(`"use strict";
 var artStub=()=>new Proxy({},{get(t,k){if(!(k in t)){const a=Array.from({length:15},()=>({file:""}));a.byLevel=[null];t[k]={stages:a,rubble:{}};}return t[k];}});
@@ -3114,7 +3147,7 @@ var clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), now=Date.now, duckText=v=>v;
 var noop=()=>{}, sfx=noop, toast=noop, buzz=noop, burst=noop, crashFx=noop, muzzleFx=noop, meleeFx=noop, impactFx=noop, emitSmoke=noop,
     shake=noop, finishPlayerRaid=noop, heroCaption=noop, cancelCommandBox=noop, signalHqDefense=noop, equippedAids=()=>[], canvas={}, dirty=false;
 ` + fieldSource + `
-return { B, U, isMaker, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTotal, honeyRoom, jarTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
+return { B, U, isMaker, kitBody, bodyProfile, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTotal, honeyRoom, jarTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
   replay(base, events, ticks) {
     D={buildings:[],army:{}}; setField(base.field.map); startRaid(0,base); var i=0;
     for(var tick=0;tick<=ticks;tick++){
@@ -3195,10 +3228,10 @@ function settlement(sim,base,p,t){
   const stars=sim.stars;
   return {stars,pct:sim.pct,got,coins:stars,medalsEarned:stars,shieldUntil:sim.pct>.4?t+SHIELD:p.shieldUntil};
 }
-function roster(layout,army,resting,modern=false) {
+function roster(layout,army,resting,modern=false,designs={}) {
   const lim=game.limits(layout); let used=0; const accepted={}, heroes={};
   for(const [k,n] of Object.entries(army||{})){
-    const made=modern&&field.isMaker(k), u=made?field.U[k]:Object.hasOwn(game.U,k) && game.U[k];
+    const made=modern&&field.isMaker(k), p=made&&designs[k], u=made?(p&&field.kitLevel(p,false)<=field.stationLevel("studio",layout)?field.bodyProfile(p):null):Object.hasOwn(game.U,k) && game.U[k];
     if(!u || u.hidden || !Number.isSafeInteger(n) || n<0 || (made?!field.stationLevel('studio',layout):modern && field.AIR_LEVEL[k]?field.stationLevel("hangar",layout)<field.AIR_LEVEL[k] && (u.unlock||1)>lim.yard:(u.unlock||1)>lim.yard)) throw Error('army');
     used+=n*u.space; if(n) accepted[k]=n;
   }
