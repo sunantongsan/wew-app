@@ -9,7 +9,8 @@ android {
     buildFeatures { buildConfig true }
     defaultConfig {
         applicationId (play ? 'com.sunantongsan.networkcokcro' : 'com.cockro.islandkingdom')
-        minSdk 26
+        minSdk 24
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
         targetSdk 36
         versionCode (play ? 118 : 7)
         versionName (play ? '6.0.0' : '0.5.0')

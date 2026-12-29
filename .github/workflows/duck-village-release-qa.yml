@@ -1,0 +1,66 @@
+name: Duck Village release candidate QA (no deploy)
+on:
+  push:
+    branches: ['release/duck-village-potduck-118']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install pillow
+      - run: python tools/build.py
+      - run: node tools/test-migration.cjs
+      - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium
+      - run: mkdir -p release/screenshots && node tools/test-city.cjs
+      - name: Store graphics from supplied game art
+        run: |
+          convert app/src/main/res/drawable-nodpi/island_icon_layer.webp -resize 512x512 -strip release/screenshots/icon.png
+          convert app/src/main/res/drawable-nodpi/welcome_island.webp -resize 1024x -gravity center -crop 1024x500+0+0 +repage -strip release/screenshots/feature.png
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: duck-village-web-qa, path: release/screenshots}
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 34]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.13'}
+      - run: pip install pillow && python tools/build.py
+      - run: gradle -PduckPlay=true bundleRelease assembleDebug assembleDebugAndroidTest
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: gradle -PduckPlay=true connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-test-api-${{ matrix.api }}
+          path: build/reports/androidTests
+      - uses: actions/upload-artifact@v4
+        if: success() && matrix.api == 34
+        with:
+          name: DuckVillage-118-unsigned-qa
+          path: build/outputs/bundle/release/*.aab

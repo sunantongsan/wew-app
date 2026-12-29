@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="172">
+<meta name="game-version" content="173">
 <meta name="app-min" content="1">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
@@ -168,6 +168,25 @@ const skyKey=()=>{const k=sky();return k==='clear'&&isNight()?'night':k};
 let home=null;/* my own town, kept aside while visiting a neighbour */
 function save(){const s=home||S;s.last=now();try{localStorage.setItem(KEY,JSON.stringify(s))}catch(e){}}
 const T=a=>Array.isArray(a)?a[S.lang]:a,L=(th,en)=>S.lang?en:th;
+/* Pot Duck upgrade: preserve the entire old save in Android's private archive, and show a safe
+   summary here. Credit a fixed welcome gift once in the same write as its receipt. */
+window.onLegacyPotDuck=function(raw){
+ if(typeof raw!=='string'||raw.length>1048576)return false;
+ let old;try{old=JSON.parse(raw)}catch(e){return false}
+ if(!old||typeof old!=='object'||Array.isArray(old)||!Number.isSafeInteger(old.level)||old.level<1)return false;
+ const town=home||S;if(town.legacyPotDuck&&town.legacyPotDuck.gift)return true;
+ const count=n=>Number.isFinite(n)?Math.max(0,Math.floor(n)):0;
+ const stars=Object.values(old.stars&&typeof old.stars==='object'?old.stars:{}).reduce((a,b)=>a+Math.min(3,count(b)),0);
+ const legacy={level:old.level,stars,bonus:count(old.bonus),spent:count(old.spent),pots:Array.isArray(old.pots)?old.pots.filter(v=>typeof v==='string').slice():[],outfits:Array.isArray(old.outfits)?old.outfits.filter(v=>typeof v==='string').slice():[],gift:true};
+ const cc=town.coins,gg=town.gems,prior=town.legacyPotDuck;
+ town.legacyPotDuck=legacy;town.coins+=300;town.gems+=100;
+ try{localStorage.setItem(KEY,JSON.stringify(town));const saved=JSON.parse(localStorage.getItem(KEY));if(!saved.legacyPotDuck.gift)throw Error('save failed')}
+ catch(e){town.coins=cc;town.gems=gg;if(prior)town.legacyPotDuck=prior;else delete town.legacyPotDuck;return false}
+ if(!home){hud();toast(L('ยินดีต้อนรับผู้เล่น Pot Duck! +300 เหรียญ +100 เพชร','Welcome, Pot Duck player! +300 coins +100 gems'),4000)}
+ return true
+};
+function oldPotDuckCard(){const x=(home||S).legacyPotDuck;if(!x)return '';return `<div class="card"><div><h3>${L('ประวัติ Pot Duck','Pot Duck history')}</h3><p>${L('ด่าน','Level')} ${Number(x.level)} · ${L('ดาวสะสม','Stars earned')} ${Number(x.stars)}<br>${L('หม้อที่ปลดล็อก','Pots unlocked')} ${x.pots.length} · ${L('ชุดที่ปลดล็อก','Outfits unlocked')} ${x.outfits.length}<br>${L('เก็บข้อมูลเกมเดิมไว้ในเครื่องแล้ว','Original game save archived on this device')}</p></div></div>`;}
+
 const count=t=>B[t].deco?S.b.filter(b=>b.d===t).length:S.b.filter(b=>b.t===t).length;
 const up4=b=>!(b.w&&b.w.n),has=t=>B[t].deco?count(t)>0:S.b.some(b=>b.t===t&&up4(b)),pendingOf=f=>S.b.some(b=>b.w&&f(B[b.t],b));
 const room=b=>Math.round(B[b.t].home*(1+(b.lv-1)*.5)),pop=()=>2+S.guests+S.b.reduce((n,b)=>n+(B[b.t].home&&up4(b)?room(b):0),0),payers=()=>pop()-S.b.reduce((n,b)=>n+(b.br&&up4(b)&&B[b.t].home?room(b):0),0);
@@ -282,7 +301,7 @@ function buy(id){if(live()){try{app.buy(id)}catch(e){}return}say(null,L('รุ�
 /* every receipt is credited once, saved, and only then closed with Google Play */
 function grant(id,token){if(home)return void setTimeout(()=>grant(id,token),1500);if(!S.receipts.includes(token)){const g=SHOP.find(x=>x.id===id),p=PASS.find(x=>x.id===id);if(id==='starter'){S.starter=1;S.gems+=STARTER.g;S.coins+=STARTER.c;S.pass=Math.max(now(),S.pass)+STARTER.d*864e5}else if(g)S.gems+=g.g;else if(p){S.pass=Math.max(now(),S.pass)+p.d*864e5;S.gems+=p.g||0}else return;S.receipts.push(token);S.receipts=S.receipts.slice(-60);snd('win');confetti();toast(L('ขอบคุณมาก! ของเข้าแล้ว','Thank you! Your items are here.'),3000);hud();if(open==='shop')shopSheet()}save();try{let ok=JSON.parse(localStorage.getItem(KEY)).receipts.includes(token);if(ok&&app&&!token.startsWith('test-'))app.finish(token)}catch(e){}}
 window.onPurchase=grant;window.onPrices=j=>{prices=typeof j==='string'?JSON.parse(j):j;if(open==='shop')shopSheet()};window.onStoreMessage=k=>toast({cancel:L('ยกเลิกแล้ว','Cancelled'),pending:L('รอ Google Play ยืนยันการชำระเงิน','Waiting for Google Play to confirm the payment')}[k]||L('ซื้อไม่สำเร็จ ยังไม่มีการคิดเงิน ลองใหม่ได้','The purchase did not go through. Please try again.'),3200);
-function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
+function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${oldPotDuckCard()}${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
 /* welcome back: the town kept earning, up to four hours */
 function welcomeBack(gone){const m=Math.min(240,gone/60000);if(m<3||S.taxed<1||S.q<6)return;const c=Math.round(perMin()*m*.4/5)*5;if(c<20)return;const take=n=>{S.coins+=c*n;snd('coin');fly('coin',W/2,H*.6,10,'#pcoin');hud();save()};say(null,`<b>${L('กลับมาแล้ว!','Welcome back!')}</b><br>${L('ระหว่างที่ไม่อยู่ เมืองเก็บเงินไว้ให้','While you were away the town earned')} <b>${c.toLocaleString()}</b> ${L('เหรียญ','coins')}`,[[L('รับ ','Take ')+c.toLocaleString(),()=>take(vip()?3:1)],...(vip()?[]:[[`▶ ×3 = ${(c*3).toLocaleString()}`,()=>watch(()=>take(3),()=>take(1))]])])}
 /* ---------- goals ---------- */
