@@ -22,8 +22,15 @@ jobs:
       - run: mkdir -p release/screenshots && node tools/test-city.cjs
       - name: Store graphics from supplied game art
         run: |
-          convert app/src/main/res/drawable-nodpi/island_icon_layer.webp -resize 512x512 -strip release/screenshots/icon.png
-          convert app/src/main/res/drawable-nodpi/welcome_island.webp -resize 1024x -gravity center -crop 1024x500+0+0 +repage -strip release/screenshots/feature.png
+          python - <<'PY'
+          from PIL import Image, ImageOps
+          from pathlib import Path
+          p=Path('app/src/main/res/drawable-nodpi')
+          out=Path('release/screenshots')
+          out.mkdir(parents=True,exist_ok=True)
+          Image.open(p/'island_icon_layer.webp').convert('RGB').resize((512,512),Image.Resampling.LANCZOS).save(out/'icon.png')
+          ImageOps.fit(Image.open(p/'welcome_island.webp').convert('RGB'),(1024,500),method=Image.Resampling.LANCZOS).save(out/'feature.png')
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: duck-village-web-qa, path: release/screenshots}
