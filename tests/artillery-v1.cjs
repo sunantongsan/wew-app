@@ -4,9 +4,9 @@ require('../scripts/prepare-raid-engine.cjs');
 const {field,game,replay}=require('../functions/game'),{RaidStore}=require('../vps/store.cjs'),{bot}=require('../functions/bots');
 const fixture=require('./fixtures/field-battles.json');
 for(const kind of ['toast','durian','watermelon']){
- const p=field.artillerySpec({lv:1,mortarAmmo:kind});assert.equal(p.range,{toast:12,durian:6,watermelon:9}[kind]);assert.equal(p.dmg,{toast:30,durian:75,watermelon:42}[kind]);assert.equal(p.splash,{toast:2,durian:1.6,watermelon:3.2}[kind]);
- assert.equal(field.artillerySpec({lv:20,mortarAmmo:kind}).range,{toast:20,durian:10,watermelon:15}[kind]);
- assert.equal(field.artillerySpec({lv:1,mortarAmmo:kind}),p);
+ const p=field.artillerySpec({lv:1,mortarAmmo:kind},1);assert.equal(p.range,{toast:12,durian:6,watermelon:9}[kind]);assert.equal(p.dmg,{toast:30,durian:75,watermelon:42}[kind]);assert.equal(p.splash,{toast:2,durian:1.6,watermelon:3.2}[kind]);
+ assert.equal(field.artillerySpec({lv:20,mortarAmmo:kind},1).range,{toast:20,durian:10,watermelon:15}[kind]);
+ assert.equal(field.artillerySpec({lv:1,mortarAmmo:kind},1),p);
 }
 const f=fixture[0],battle=structuredClone(f.battle);
 const ticks=f.ticks??Math.max(...f.events.map(e=>e.t))+20;
@@ -20,7 +20,7 @@ for(const kind of ['toast','durian','watermelon']){
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'artillery-qa-')),db=new RaidStore(path.join(dir,'db.sqlite')),t=Date.now(),flags={guardVersion:1,allianceVersion:1,carrotVersion:2,fitnessVersion:2,commandVersion:1,fieldVersion:1,landVersion:2,honeyVersion:1,jarVersion:1,kitVersion:1,specVersion:1,powerVersion:2,towerVersion:1,houseVersion:1,assemblyVersion:1};
 try{
  let l=bot(304,t).layout.filter(b=>!field.B[b.k].retired);const seen={};l=field.spreadLayout(l.map(b=>({...b,lv:Math.min(b.lv,field.bMaxLv(b.k,15))})).filter(b=>(field.B[b.k].unlock||1)<=15&&(seen[b.k]=(seen[b.k]||0)+1)<=field.maxCount(b.k,15)),5);
- const mortar=l.find(b=>b.k==='mortar');assert(mortar);
+ const mortar=l.filter(b=>b.k==='mortar').sort((a,b)=>b.lv-a.lv||a.id-b.id)[0];assert(mortar);
  const layout={...flags,layout:l,field:{v:1,map:5,guards:field.defaultPosts(5,15)},res:{honey:12345678,veggie:0,syrup:0},seq:0,name:'synthetic artillery QA'};
  db.uploadBase('defender',{...layout},t);db.uploadBase('attacker',layout,t);
  const modified=structuredClone(layout);modified.artilleryVersion=1;modified.layout.find(b=>b.id===mortar.id).mortarAmmo='durian';

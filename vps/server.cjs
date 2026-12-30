@@ -60,7 +60,7 @@ function serve({file, origins, port, host='127.0.0.1'}) {
         res.setHeader('Access-Control-Allow-Headers','Authorization,Content-Type');
         res.setHeader('Access-Control-Allow-Methods','POST,OPTIONS');
       }
-      if(req.url===prefix+'health' && req.method==='GET') return reply(200,{service:'duck-war',version:1,assemblyVersion:1,artilleryVersion:1,revision,botLevels});
+      if(req.url===prefix+'health' && req.method==='GET') return reply(200,{service:'duck-war',version:1,assemblyVersion:1,artilleryVersion:2,revision,botLevels});
       const op=req.url.startsWith(prefix)?req.url.slice(prefix.length):'';
       if(op==='raidVideoReceipt' && req.method==='POST'){
         let raw='';

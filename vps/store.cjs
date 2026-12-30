@@ -42,7 +42,9 @@ const plainKit=kit=>{
   if(!Array.isArray(kit)||kit.length!==8&&!kit.slice(2).some(i=>i>=40))return kit;
   const guns=kit.slice(2,6).filter(Boolean).map(i=>i===46?24:i>=40?4:i);return [kit[0],kit[1],...guns,...(guns.length<2?[0]:[])];
 };
+function artilleryProtocol(d){return d.artilleryVersion===2?2:d.artilleryVersion===1?1:0;}
 function sight(p, id, d, t) {
+  p={...p,layout:engine.artilleryActiveLayout(p.layout)};
   if(d.towerVersion!==1 && p.layout.some(b=>LATE_TOWERS.includes(b.k)))p={...p,layout:p.layout.filter(b=>!LATE_TOWERS.includes(b.k))};
   if (d.fieldVersion === 1) {
     const modern=d.honeyVersion===1;
@@ -56,7 +58,7 @@ function sight(p, id, d, t) {
       ?(d.specVersion===1?shown:shown.map(({powerLv,rangeLv,...b})=>b))
       :shown.map(({kit,powerLv,rangeLv,...b})=>b);
     // Older clients never receive a new shell; their old battle snapshots use the old rules.
-    if(d.artilleryVersion!==1||!modern)visible=visible.map(({mortarAmmo,...b})=>b);
+    if(!artilleryProtocol(d)||!modern)visible=visible.map(({mortarAmmo,...b})=>b);
     // Phones without the sculpted maps meet the same base laid out on one of the maps they know.
     const known=p.field&&engine.FIELDS[p.field.map].art&&!(d.landVersion===2||d.landVersion===1&&p.field.map<9)?null:p.field;   // 1 knows the first four, 2 all twenty
     const seen=fieldBase(visible,known,parseInt(createHash('sha256').update(id).digest('hex').slice(0,6),16));
@@ -182,6 +184,10 @@ class RaidStore {
       const modern=d.honeyVersion===1;
       if((modern&&!d.field)||(!modern&&p.honeyVersion===1))reject(NEW_MAPS);
       const saved=this.player(uid)||p;
+      if(artilleryProtocol(d)===2&&Array.isArray(all)&&saved.layout){
+        const incoming=all.filter(b=>b?.k==='mortar'), prior=new Set(saved.layout.filter(b=>b.k==='mortar').map(b=>b.id));
+        if(incoming.length>2&&incoming.some(b=>!prior.has(b.id)))reject('สร้างปืนใหญ่ขนมปังได้สูงสุด 2 ป้อม',400);
+      }
       if(modern&&d.kitVersion!==1&&Array.isArray(all)&&all.some(b=>b?.kit!=null))reject(NEW_MAPS);
       const previous=(saved.layout||[]).filter(b=>b.kit).length;
       const {layout,field}=checked(()=>d.field ? validFieldBase(all,d.field,modern,previous) : {layout:validLayout(all),field:undefined}), {hq,caps}=game.limits(layout);
@@ -195,8 +201,8 @@ class RaidStore {
       const mods=modern?engine.equipmentFor(layout,{forge:{slot:d.mods?.forge},studio:{slot:d.mods?.studio}}):{};
       // The existing game uses client-managed honey and build timers; only a completed, valid shell can enter a battle snapshot.
       const ammoKinds=new Set(['toast','durian','watermelon']),previousAmmo=new Map((saved.layout||[]).filter(b=>b.k==='mortar').map(b=>[b.id,b.mortarAmmo]));
-      layout.forEach((b,i)=>{if(b.k!=='mortar'){if(d.artilleryVersion===1&&all[i].mortarAmmo!=null)reject('ตรวจสอบชนิดกระสุน',400);return;}
-        if(modern&&d.artilleryVersion===1){const k=all[i].mortarAmmo??'toast';if(!ammoKinds.has(k))reject('ตรวจสอบชนิดกระสุน',400);b.mortarAmmo=k;}
+      layout.forEach((b,i)=>{if(b.k!=='mortar'){if(artilleryProtocol(d)&&all[i].mortarAmmo!=null)reject('ตรวจสอบชนิดกระสุน',400);return;}
+        if(modern&&artilleryProtocol(d)){const k=all[i].mortarAmmo??'toast';if(!ammoKinds.has(k))reject('ตรวจสอบชนิดกระสุน',400);b.mortarAmmo=k;}
         else if(ammoKinds.has(previousAmmo.get(b.id)))b.mortarAmmo=previousAmmo.get(b.id);
       });
       const kitVersion=modern&&d.kitVersion===1?1:0;
@@ -264,7 +270,7 @@ class RaidStore {
     const r=typeof d.id==='string'&&this.sql('SELECT * FROM replays WHERE id=? AND owner=?').get(d.id,uid);
     if(!r)reject('ไม่มีภาพย้อนหลังของการบุกนี้แล้ว',404);
     const {events,ticks}=JSON.parse(r.input);
-    const battle=JSON.parse(r.battle);if(battle.artilleryVersion===1&&d.artilleryVersion!==1)reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนเล่นการรบนี้');if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารเพื่อดูการรบย้อนหลัง');
+    const battle=JSON.parse(r.battle);if((battle.artilleryVersion||0)>artilleryProtocol(d))reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนเล่นการรบนี้');if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารเพื่อดูการรบย้อนหลัง');
     return {battle,events,ticks};
   }
   findOpponent(uid,d,t) {
@@ -314,7 +320,7 @@ class RaidStore {
     return this.atomic(()=>{
       const old=this.sql('SELECT * FROM attacks WHERE id=?').get(id);
       if(old){
-        if(old.target===d.target && old.expires>t && old.submitted===null){const battle=JSON.parse(old.battle);if(battle.artilleryVersion===1&&d.artilleryVersion!==1)reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนเล่นการรบนี้');if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนกู้การบุก');return {id,battle,remaining:old.expires-t};}
+        if(old.target===d.target && old.expires>t && old.submitted===null){const battle=JSON.parse(old.battle);if((battle.artilleryVersion||0)>artilleryProtocol(d))reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนเล่นการรบนี้');if(battle.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนกู้การบุก');return {id,battle,remaining:old.expires-t};}
         reject('การบุกครั้งนี้สิ้นสุดแล้ว');
       }
       if(this.sql('SELECT 1 FROM attacks WHERE input IS NOT NULL LIMIT 1 OFFSET 63').get())
@@ -338,7 +344,7 @@ class RaidStore {
       for(const k of Object.keys(army.army))if(engine.isMaker(k)&&!(k==='maker'?maker:makers?.[k]))reject('บันทึกแบบทหารก่อนบุก',400);
       const fitness = checked(() => fitnessRoster(me.layout, supportsFitness(d.fitnessVersion) ? d.fitness : {}, army.army,designs));
       const battle={...army,...(me.assemblyVersion===1?{assemblyVersion:1}:{}),...(maker||makers?{maker,makers,studioLevel:engine.stationLevel("studio",me.layout)}:{}),fitness,baseGuard:p.isBot?0:1,rewardChoice:d.rewardChoice===1 && d.commandVersion===1,commandVersion:d.commandVersion===1?1:0,fitnessVersion:d.fitnessVersion === 2 ? 2 : 1,buildings:seen.layout,...(seen.field?{field:seen.field}:{}),cats:[],loot:modern?seen.loot:loot(stock(p,t)),...(modern&&seen.jarFill!==undefined?{jarFill:seen.jarFill,jarShare:seen.jarShare}:{}),...(modern?{honeyVersion:1,mods:{studio:me.mods?.studio,forge:p.mods?.forge}}:{}),name:p.name,startedAt:t,seed:randomInt(1,2147483647)};
-      if(modern&&seen.field&&d.artilleryVersion===1)battle.artilleryVersion=1;
+      if(modern&&seen.field&&artilleryProtocol(d))battle.artilleryVersion=artilleryProtocol(d);
       if(modern&&d.kitVersion===1&&d.specVersion===1)battle.specVersion=1;
       // Seasonings and weapons fitted in the troop workshop, cut down to what its level can make.
       if(modern&&d.arms&&typeof d.arms==='object'){const arms=engine.armsFor(army.army,d.arms,engine.stationLevel('studio',me.layout));if(Object.keys(arms).length)battle.arms=arms;}
@@ -355,7 +361,7 @@ class RaidStore {
     const row=this.sql('SELECT owner,result,submitted,expires,battle FROM attacks WHERE id=?').get(d.id);
     if(!row||row.owner!==uid) reject('ไม่พบการบุกของฐานนี้',404);
     if(row.result){const result=JSON.parse(row.result);if(result.assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนยืนยันผลบุก');return result;}
-    if(JSON.parse(row.battle).artilleryVersion===1&&d.artilleryVersion!==1)reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนยืนยันผลบุก');
+    if((JSON.parse(row.battle).artilleryVersion||0)>artilleryProtocol(d))reject('กรุณาอัปเดตปืนใหญ่ขนมปังก่อนยืนยันผลบุก');
     if(JSON.parse(row.battle).assemblyVersion===1&&d.assemblyVersion!==1)reject('กรุณาอัปเดตระบบประกอบทหารก่อนยืนยันผลบุก');
     if(row.submitted===null) {
       const expired=t>=row.expires;
