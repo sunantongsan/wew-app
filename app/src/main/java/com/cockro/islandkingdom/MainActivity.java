@@ -48,10 +48,13 @@ public class MainActivity extends Activity {
     private volatile int currentVersion;
     private long lastCheck = 0;
     private String pendingToast = null;
+    private String pendingAuthCode;
+    private boolean gamePageReady;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        captureAuth(getIntent());
         getWindow().setStatusBarColor(Color.rgb(29, 95, 147));
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -60,11 +63,15 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         store = new DuckStore(this, web);
         web.addJavascriptInterface(store, "DuckStore");
+        web.addJavascriptInterface(new AccountBridge(), "DuckAccount");
         web.setBackgroundColor(Color.rgb(43, 143, 214));
         web.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest req) {
+                return true; // Never expose the native bridges to a remote page.
+            }
             @Override
             public void onPageFinished(WebView view, String url) {
-                if (entered) welcome.setVisibility(View.GONE);
+                if (entered) { welcome.setVisibility(View.GONE); gamePageReady = true; deliverAuth(); }
                 if (entered && legacy != null) legacy.deliver(web);
                 // Tell the game when this app was first installed, so players of the earlier game on this listing get the pioneer gift.
                 try {
@@ -109,6 +116,44 @@ public class MainActivity extends Activity {
         checkPatch();
     }
 
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureAuth(intent);
+        deliverAuth();
+    }
+
+    private void captureAuth(android.content.Intent intent) {
+        android.net.Uri u = intent == null ? null : intent.getData();
+        if (u == null || !"duckvillage".equals(u.getScheme()) || !"auth".equals(u.getHost()) || !"/callback".equals(u.getPath())) return;
+        String code = u.getQueryParameter("code");
+        if (code != null && code.matches("[A-Za-z0-9._~-]{1,512}")) pendingAuthCode = code;
+    }
+
+    private void deliverAuth() {
+        if (!gamePageReady || pendingAuthCode == null || web == null) return;
+        String code = pendingAuthCode;
+        pendingAuthCode = null;
+        web.evaluateJavascript("typeof dvReceiveCode==='function'&&dvReceiveCode(" + org.json.JSONObject.quote(code) + ")", null);
+    }
+
+    public final class AccountBridge {
+        @android.webkit.JavascriptInterface public void reloadGame() { runOnUiThread(() -> { if (!isDestroyed() && entered) loadBest(); }); }
+        @android.webkit.JavascriptInterface public void begin(String challenge) {
+            if (challenge == null || !challenge.matches("[A-Za-z0-9_-]{43}")) return;
+            android.net.Uri url = android.net.Uri.parse("https://uzinxxeadejmzxqmqqtx.supabase.co/auth/v1/authorize").buildUpon()
+                .appendQueryParameter("provider", "google")
+                .appendQueryParameter("redirect_to", "duckvillage://auth/callback")
+                .appendQueryParameter("code_challenge", challenge)
+                .appendQueryParameter("code_challenge_method", "s256")
+                .build();
+            runOnUiThread(() -> {
+                try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, url)); }
+                catch (android.content.ActivityNotFoundException e) { web.evaluateJavascript("typeof dvAccountError==='function'&&dvAccountError()", null); }
+            });
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -141,6 +186,7 @@ public class MainActivity extends Activity {
             v = version(patched);
         }
         currentVersion = v;
+        gamePageReady = false;
         web.loadDataWithBaseURL(BASE_URL, html, "text/html", "utf-8", null);
     }
 
