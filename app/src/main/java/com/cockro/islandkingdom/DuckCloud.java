@@ -23,11 +23,11 @@ final class DuckCloud {
     private static final String KEY="sb_publishable_4R8VSfnmuFq6hAgWRtDX6Q_IcSVh82m";
     private static final String REDIRECT="duckvillage://auth/callback";
     private static final String ALIAS="duck-village-cloud-v1";
-    private final Activity activity; private final WebView web;
+    private final Activity activity; private final WebView web; private final Runnable reload;
     private final ExecutorService work=Executors.newSingleThreadExecutor();
     private final File sessionFile, pendingFile;
     private JSONObject session;
-    DuckCloud(Activity a,WebView v){activity=a;web=v;sessionFile=new File(a.getNoBackupFilesDir(),"dv-cloud.session");pendingFile=new File(a.getNoBackupFilesDir(),"dv-cloud.pkce");}
+    DuckCloud(Activity a,WebView v,Runnable r){activity=a;web=v;reload=r;sessionFile=new File(a.getNoBackupFilesDir(),"dv-cloud.session");pendingFile=new File(a.getNoBackupFilesDir(),"dv-cloud.pkce");}
     private static String b64(byte[] b){return Base64.encodeToString(b,Base64.URL_SAFE|Base64.NO_WRAP|Base64.NO_PADDING);}
     private static String nonce(){byte[] b=new byte[32];new SecureRandom().nextBytes(b);return b64(b);}
     private static byte[] bytes(String s){return s.getBytes(StandardCharsets.UTF_8);}
@@ -113,6 +113,7 @@ final class DuckCloud {
             send(request,result);
         }catch(Exception e){fail(request);}});
     }
+    @JavascriptInterface public void reloadTown(){activity.runOnUiThread(reload);}
     @JavascriptInterface public void signOut(){work.execute(()->{session=null;new android.util.AtomicFile(sessionFile).delete();new android.util.AtomicFile(pendingFile).delete();});}
     void destroy(){work.shutdownNow();}
 }
