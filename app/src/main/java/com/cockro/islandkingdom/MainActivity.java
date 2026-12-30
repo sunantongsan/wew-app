@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         store = new DuckStore(this, web);
         web.addJavascriptInterface(store, "DuckStore");
-        cloud = new DuckCloud(this, web);
+        cloud = new DuckCloud(this, web, this::loadBest);
         web.addJavascriptInterface(cloud, "DuckCloud");
         web.setBackgroundColor(Color.rgb(43, 143, 214));
         web.setWebViewClient(new WebViewClient() {
