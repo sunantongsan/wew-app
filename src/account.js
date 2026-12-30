@@ -58,7 +58,9 @@ function dvAccountSheet(){
  (!session?button('login',L('เชื่อม Google · 100 เพชร','Connect Google · 100 gems')):(
   (linked?button('sync',L('สำรองข้อมูลตอนนี้','Back up now')):button('check',L('ตรวจสอบบัญชีและเชื่อมหมู่บ้าน','Check account and link village')))+
   (dvRemote?button('restore',L('กู้คืนหมู่บ้านจากคลาวด์','Restore cloud village'),'r'):'')+
-  button('logout',L('ออกจากบัญชี (เก็บเซฟในเครื่อง)','Sign out (keep local save)'),'y'))));
+  button('logout',L('ออกจากบัญชี (เก็บเซฟในเครื่อง)','Sign out (keep local save)'),'y')))+
+ button('delete-request',L('ขอลบบัญชีและข้อมูล Duck Village','Request Duck Village account and data deletion'),'r')+
+ `<p class="note">${L('ส่งคำขอไปยัง cockro22admin@gmail.com เพื่อยืนยันเจ้าของบัญชี ไม่ต้องส่งรหัสผ่านหรือรหัสยืนยัน การส่งคำขอไม่ลบเซฟทันที','Contact cockro22admin@gmail.com to verify ownership. Never send passwords or verification codes. Submitting a request does not immediately erase your save.')}</p>`);
 }
 function dvAccountError(){dvMessage=L('เชื่อมบัญชีไม่สำเร็จ ลองอีกครั้งได้','Sign-in failed. Please try again.');if(open==='account')dvAccountSheet()}
 async function dvLogin(){
@@ -109,6 +111,10 @@ async function dvRestore(){
  localStorage.setItem(KEY,JSON.stringify(row.snapshot));dvSetRevision(result.uid,row);
  S=row.snapshot;window.DuckAccount.reloadGame();
 }
+function dvRequestDeletion(){
+ dvMessage=L('ส่งคำขอลบบัญชีไปที่ cockro22admin@gmail.com หัวข้อ Duck Village account deletion โดยใช้อีเมลที่เชื่อมบัญชีไว้','Send a deletion request to cockro22admin@gmail.com with subject Duck Village account deletion from your linked email.');
+ if(typeof window.DuckAccount?.requestDeletion==='function')window.DuckAccount.requestDeletion();
+}
 async function dvAccountAction(action){
  if(!dvEnabled()||dvBusy)return;
  if(action==='account-open'){dvAccountSheet();return}
@@ -118,6 +124,7 @@ async function dvAccountAction(action){
   else if(action==='account-check')await dvCheck();
   else if(action==='account-sync')await dvSync();
   else if(action==='account-restore')await dvRestore();
+  else if(action==='account-delete-request')dvRequestDeletion();
   else if(action==='account-logout'){localStorage.removeItem(DV_SESSION);localStorage.removeItem(DV_PENDING);dvRemote=null;dvMessage=L('เซฟหมู่บ้านยังอยู่ในเครื่อง','Local village kept')}
  }catch(e){dvMessage=L('ยังทำรายการไม่ได้ เซฟเดิมยังอยู่','Could not complete. Local save kept.')}
  finally{dvBusy=false;if(open==='account')dvAccountSheet()}
