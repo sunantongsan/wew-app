@@ -59,12 +59,21 @@ public class MainActivity extends Activity {
         s.setUserAgentString(s.getUserAgentString() + " IslandSafeViewport");
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        s.setSupportMultipleWindows(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         store = new DuckStore(this, web);
         web.addJavascriptInterface(store, "DuckStore");
         cloud = new DuckCloud(this, web, this::loadBest);
         web.addJavascriptInterface(cloud, "DuckCloud");
         web.setBackgroundColor(Color.rgb(43, 143, 214));
         web.setWebViewClient(new WebViewClient() {
+            // This WebView is only a trusted, locally loaded game. Never navigate it to remote pages
+            // exposing the native account/billing bridges. OAuth opens the system browser instead.
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) { return true; }
+            @Override @SuppressWarnings("deprecation") public boolean shouldOverrideUrlLoading(WebView view, String url) { return true; }
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (entered) welcome.setVisibility(View.GONE);
@@ -151,6 +160,8 @@ public class MainActivity extends Activity {
             v = version(patched);
         }
         currentVersion = v;
+        // Constrain frames so a remote document can never access a JavaScript bridge.
+        html = html.replaceFirst("(?i)<head>", "<head><meta http-equiv=\"Content-Security-Policy\" content=\"frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">");
         web.loadDataWithBaseURL(BASE_URL, html, "text/html", "utf-8", null);
     }
 
