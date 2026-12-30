@@ -303,7 +303,7 @@ function cloudRestore(){
      restored.cloudLink={uid:r.owner,rev:r.revision};
      const next=JSON.stringify(restored);localStorage.setItem(KEY,next);if(localStorage.getItem(KEY)!==next)throw Error('save failed');
      // Set in-memory state too because pagehide may invoke save().
-     S=Object.assign(fresh(),restored);cloudRemote=null;location.reload();
+     S=Object.assign(fresh(),restored);cloudRemote=null;cloud.reloadTown();
    }catch(e){toast(L('กู้คืนไม่สำเร็จ','Restore failed'),3000)}
  }],[L('ยกเลิก','Cancel')]]);
 }
