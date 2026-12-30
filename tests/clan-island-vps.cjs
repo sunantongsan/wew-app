@@ -287,3 +287,29 @@ test('synthetic feature-off rollback preserves post-cutover normal writes and ve
     try{assert.equal(backup.player('u0').name,'After cutover');assert.equal(backup.islandInventory('u0').troops.fork,60);}finally{backup.db.close();}
   } finally {try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('new attack and defense support cap at 80; historical excess returns intact; bound tickets stay unchanged',()=>{
+ const s=new RaidStore(':memory:',{islands:true});const [clan]=fixture(s);
+ try{
+  const a=s.islandRow(clan.id);a.level=15;a.stock=Array.from({length:500},(_,i)=>({id:'cap-unit-'+i,k:'fork',rank:0}));s.islandSave(a);
+  const before=s.sql('SELECT * FROM players ORDER BY id').all(),nest=s.nestOf('u1');
+  assert.equal(s.islandState('u1',{},t).limits.housing,80);
+  for(const purpose of ['attack','defense'])assert.throws(()=>s.islandWithdraw('u1',{nonce:'reject-'+purpose,k:'fork',qty:81,purpose},t),/โควตา/);
+  const loans=['attack','defense'].map(purpose=>s.islandWithdraw('u1',{nonce:'cap-'+purpose,k:'fork',qty:80,purpose},t));
+  assert.equal(s.islandState('u1',{},t).limits.stock,340);
+  for(const [index,loan] of loans.entries()){
+   const row=s.sql('SELECT troops FROM clan_island_loans WHERE id=?').get(loan.id);
+   const a=s.islandRow(clan.id),extra=a.stock.splice(0,40),legacy=JSON.parse(row.troops).concat(extra);
+   s.islandSave(a);s.sql('UPDATE clan_island_loans SET troops=? WHERE id=?').run(JSON.stringify(legacy),loan.id);
+   const bound=s.atomic(()=>s.islandBindLoan(clan.id,'u1',loan.purpose,'cap-battle-'+index));
+   assert.equal(bound.troops.length,80);assert.deepEqual(bound.troops,legacy.slice(0,80));
+   const now=s.islandRow(clan.id).stock;assert(extra.every(u=>now.some(x=>x.id===u.id)));
+   assert.equal(new Set(now.map(u=>u.id)).size,now.length);
+   assert.equal(s.atomic(()=>s.islandBindLoan(clan.id,'u1',loan.purpose,'other-battle')),null);
+   assert.deepEqual(JSON.parse(s.sql('SELECT troops FROM clan_island_loans WHERE id=?').get(loan.id).troops),bound.troops);
+  }
+  assert.equal(s.islandState('u1',{},t).limits.stock,340);
+  assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
+  assert.deepEqual(s.nestOf('u1'),nest);
+ }finally{s.db.close();}
+});

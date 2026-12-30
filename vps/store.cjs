@@ -1013,7 +1013,8 @@ function islandWindow(t){
   const start=(d-w+(w>=3?3:0))*ISLAND_DAY;
   return {start,end:start+3*ISLAND_DAY};
 }
-function islandLimits(level){const trips=level===15?6:Math.floor((level-1)/3)+1;return {trips,housing:20*trips,capacity:100*level,attacks:Math.ceil(level/5)+1};}
+const ISLAND_SUPPORT_CAP=80;
+function islandLimits(level){const trips=level===15?6:Math.floor((level-1)/3)+1;return {trips,housing:Math.min(ISLAND_SUPPORT_CAP,20*trips),bodyCap:ISLAND_SUPPORT_CAP,capacity:100*level,attacks:Math.ceil(level/5)+1};}
 function islandInt(n,min,max){if(!Number.isSafeInteger(n)||n<min||n>max)reject('จำนวนไม่ถูกต้อง',400);return n;}
 function islandNonce(n){if(typeof n!=='string'||!/^[A-Za-z0-9_-]{8,128}$/.test(n))reject('คำขอไม่ถูกต้อง',400);return n;}
 const islandUnitSpace=k=>Object.hasOwn(game.U,k)&&!game.U[k].hero&&!game.U[k].hidden?game.U[k].space:0;
@@ -1272,7 +1273,7 @@ const islandMethods={
       if(!['attack','defense'].includes(purpose)||!islandUnitSpace(k))reject('เลือกทหารและหน้าที่ให้ถูกต้อง',400);
       return this.islandOp(uid,'withdraw',d,[m.alliance,purpose,k,qty],()=>{
         const a=this.islandRow(m.alliance),avail=this.islandAvailability(a,uid,t),space=qty*islandUnitSpace(k);
-        if(!avail.remaining||space>avail.housing||space>avail.available)reject('เกินโควตาหรือกองรักษาเกาะ');
+        if(!avail.remaining||qty>ISLAND_SUPPORT_CAP||space>avail.housing||space>avail.available)reject('เกินโควตาหรือกองรักษาเกาะ');
         if(this.islandOpenLoans(a.clan).some(x=>x.player===uid&&x.purpose===purpose))reject('มีหน่วยสนับสนุนอยู่แล้ว');
         const troops=a.stock.filter(x=>x.k===k).slice(0,qty);
         if(troops.length!==qty)reject('ทหารในเกาะไม่พอ');
@@ -1302,8 +1303,14 @@ const islandMethods={
   islandBindLoan(clan,uid,purpose,id){
     const loan=this.sql('SELECT * FROM clan_island_loans WHERE clan=? AND player=? AND purpose=? AND closed=0 AND battle IS NULL ORDER BY at LIMIT 1').get(clan,uid,purpose);
     if(!loan)return null;
-    this.sql('UPDATE clan_island_loans SET battle=? WHERE id=?').run(id,loan.id);
-    return {id:loan.id,troops:JSON.parse(loan.troops)};
+    // Old unused loans can exceed the new cap. Preserve every unit ID:
+    // return the overflow to stock atomically before binding the new ticket.
+    // Already-bound tickets are excluded above and keep replay compatibility.
+    const troops=[],overflow=[];let space=0;
+    for(const u of JSON.parse(loan.troops)){const weight=islandUnitSpace(u.k);if(weight>0&&troops.length<ISLAND_SUPPORT_CAP&&space+weight<=ISLAND_SUPPORT_CAP){troops.push(u);space+=weight;}else overflow.push(u);}
+    if(overflow.length){const a=this.islandRow(clan);a.stock.push(...overflow);this.islandSave(a);}
+    this.sql('UPDATE clan_island_loans SET battle=?,troops=? WHERE id=?').run(id,JSON.stringify(troops),loan.id);
+    return {id:loan.id,troops};
   },
   islandDepartCheck(uid,clan,t){
     if(!this.islandEnabled)return;
