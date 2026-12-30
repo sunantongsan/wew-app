@@ -1,7 +1,7 @@
 name: Duck Village release candidate QA (no deploy)
 on:
   push:
-    branches: ['main', 'release/duck-village-potduck-118', 'feature/duck-village-google-backup']
+    branches: ['main', 'release/duck-village-potduck-118', 'feature/duck-village-google-backup', 'wip/duck-village-deletion-request-qa']
   workflow_dispatch:
 permissions:
   contents: read
@@ -77,5 +77,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && matrix.api == 34
         with:
-          name: DuckVillage-122-unsigned-qa
+          name: DuckVillage-unsigned-qa
           path: build/outputs/bundle/release/*.aab
