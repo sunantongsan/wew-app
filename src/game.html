@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<meta name="game-version" content="175">
-<meta name="app-min" content="1">
+<meta name="game-version" content="176">
+<meta name="app-min" content="122">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Duck Village หมู่บ้านเป็ด</title>
 <meta name="claude:search" content="Duck Village, a cozy city-building game for phones in Thai and English. Players tap to build homes, shops and public places from household things such as mugs, milk cartons and an alarm clock along streets, build slingshots and sponge walls against seagulls, a giant cat and waves, grow the duck population, collect tax and expand to new islands. Bright clay-like 3D art.">
@@ -234,6 +234,99 @@ window.onLegacyPotDuck=function(raw){
  if(!home){hud();toast(L('ยินดีต้อนรับผู้เล่น Pot Duck! +300 เหรียญ +100 เพชร','Welcome, Pot Duck player! +300 coins +100 gems'),4000)}
  return true
 };
+
+/* Optional cloud backup: local play never depends on login. Native keeps OAuth tokens. */
+const cloud=window.DuckCloud;
+let cloudBusy=false,cloudRemote=null,cloudError='',cloudLast=0,cloudAuto=false,cloudSeq=0;
+const cloudPending=new Map();
+function cloudEnabled(){try{return !webPublic&&!!cloud&&cloud.available()}catch(e){return false}}
+function cloudCall(action, snapshot, revision=0){
+ if(!cloudEnabled())return Promise.reject(Error('unavailable'));
+ return new Promise((resolve,reject)=>{
+   const id='dv'+(++cloudSeq);const timer=setTimeout(()=>{cloudPending.delete(id);reject(Error('timeout'))},25000);
+   cloudPending.set(id,{resolve:v=>{clearTimeout(timer);resolve(v)},reject:e=>{clearTimeout(timer);reject(e)}});
+   try{cloud.invoke(id,action,snapshot?JSON.stringify(snapshot):'',revision)}catch(e){clearTimeout(timer);cloudPending.delete(id);reject(e)}
+ });
+}
+window.onDuckCloud=function(id,raw){
+ let result;try{result=JSON.parse(raw)}catch(e){result={error:'bad response'}}
+ if(id==='auth'){if(result.ok)cloudLink();else {cloudError=L('เชื่อม Google ไม่สำเร็จ ลองอีกครั้ง','Google connection failed. Try again.');if(open==='set')setSheet()}return}
+ const p=cloudPending.get(id);if(!p)return;cloudPending.delete(id);if(result.error)p.reject(Error(result.error));else p.resolve(result);
+};
+function cloudCard(){
+ if(!cloudEnabled())return '';
+ const town=home||S,linked=town.cloudLink&&town.cloudLink.uid;
+ const note=cloudError|| (linked?L('สำรองเมืองเพื่อกู้คืนเมื่อเปลี่ยนเครื่อง','Back up your town to restore it on another device.'):L('เล่นได้โดยไม่ต้องสมัคร เชื่อม Google เพื่อสำรองเมือง รับ 100 เพชรครั้งแรก','Play without signing up. Connect Google to back up your town and earn 100 gems once.'));
+ const buttons=cloudBusy?'<p>'+L('กำลังตรวจสอบ…','Connecting…')+'</p>':cloudRemote?'<button class="btn y" data-a="cloudRestore">'+L('ดูเซฟที่สำรองไว้','Restore cloud town')+'</button><button class="btn r" data-a="cloudCancel">'+L('เก็บเมืองนี้ไว้','Keep this town')+'</button>':linked?'<button class="btn" data-a="cloudBackup">'+L('สำรองตอนนี้','Back up now')+'</button> <button class="btn y" data-a="cloudStart">'+L('เชื่อมใหม่','Reconnect')+'</button> <button class="btn r" data-a="cloudSignOut">'+L('ออกจากบัญชี','Sign out')+'</button> <button class="btn r" data-a="cloudDelete">'+L('ลบเซฟบนคลาวด์','Delete cloud save')+'</button>':'<button class="btn" data-a="cloudStart">'+L('เชื่อม Google','Connect Google')+'</button>';
+ return '<div class="card"><div><h3>'+L('สำรองเมือง','Cloud save')+'</h3><p>'+note+'</p>'+buttons+'</div></div>';
+}
+function cloudRefresh(){if(open==='set')setSheet()}
+function cloudPersist(town,meta,reward){
+ // Atomic local write: reward is never displayed until the save and receipt are durable.
+ const oldMeta=town.cloudLink,oldGems=town.gems,oldReceipt=town.accountLinkReward;
+ town.cloudLink=meta;if(reward&&!town.accountLinkReward){town.gems+=100;town.accountLinkReward=true}
+ try{const data=JSON.stringify(town);localStorage.setItem(KEY,data);if(localStorage.getItem(KEY)!==data)throw Error('save')}
+ catch(e){if(oldMeta)town.cloudLink=oldMeta;else delete town.cloudLink;town.gems=oldGems;if(oldReceipt===undefined)delete town.accountLinkReward;else town.accountLinkReward=oldReceipt;throw e}
+ if(!home)hud();
+}
+function cloudMatch(town,r){return town.cloudLink&&town.cloudLink.uid===r.owner&&Number(town.cloudLink.rev)===Number(r.revision)}
+async function cloudLink(){
+ if(cloudBusy||home)return;cloudBusy=true;cloudError='';cloudRefresh();
+ try{
+   const r=await cloudCall('link',S);
+   if(!r.owner||!Number.isSafeInteger(r.revision)||!r.snapshot)throw Error('invalid response');
+   if(r.reward===true){const earned=!S.accountLinkReward;cloudPersist(S,{uid:r.owner,rev:r.revision},earned);cloudAuto=true;toast(earned?L('เชื่อมบัญชีสำเร็จ +100 เพชร','Google connected! +100 gems'):L('เชื่อมบัญชีสำเร็จ','Google connected'),3000)}
+   else if(cloudMatch(S,r)){cloudAuto=true;toast(L('เชื่อมบัญชีสำเร็จ','Google connected'),2500)}
+   else {cloudRemote=r;cloudAuto=false;cloudError=L('พบเมืองในบัญชีนี้ เลือกกู้คืนหรือเก็บเมืองในเครื่องไว้','A saved town already exists. Restore it or keep your current town.')}
+ }catch(e){cloudError=L('ยังสำรองไม่ได้ เมืองในเครื่องยังอยู่ ลองใหม่ได้','Backup unavailable. Your local town is safe; try again.')}
+ finally{cloudBusy=false;cloudRefresh()}
+}
+async function cloudBackup(quiet=false){
+ if(!cloudEnabled()||cloudBusy||home||!S.cloudLink||cloudRemote)return;
+ cloudBusy=true;cloudLast=now();
+ try{
+   const meta=S.cloudLink,r=await cloudCall('backup',S,meta.rev);
+   if(!r.owner||r.owner!==meta.uid)throw Error('different account');
+   if(r.conflict){cloudRemote=r.snapshot?r:null;cloudAuto=false;cloudError=L('เซฟคลาวด์เปลี่ยนไป โปรดตรวจสอบก่อนสำรองอีกครั้ง','Cloud save changed. Review before backing up again.');return}
+   cloudPersist(S,{uid:r.owner,rev:r.revision},false);cloudError='';cloudAuto=true;
+   if(!quiet)toast(L('สำรองเมืองสำเร็จ','Town backed up'),2500);
+ }catch(e){cloudAuto=false;cloudError=L('สำรองไม่สำเร็จ เมืองในเครื่องยังอยู่','Backup failed. Your local town is safe.')}
+ finally{cloudBusy=false;cloudRefresh()}
+}
+function cloudRestore(){
+ const r=cloudRemote;if(!r||!r.snapshot||cloudBusy||home)return;
+ say(null,L('กู้คืนเมืองจากบัญชีนี้หรือไม่? เมืองปัจจุบันจะเก็บเป็นสำเนาในเครื่อง','Restore this saved town? A local copy of your current town will be kept.'),[[L('กู้คืน','Restore'),()=>{
+   try{
+     const restored=JSON.parse(JSON.stringify(r.snapshot));
+     if(!restored||!Array.isArray(restored.b)||!restored.b.length||restored.b[0].t!=='hall')throw Error('invalid snapshot');
+     const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+'.before-cloud-restore',old);
+     restored.cloudLink={uid:r.owner,rev:r.revision};
+     const next=JSON.stringify(restored);localStorage.setItem(KEY,next);if(localStorage.getItem(KEY)!==next)throw Error('save failed');
+     // Set in-memory state too because pagehide may invoke save().
+     S=Object.assign(fresh(),restored);cloudRemote=null;location.reload();
+   }catch(e){toast(L('กู้คืนไม่สำเร็จ','Restore failed'),3000)}
+ }],[L('ยกเลิก','Cancel')]]);
+}
+function cloudSignOut(){cloud.signOut();cloudAuto=false;cloudRemote=null;cloudError='';delete S.cloudLink;save();cloudRefresh()}
+async function cloudDelete(){
+ if(cloudBusy||home||!S.cloudLink)return;const meta=S.cloudLink;
+ say(null,L('ลบเฉพาะเซฟบนคลาวด์ Duck Village? เมืองในเครื่องยังอยู่ โบนัสเชื่อมบัญชีไม่สามารถรับซ้ำ','Delete only Duck Village cloud save? Your local town stays. The link reward cannot be claimed again.'),[[L('ลบ','Delete'),async()=>{
+   cloudBusy=true;try{const r=await cloudCall('delete',{cloudLink:meta},meta.rev);if(r.conflict||r.owner!==meta.uid)throw Error('conflict');cloudSignOut();toast(L('ลบเซฟบนคลาวด์แล้ว','Cloud save deleted'),3000)}catch(e){cloudError=L('ยังลบไม่สำเร็จ ลองใหม่','Deletion failed. Try again.')}finally{cloudBusy=false;cloudRefresh()}
+ }],[L('ยกเลิก','Cancel')]]);
+}
+async function cloudResume(){
+ if(!cloudEnabled()||cloudBusy||home)return;
+ // A valid session may survive an Activity restart while the browser callback is delivered.
+ try{
+   const r=await cloudCall('read',null);
+   if(!r.owner)return;
+   if(!r.snapshot){await cloudLink();return}
+   if(cloudMatch(S,r)){cloudAuto=true;return}
+   cloudRemote=r;cloudAuto=false;
+ }catch(e){}
+}
+setInterval(()=>{if(cloudAuto&&S.cloudLink&&!home&&!document.hidden&&now()-cloudLast>=120000)cloudBackup(true)},30000);
+
 function oldPotDuckCard(){const x=(home||S).legacyPotDuck;if(!x)return '';return `<div class="card"><div><h3>${L('ประวัติ Pot Duck','Pot Duck history')}</h3><p>${L('ด่าน','Level')} ${Number(x.level)} · ${L('ดาวสะสม','Stars earned')} ${Number(x.stars)}<br>${L('หม้อที่ปลดล็อก','Pots unlocked')} ${x.pots.length} · ${L('ชุดที่ปลดล็อก','Outfits unlocked')} ${x.outfits.length}<br>${L('เก็บข้อมูลเกมเดิมไว้ในเครื่องแล้ว','Original game save archived on this device')}</p></div></div>`;}
 
 const count=t=>B[t].deco?S.b.filter(b=>b.d===t).length:S.b.filter(b=>b.t===t).length;
@@ -362,7 +455,7 @@ function buy(id){if(webPublic)return toast(L('ซื้อไอเทมได�
 /* every receipt is credited once, saved, and only then closed with Google Play */
 function grant(id,token){if(home)return void setTimeout(()=>grant(id,token),1500);if(!S.receipts.includes(token)){const g=SHOP.find(x=>x.id===id),p=PASS.find(x=>x.id===id);if(id==='starter'){S.starter=1;S.gems+=STARTER.g;S.coins+=STARTER.c;S.pass=Math.max(now(),S.pass)+STARTER.d*864e5}else if(g)S.gems+=g.g;else if(p){S.pass=Math.max(now(),S.pass)+p.d*864e5;S.gems+=p.g||0}else return;S.receipts.push(token);S.receipts=S.receipts.slice(-60);snd('win');confetti();toast(L('ขอบคุณมาก! ของเข้าแล้ว','Thank you! Your items are here.'),3000);hud();if(open==='shop')shopSheet()}save();try{let ok=JSON.parse(localStorage.getItem(KEY)).receipts.includes(token);if(ok&&app&&!token.startsWith('test-'))app.finish(token)}catch(e){}}
 window.onPurchase=grant;window.onPrices=j=>{prices=typeof j==='string'?JSON.parse(j):j;if(open==='shop')shopSheet()};window.onStoreMessage=k=>toast({cancel:L('ยกเลิกแล้ว','Cancelled'),pending:L('รอ Google Play ยืนยันการชำระเงิน','Waiting for Google Play to confirm the payment')}[k]||L('ซื้อไม่สำเร็จ ยังไม่มีการคิดเงิน ลองใหม่ได้','The purchase did not go through. Please try again.'),3200);
-function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${webPublic?`<p class="note">${L('บันทึกเมืองในเบราว์เซอร์นี้ แยกจากแอป หากล้างข้อมูลเว็บไซต์ เซฟอาจหาย','Your town is saved in this browser, separately from the app. Clearing site data may remove your save.')}</p>`:''}${oldPotDuckCard()}${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
+function setSheet(){let pv=false;try{pv=app&&app.privacyNeeded()}catch(e){}sheet('set',`<h2>${L('ตั้งค่า','Settings')}</h2><div class="card"><div><h3>${L('ภาษา','Language')}</h3></div><button class="btn y" data-a="lang">${S.lang?'ไทย':'English'}</button></div><div class="card"><div><h3>${L('เสียง','Sound')}</h3></div><button class="btn y" data-a="mute">${S.mute?L('เปิดเสียง','Turn on'):L('ปิดเสียง','Turn off')}</button></div>${webPublic?`<p class="note">${L('บันทึกเมืองในเบราว์เซอร์นี้ แยกจากแอป หากล้างข้อมูลเว็บไซต์ เซฟอาจหาย','Your town is saved in this browser, separately from the app. Clearing site data may remove your save.')}</p>`:''}${cloudCard()}${oldPotDuckCard()}${pv?`<div class="card"><div><h3>${L('ความเป็นส่วนตัวของโฆษณา','Ad privacy')}</h3></div><button class="btn y" data-a="privacy">${L('เปิด','Open')}</button></div>`:''}${S.net.id?`<div class="card"><div><h3>${L('ระบบเพื่อนบ้าน','Neighbours')}</h3><p>${L('ออกแล้วข้อมูลหมู่บ้านบนเซิร์ฟเวอร์จะถูกลบ','Leaving deletes your town from the server')}</p></div><button class="btn r" data-a="tquit">${L('ออก','Leave')}</button></div>`:''}`)}
 /* welcome back: the town kept earning, up to four hours */
 function welcomeBack(gone){const m=Math.min(240,gone/60000);if(m<3||S.taxed<1||S.q<6)return;const c=Math.round(perMin()*m*.4/5)*5;if(c<20)return;const take=n=>{S.coins+=c*n;snd('coin');fly('coin',W/2,H*.6,10,'#pcoin');hud();save()};say(null,`<b>${L('กลับมาแล้ว!','Welcome back!')}</b><br>${L('ระหว่างที่ไม่อยู่ เมืองเก็บเงินไว้ให้','While you were away the town earned')} <b>${c.toLocaleString()}</b> ${L('เหรียญ','coins')}`,[[L('รับ ','Take ')+c.toLocaleString(),()=>take(vip()?3:1)],...(vip()||webPublic?[]:[[`▶ ×3 = ${(c*3).toLocaleString()}`,()=>watch(()=>take(3),()=>take(1))]])])}
 /* ---------- goals ---------- */
@@ -500,6 +593,12 @@ $('#shade').addEventListener('click',e=>{if(e.target.id==='shade')return closeSh
  if(a==='lang'){S.lang=1-S.lang;hud();setSheet();save()}
  if(a==='mute'){S.mute=1-S.mute;hud();setSheet();save()}
  if(a==='privacy'&&app)app.privacy();
+ if(a==='cloudStart'&&cloudEnabled()){save();cloud.start()}
+ if(a==='cloudBackup')cloudBackup();
+ if(a==='cloudRestore')cloudRestore();
+ if(a==='cloudCancel'){cloudRemote=null;cloudSignOut()}
+ if(a==='cloudSignOut')cloudSignOut();
+ if(a==='cloudDelete')cloudDelete();
  if(a==='move'){closeSheet();startMove(b)}
  if(a==='up'&&b&&!b.w&&b.lv<topLv(b)&&S.coins>=upCost(b)){closeSheet();upgrade(b);if(b.w)workSheet(b)}
  if(a==='send'){const i=S.orders.findIndex(o=>o.id==k),o=S.orders[i];if(!o||!canSend(o))return;for(const g in o.w)S.stock[g]-=o.w[g];S.coins+=Math.round(o.c*tip());S.sold++;S.orders.splice(i,1);S.orders.push(newOrder(now()));snd('coin');fly('coin',innerWidth/2,innerHeight*.6,8,'#pcoin');if(S.sold===1)closeSheet();else orderSheet();step();hud();quest();save()}});
@@ -871,6 +970,6 @@ Promise.all(Object.values(IMG).map(i=>i.decode?i.decode().catch(()=>0):0)).then(
  if(oldSave){S.v=4;S.q=0;S.taxed=1;S.trAt=S.trAt||now()+30000;S.rest=60;S.b=S.b.filter(b=>B[b.t]);S.b.forEach(b=>{b.i=null;b.d=null});const h=S.b.find(b=>b.t==='hall');S.b=[h,...S.b.filter(b=>b!==h)]}
  S.b.forEach(b=>{b.born=0;b.sq=0});reseat();if(oldSave){while(done(QUEST[S.q]))S.q++;S.tier=tierOf()}
  if(midSave){S.v=4;S.q=0;while(done(QUEST[S.q]))S.q++}
- syncDucks();step();hud();cam.x=S.b[0].x;cam.y=S.b[0].y;if(!S.intro)intro();else if(oldSave)say(null,L('ผังเมืองใหม่มาแล้ว! มีถนน ตึก และภาษี ของเดิมของคุณอยู่ครบ','A new city plan is here: streets, towers and taxes. Everything you built is still yours.'),[[L('ไปดูกัน','Let us see')]]);else if(midSave)say(null,L('หมู่บ้านเรามีไฟฟ้า ประปา ยาม โรงงาน และท่าเรือส่งออกแล้วนะ!','New: power, water, guards, factories and a harbor to sell abroad!'),[[L('ไปดูกัน','Let us see')]]);if(S.intro&&!oldSave&&!midSave&&away0)welcomeBack(away0);last=performance.now();requestAnimationFrame(frame);setTimeout(pulse,2500);if(app)try{app.ready()}catch(e){}});
+ syncDucks();step();hud();cam.x=S.b[0].x;cam.y=S.b[0].y;if(!S.intro)intro();else if(oldSave)say(null,L('ผังเมืองใหม่มาแล้ว! มีถนน ตึก และภาษี ของเดิมของคุณอยู่ครบ','A new city plan is here: streets, towers and taxes. Everything you built is still yours.'),[[L('ไปดูกัน','Let us see')]]);else if(midSave)say(null,L('หมู่บ้านเรามีไฟฟ้า ประปา ยาม โรงงาน และท่าเรือส่งออกแล้วนะ!','New: power, water, guards, factories and a harbor to sell abroad!'),[[L('ไปดูกัน','Let us see')]]);if(S.intro&&!oldSave&&!midSave&&away0)welcomeBack(away0);last=performance.now();requestAnimationFrame(frame);setTimeout(pulse,2500);setTimeout(cloudResume,3000);if(app)try{app.ready()}catch(e){}});
 setInterval(save,8000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden){save();hid=now();if(AC)AC.suspend().catch(()=>0)}else if(hid){if(AC)AC.resume().catch(()=>0);const g=now()-hid;hid=0;if(!watching&&calm())welcomeBack(g);pulse()}});setInterval(pulse,60000);
 </script></body></html>
