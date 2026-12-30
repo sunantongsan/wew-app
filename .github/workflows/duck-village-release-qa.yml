@@ -1,11 +1,29 @@
 name: Duck Village release candidate QA (no deploy)
 on:
   push:
-    branches: ['main', 'release/duck-village-potduck-118']
+    branches: ['main', 'release/duck-village-potduck-118', 'wip/duck-village-google-save-20261230']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  cloud-db:
+    if: github.ref == 'refs/heads/wip/duck-village-google-save-20261230'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: only-ci-test
+          POSTGRES_DB: duckcloud_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: PGPASSWORD=only-ci-test psql -h 127.0.0.1 -U postgres -d duckcloud_test -f tools/test-cloud-db.sql
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -17,6 +35,7 @@ jobs:
         with: {python-version: '3.12'}
       - run: pip install pillow
       - run: python tools/build.py
+      - run: node tools/test-cloud-client.cjs
       - run: node tools/test-migration.cjs
       - run: node tools/test_work.cjs
       - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium firefox webkit
@@ -76,5 +95,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && matrix.api == 34
         with:
-          name: DuckVillage-121-unsigned-qa
+          name: DuckVillage-candidate-unsigned-qa
           path: build/outputs/bundle/release/*.aab
