@@ -16,3 +16,18 @@ assert.deepEqual(town.b,original.b);assert.deepEqual(town.net,original.net);asse
 assert.equal(a.dvCanRestore(town,{...town,receipts:[]}),false);assert.equal(a.dvCanRestore(town,{...town,legacyPotDuck:null}),false);assert.equal(a.dvCanRestore(town,{...town,pass:0}),false);assert.equal(a.dvCanRestore(town,{...town,b:[]}),false);assert.equal(a.dvCanRestore(town,town),true);
 assert.equal(a.dvApplyLink({...original,dvAccount:{town:'other'}},row,'google-user'),false);
 console.log('Account isolated checks passed (guest save, paid receipts, legacy, duplicate link, failed write, restore protection).');
+
+let composers=0;
+c.L=(th,en)=>en;
+c.window.DuckAccount={requestDeletion(){assert.equal(arguments.length,0);composers++}};
+const beforeRequest=JSON.stringify(data);
+vm.runInContext('dvRequestDeletion()',c);
+assert.equal(composers,1);
+assert.equal(JSON.stringify(data),beforeRequest);
+assert.match(vm.runInContext('dvMessage',c),/cockro22admin@gmail\.com/);
+delete c.window.DuckAccount.requestDeletion;
+vm.runInContext('dvRequestDeletion()',c);
+assert.equal(composers,1);
+assert.equal(JSON.stringify(data),beforeRequest);
+assert.match(vm.runInContext('dvMessage',c),/Duck Village account deletion/);
+console.log('Deletion request entry: native composer and fallback leave all save keys intact.');
