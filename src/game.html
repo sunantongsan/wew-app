@@ -325,7 +325,7 @@ async function cloudResume(){
    cloudRemote=r;cloudAuto=false;
  }catch(e){}
 }
-setInterval(()=>{if(cloudAuto&&S.cloudLink&&!home&&!document.hidden&&now()-cloudLast>=120000)cloudBackup(true)},30000);
+function cloudTick(){if(cloudAuto&&S.cloudLink&&!home&&!document.hidden&&now()-cloudLast>=120000)cloudBackup(true)}
 
 function oldPotDuckCard(){const x=(home||S).legacyPotDuck;if(!x)return '';return `<div class="card"><div><h3>${L('ประวัติ Pot Duck','Pot Duck history')}</h3><p>${L('ด่าน','Level')} ${Number(x.level)} · ${L('ดาวสะสม','Stars earned')} ${Number(x.stars)}<br>${L('หม้อที่ปลดล็อก','Pots unlocked')} ${x.pots.length} · ${L('ชุดที่ปลดล็อก','Outfits unlocked')} ${x.outfits.length}<br>${L('เก็บข้อมูลเกมเดิมไว้ในเครื่องแล้ว','Original game save archived on this device')}</p></div></div>`;}
 
@@ -971,5 +971,5 @@ Promise.all(Object.values(IMG).map(i=>i.decode?i.decode().catch(()=>0):0)).then(
  S.b.forEach(b=>{b.born=0;b.sq=0});reseat();if(oldSave){while(done(QUEST[S.q]))S.q++;S.tier=tierOf()}
  if(midSave){S.v=4;S.q=0;while(done(QUEST[S.q]))S.q++}
  syncDucks();step();hud();cam.x=S.b[0].x;cam.y=S.b[0].y;if(!S.intro)intro();else if(oldSave)say(null,L('ผังเมืองใหม่มาแล้ว! มีถนน ตึก และภาษี ของเดิมของคุณอยู่ครบ','A new city plan is here: streets, towers and taxes. Everything you built is still yours.'),[[L('ไปดูกัน','Let us see')]]);else if(midSave)say(null,L('หมู่บ้านเรามีไฟฟ้า ประปา ยาม โรงงาน และท่าเรือส่งออกแล้วนะ!','New: power, water, guards, factories and a harbor to sell abroad!'),[[L('ไปดูกัน','Let us see')]]);if(S.intro&&!oldSave&&!midSave&&away0)welcomeBack(away0);last=performance.now();requestAnimationFrame(frame);setTimeout(pulse,2500);setTimeout(cloudResume,3000);if(app)try{app.ready()}catch(e){}});
-setInterval(save,8000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden){save();hid=now();if(AC)AC.suspend().catch(()=>0)}else if(hid){if(AC)AC.resume().catch(()=>0);const g=now()-hid;hid=0;if(!watching&&calm())welcomeBack(g);pulse()}});setInterval(pulse,60000);
+setInterval(cloudTick,30000);setInterval(save,8000);addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden){save();hid=now();if(AC)AC.suspend().catch(()=>0)}else if(hid){if(AC)AC.resume().catch(()=>0);const g=now()-hid;hid=0;if(!watching&&calm())welcomeBack(g);pulse()}});setInterval(pulse,60000);
 </script></body></html>
