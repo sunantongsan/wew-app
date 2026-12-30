@@ -28,6 +28,7 @@ def main():
     html = SRC.read_text(encoding='utf-8')
     if '/*__ASSETS__*/' not in html: sys.exit('src/game.html has no /*__ASSETS__*/ marker')
     html = html.replace('/*__ASSETS__*/', 'const ART='+json.dumps(art)+';\nconst META='+(SPR/'meta.json').read_text()+';\nconst MASK='+json.dumps(grass(SPR/'terrain.webp'))+';')
+    html = html.replace('/*__ACCOUNT__*/', (ROOT/'src/account.js').read_text(encoding='utf-8'))
     OUT.write_text(html, encoding='utf-8')
     if '--web' in sys.argv:
         web = ROOT/'release/web/index.html'

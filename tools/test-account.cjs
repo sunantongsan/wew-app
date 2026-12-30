@@ -1,0 +1,18 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync('src/account.js','utf8'), KEY='duckVillage1';
+let fail=false;const original={v:4,coins:1234,gems:450,b:[{t:'hall',lv:3},{t:'market',lv:2}],receipts:['paid'],net:{id:'existing'},legacyPotDuck:{gift:true},pass:88};
+const data={[KEY]:JSON.stringify(original),'potduck.v1':'original'};
+const c={KEY,webPublic:false,window:{},crypto:require('node:crypto').webcrypto,JSON,Date,localStorage:{getItem:k=>data[k]??null,setItem(k,v){if(fail)throw Error('full');data[k]=v},removeItem:k=>delete data[k]},setInterval(){},console};
+vm.createContext(c);vm.runInContext(src+';globalThis.api={dvTownId,dvApplyLink,dvCanRestore,dvSnapshot}',c);
+const a=c.api,town=structuredClone(original),townId=a.dvTownId(town);
+assert.equal(data['potduck.v1'],'original');assert.deepEqual(town.b,original.b);assert.equal(town.gems,450);assert.equal(a.dvTownId(town),townId);
+const row={town_id:townId,revision:1,snapshot:{dvAccount:{owner:'google-user'}}};
+assert.equal(a.dvApplyLink(town,row,'wrong'),false);assert.equal(town.gems,450);
+fail=true;assert.throws(()=>a.dvApplyLink(town,row,'google-user'));assert.equal(town.gems,450);assert.equal(town.dvAccount.owner,undefined);
+fail=false;assert.equal(a.dvApplyLink(town,row,'google-user'),true);assert.equal(town.gems,550);
+assert.equal(a.dvApplyLink(town,row,'google-user'),false);assert.equal(town.gems,550);
+assert.equal(a.dvApplyLink(JSON.parse(data[KEY]),row,'google-user'),false);
+assert.deepEqual(town.b,original.b);assert.deepEqual(town.net,original.net);assert.deepEqual(town.receipts,original.receipts);assert.equal(data['potduck.v1'],'original');
+assert.equal(a.dvCanRestore(town,{...town,receipts:[]}),false);assert.equal(a.dvCanRestore(town,{...town,legacyPotDuck:null}),false);assert.equal(a.dvCanRestore(town,{...town,pass:0}),false);assert.equal(a.dvCanRestore(town,{...town,b:[]}),false);assert.equal(a.dvCanRestore(town,town),true);
+assert.equal(a.dvApplyLink({...original,dvAccount:{town:'other'}},row,'google-user'),false);
+console.log('Account isolated checks passed (guest save, paid receipts, legacy, duplicate link, failed write, restore protection).');

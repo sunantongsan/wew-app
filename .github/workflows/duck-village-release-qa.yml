@@ -1,7 +1,7 @@
 name: Duck Village release candidate QA (no deploy)
 on:
   push:
-    branches: ['main', 'release/duck-village-potduck-118']
+    branches: ['main', 'release/duck-village-potduck-118', 'feature/duck-village-google-backup']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,6 +18,7 @@ jobs:
       - run: pip install pillow
       - run: python tools/build.py
       - run: node tools/test-migration.cjs
+      - run: node tools/test-account.cjs
       - run: node tools/test_work.cjs
       - run: npm install --no-save --no-package-lock playwright && npx playwright install --with-deps chromium firefox webkit
       - run: mkdir -p release/screenshots && node tools/test-city.cjs
@@ -76,5 +77,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() && matrix.api == 34
         with:
-          name: DuckVillage-121-unsigned-qa
+          name: DuckVillage-122-unsigned-qa
           path: build/outputs/bundle/release/*.aab
