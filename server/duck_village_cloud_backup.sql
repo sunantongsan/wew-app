@@ -48,6 +48,7 @@ begin
       return jsonb_build_object('owner',u,'revision',r.revision,'snapshot',r.snapshot,'reward',false);
     end if;
     if not dv_cloud_private.validate_town(p_snapshot) then raise exception 'Invalid town'; end if;
+    if p_snapshot->'cloudLink'->>'uid' is not null and p_snapshot->'cloudLink'->>'uid'<>u::text then raise exception 'Account mismatch' using errcode='42501'; end if;
     first_reward:=not coalesce(r.reward_claimed,false);
     new_town:=jsonb_set(p_snapshot - 'cloudLink', '{gems}',to_jsonb((p_snapshot->>'gems')::bigint+case when first_reward then 100 else 0 end));
     new_town:=jsonb_set(new_town,'{accountLinkReward}','true'::jsonb);
@@ -56,6 +57,7 @@ begin
       on conflict(user_id) do update set snapshot=excluded.snapshot,revision=saves.revision+1,reward_claimed=true,updated_at=now()
       returning * into r;
   elsif p_action='backup' then
+    if p_snapshot->'cloudLink'->>'uid' is distinct from u::text then raise exception 'Account mismatch' using errcode='42501'; end if;
     if not dv_cloud_private.validate_town(p_snapshot) then raise exception 'Invalid town'; end if;
     if r.snapshot is null or r.revision is distinct from p_revision then
       return jsonb_build_object('conflict',true,'owner',u,'revision',coalesce(r.revision,0),'snapshot',r.snapshot,'reward',false);
@@ -63,6 +65,7 @@ begin
     new_town:=jsonb_set(p_snapshot - 'cloudLink','{accountLinkReward}','true'::jsonb);
     update dv_cloud_private.saves set snapshot=new_town,revision=revision+1,updated_at=now() where user_id=u returning * into r;
   elsif p_action='delete' then
+    if p_snapshot->'cloudLink'->>'uid' is distinct from u::text then raise exception 'Account mismatch' using errcode='42501'; end if;
     update dv_cloud_private.saves set snapshot=null,revision=revision+1,updated_at=now() where user_id=u and revision=p_revision returning * into r;
     if not found then return jsonb_build_object('conflict',true); end if;
   else raise exception 'Unknown action';
