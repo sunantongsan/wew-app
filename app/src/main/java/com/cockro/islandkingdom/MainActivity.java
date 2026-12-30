@@ -138,6 +138,18 @@ public class MainActivity extends Activity {
     }
 
     public final class AccountBridge {
+        // Fixed support destination; never put auth tokens or save contents into the email.
+        @android.webkit.JavascriptInterface public void requestDeletion() {
+            runOnUiThread(() -> {
+                if (isDestroyed() || !entered) return;
+                android.net.Uri uri = android.net.Uri.parse("mailto:cockro22admin@gmail.com?subject=Duck%20Village%20account%20deletion");
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_SENDTO, uri));
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    // The account sheet already displays the address and subject for manual requests.
+                }
+            });
+        }
         @android.webkit.JavascriptInterface public void reloadGame() { runOnUiThread(() -> { if (!isDestroyed() && entered) loadBest(); }); }
         @android.webkit.JavascriptInterface public void begin(String challenge) {
             if (challenge == null || !challenge.matches("[A-Za-z0-9_-]{43}")) return;
