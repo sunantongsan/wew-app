@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private DuckStore store;
     private LegacyPotDuck legacy;
+    private DuckCloud cloud;
     private static final int HEADER_BYTES = 4096;
     private static final Object PATCH_LOCK = new Object();
     private View welcome;
@@ -60,6 +61,8 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         store = new DuckStore(this, web);
         web.addJavascriptInterface(store, "DuckStore");
+        cloud = new DuckCloud(this, web);
+        web.addJavascriptInterface(cloud, "DuckCloud");
         web.setBackgroundColor(Color.rgb(43, 143, 214));
         web.setWebViewClient(new WebViewClient() {
             @Override
@@ -107,6 +110,12 @@ public class MainActivity extends Activity {
         legacy = new LegacyPotDuck(this);
         legacy.read(() -> { if (entered && !isDestroyed()) legacy.deliver(web); });
         checkPatch();
+        cloud.callback(getIntent());
+    }
+
+    @Override protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (cloud != null) cloud.callback(intent);
     }
 
     @Override
@@ -119,6 +128,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         store.destroy();
+        if (cloud != null) cloud.destroy();
         if (legacy != null) legacy.destroy();
         web.destroy();
         super.onDestroy();
