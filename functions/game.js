@@ -2282,9 +2282,22 @@ const fieldSource = [
 "  var gap = Math.sqrt((target.x - c.x) ** 2 + (target.y - c.y) ** 2), jar = gap >= JAR_NEAR && !(b.jarAt > R.aidClock) && (target.decoy || !flies(target));",
 "  return kitGuns(b.kit).map(function (id) { return id === 46 ? jar ? 46 : 0 : gap <= b.parts.near ? id : 0; });",
 "}",
+"// Shared artillery v1 combat parameters. Cached by shell and level; no extra scans or per-tick allocation.",
+"var ARTILLERY_AMMO = {toast:{near:12,far:20,min:5,power:1,splash:2,rate:7},durian:{near:6,far:10,min:2,power:2.5,splash:1.6,rate:9},watermelon:{near:9,far:15,min:3,power:1.4,splash:3.2,rate:8}};",
+"var artilleryCache = Object.create(null);",
+"function artilleryKind(b) { return b && Object.prototype.hasOwnProperty.call(ARTILLERY_AMMO,b.mortarAmmo) ? b.mortarAmmo : 'toast'; }",
+"function artillerySpec(b) {",
+"  var id=artilleryKind(b),lv=Math.max(1,Math.min(TOASTER_LEVELS,b.lv||1)),key=id+lv;",
+"  if(!artilleryCache[key]){",
+"    var p=ARTILLERY_AMMO[id],d=B.mortar;",
+"    artilleryCache[key]=Object.assign({},d,{range:p.near+(p.far-p.near)*(lv-1)/(TOASTER_LEVELS-1),minRange:p.min,dmg:d.dmg*p.power,splash:p.splash,rate:p.rate});",
+"  }",
+"  return artilleryCache[key];",
+"}",
+"function artilleryDefinition(b) { return b.k==='mortar'&&!b.kit&&R&&(!R.online||R.online.artilleryVersion===1)?artillerySpec(b):B[b.k]; }",
 "function turretTick(b, dt) {",
 "  if(!b.dead&&(b.ice||b.burning)&&kitStatus(b,dt))return;",
-"  var d = B[b.k]; if (b.beamOn && b.frozenUntil>R.aidClock) { b.beamOn = null; b.heat = 0; } if (d.kind !== 'defense' || b.dead || b.frozenUntil>R.aidClock) return; b.cool -= b.sticky>R.aidClock ? dt*.7 : dt;",
+"  var d = artilleryDefinition(b); if (b.beamOn && b.frozenUntil>R.aidClock) { b.beamOn = null; b.heat = 0; } if (d.kind !== 'defense' || b.dead || b.frozenUntil>R.aidClock) return; b.cool -= b.sticky>R.aidClock ? dt*.7 : dt;",
 "  var c = center(b), lv = b.lv, charm = charmOf(b), range = (b.parts?b.parts.range:d.range+(charm&&charm[0]==='scope'?1.5:0))+groundLift(c.x, c.y), r2 = range * range, m2 = (d.minRange || 0) * (d.minRange || 0), target = null, best = 1e9, T = R.now || battleClock(), ducks = R.ducks || R.troops;",
 "  for (var i = 0; i < ducks.length; i++) { var o = ducks[i]; if (o.dead || o.side !== 'duck' || o.under && !(o.dive && b.foot === 68) || o.invis > T && !(o.spy && b.boost === 54)) continue; var air = flies(o); if (air ? !d.air && !(b.kit&&(b.kit.includes(3,2)||b.kit.includes(29,2)||b.foot===66)) : !d.ground) continue;",
 "    var dx = o.x - c.x, dy = o.y - c.y, dd = dx * dx + dy * dy; if (o.glint && dd > 6.25 && !(o.shone > R.aidClock) && b.boost !== 54) continue; if (dd <= r2 && dd >= m2 && dd < best) { best = dd; target = o; } }",
@@ -3201,7 +3214,7 @@ var clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), now=Date.now, duckText=v=>v;
 var noop=()=>{}, sfx=noop, toast=noop, buzz=noop, burst=noop, crashFx=noop, muzzleFx=noop, meleeFx=noop, impactFx=noop, emitSmoke=noop,
     shake=noop, finishPlayerRaid=noop, heroCaption=noop, cancelCommandBox=noop, signalHqDefense=noop, equippedAids=()=>[], canvas={}, dirty=false;
 ` + fieldSource + `
-return { B, U, isMaker, kitBody, bodyProfile, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTotal, honeyRoom, jarTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
+return { B, U, artillerySpec, isMaker, kitBody, bodyProfile, armsFor, kitCap, kitLevel, kitRules, kitStats, bountyTotal, honeyRoom, jarTotal, AIR_LEVEL, equipmentFor, stationLevel, FIELDS, FIELD_TIME, maxCount, bMaxLv, postCap, spreadLayout, defaultPosts, validField, plotFor, setField,
   replay(base, events, ticks) {
     D={buildings:[],army:{}}; setField(base.field.map); startRaid(0,base); var i=0;
     for(var tick=0;tick<=ticks;tick++){
