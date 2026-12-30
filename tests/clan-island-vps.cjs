@@ -313,3 +313,39 @@ test('new attack and defense support cap at 80; historical excess returns intact
   assert.deepEqual(s.nestOf('u1'),nest);
  }finally{s.db.close();}
 });
+
+
+test('concurrent upstream debit retries and conflicting account receipts cannot mint inventory',async()=>{
+  const {transferOne}=require('../vps/island-inventory.cjs');
+  const s=new RaidStore(':memory:',{islands:true});
+  try {
+    fixture(s);
+    const owner='11111111-2222-4333-8444-555555555555',other='22222222-2222-4333-8444-555555555555';
+    for(const [uid,a] of [['u0',owner],['u3',other]]){
+      const c=s.islandAccountChallenge(uid,t);s.islandAccountBindVerified(uid,c.challenge,a,t);
+    }
+    const before=s.sql('SELECT * FROM players ORDER BY id').all();
+    const debit={receipt:'training:concurrent-001',owner,status:'debited',kind:'training-transfer',k:'fork',qty:80};
+    let release;
+    const barrier=new Promise(resolve=>{release=resolve});
+    const source={readDebitedTransfer:async()=>{await barrier;return {...debit}}};
+    const pending=Array.from({length:16},()=>transferOne(s,source,'u0',debit.receipt,()=>t));
+    const outsider=assert.rejects(transferOne(s,source,'u3',debit.receipt,()=>t),/บัญชีคลัง/);
+    assert.equal(s.islandInventory('u0').troops.fork||0,0);
+    release();
+    const results=await Promise.all(pending);await outsider;
+    for(const r of results)assert.deepEqual(r,results[0]);
+    assert.equal(s.islandInventory('u0').troops.fork,80);
+    assert.equal(s.islandInventory('u3').troops.fork||0,0);
+    const conflicting={readDebitedTransfer:async()=>({...debit,owner:other})};
+    await assert.rejects(transferOne(s,conflicting,'u3',debit.receipt,()=>t),/ซ้ำ/);
+    const mismatched={readDebitedTransfer:async()=>({...debit,receipt:'training:unrelated-001'})};
+    await assert.rejects(transferOne(s,mismatched,'u0',debit.receipt,()=>t),/not verified/);
+    s.islandDonate('u0',{nonce:'concurrent-donate',k:'fork',qty:20},t);
+    assert.deepEqual(await transferOne(s,source,'u0',debit.receipt,()=>t+1),results[0]);
+    assert.equal(s.islandInventory('u0').troops.fork,60);
+    assert.equal(s.islandInventory('u3').troops.fork||0,0);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_inventory_receipts').get().n,1);
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
+  } finally {s.db.close();}
+});
