@@ -349,3 +349,42 @@ test('concurrent upstream debit retries and conflicting account receipts cannot 
     assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
   } finally {s.db.close();}
 });
+
+
+test('durably debited inventory rejected at capacity remains recoverable after restart, without double credit',async()=>{
+  const {transferOne}=require('../vps/island-inventory.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'duck-island-capacity-retry-')),file=path.join(dir,'synthetic.sqlite');
+  const owner='11111111-2222-4333-8444-555555555555';
+  const full={receipt:'training:capacity-full',owner,status:'debited',kind:'training-transfer',k:'fork',qty:360};
+  const pending={...full,receipt:'training:capacity-pending',qty:20};
+  const honey={receipt:'honey:capacity-pending',owner,status:'debited',kind:'honey-transfer',honey:50000};
+  const records=new Map([full,pending,honey].map(v=>[v.receipt,v]));
+  const source={readDebitedTransfer:async key=>records.get(key)||null};
+  let s=new RaidStore(file,{islands:true});
+  try{
+    fixture(s);
+    const c=s.islandAccountChallenge('u0',t);s.islandAccountBindVerified('u0',c.challenge,owner,t);
+    const before=s.sql('SELECT * FROM players ORDER BY id').all();
+    await transferOne(s,source,'u0',full.receipt,()=>t);
+    await assert.rejects(transferOne(s,source,'u0',pending.receipt,()=>t),/เต็ม/);
+    assert.equal(s.islandInventory('u0').troops.fork,360);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_inventory_receipts').get().n,1);
+    s.islandDonate('u0',{nonce:'capacity-donate-01',k:'fork',qty:20},t);
+    s.db.close();s=new RaidStore(file,{islands:true});
+    const retries=await Promise.all(Array.from({length:16},()=>transferOne(s,source,'u0',pending.receipt,()=>t+1)));
+    for(const result of retries)assert.deepEqual(result,retries[0]);
+    assert.equal(s.islandInventory('u0').troops.fork,360);
+    const credits=await Promise.all(Array.from({length:16},()=>transferOne(s,source,'u0',honey.receipt,()=>t+1)));
+    for(const result of credits)assert.deepEqual(result,credits[0]);
+    assert.equal(s.islandInventory('u0').honey,50000);
+    s.islandHoney('u0',{nonce:'capacity-honey-01',amount:10000},t+1);
+    s.db.close();s=new RaidStore(file,{islands:true});
+    assert.deepEqual(await transferOne(s,source,'u0',honey.receipt,()=>t+2),credits[0]);
+    assert.deepEqual(await transferOne(s,source,'u0',pending.receipt,()=>t+2),retries[0]);
+    assert.deepEqual(s.islandInventory('u0'),{honey:40000,troops:{fork:360}});
+    const changed={readDebitedTransfer:async()=>({...pending,kind:'honey-transfer',honey:20000})};
+    await assert.rejects(transferOne(s,changed,'u0',pending.receipt,()=>t+2),/ซ้ำ/);
+    assert.equal(s.sql('SELECT count(*) n FROM clan_island_inventory_receipts').get().n,3);
+    assert.deepEqual(s.sql('SELECT * FROM players ORDER BY id').all(),before);
+  }finally{try{s.db.close()}catch{}fs.rmSync(dir,{recursive:true,force:true});}
+});
